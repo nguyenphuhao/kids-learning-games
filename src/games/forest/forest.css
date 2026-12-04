@@ -1,9 +1,17 @@
-/* Trò "Vào rừng tìm chữ" */
+/* Trò "Vào rừng tìm chữ". Cảnh rừng (Phaser) phủ kín màn hình; câu nhắc, mức chơi, chữ / số, màn đang chơi
+   và khung viết là thẻ kính nổi lên trên (xem src/games/shared/glass.css). */
 .fr-scene {
   position: relative;
   overflow: hidden;
   background: #bfe9fb;
-  min-height: 260px;
+}
+
+/* Đang viết chữ: cảnh tối đi một chút để bé tập trung vào khung viết. */
+.fr-scene.dim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(30 60 40 / 35%);
 }
 
 .fr-canvas {
@@ -15,12 +23,11 @@
   display: block;
 }
 
-/* Góc trên bên trái cảnh: màn đang chơi và thanh chữ đã tìm được. */
+/* Dưới câu nhắc: màn đang chơi và thanh chữ đã tìm được. */
 .fr-hud {
-  position: absolute;
-  top: 10px;
-  left: 10px;
+  align-self: flex-start;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   pointer-events: none;
@@ -29,7 +36,6 @@
 .fr-stage {
   padding: 6px 12px;
   border-radius: 16px;
-  background: rgb(255 255 255 / 85%);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -39,8 +45,6 @@
   gap: 6px;
   padding: 6px;
   border-radius: 16px;
-  background: rgb(255 255 255 / 75%);
-  pointer-events: none;
 }
 
 .fr-slot {
@@ -101,14 +105,12 @@
   }
 }
 
-/* Thử thách viết chữ nổi trên cảnh. */
+/* Thử thách viết chữ: thẻ kính trong chỗ trống còn lại dưới các thẻ (bên phải khi màn chia hai cột). */
 .fr-challenge {
-  position: absolute;
-  inset: 0;
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   place-items: center;
-  padding: 12px;
-  background: rgb(30 60 40 / 35%);
 }
 
 .fr-card {
@@ -120,36 +122,34 @@
   gap: 10px;
   padding: 12px;
   border-radius: 24px;
-  background: #fff8e1;
-  box-shadow: 0 6px 0 rgb(0 0 0 / 15%);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
 }
 
-/* Điện thoại xoay ngang: hai cột (câu nhắc, mức chơi, chữ/số bên trái; cảnh rừng bên phải, cao hết màn). */
+/* iPad xoay ngang / màn rộng (game.css chia hai cột): khung viết ở cột phải. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .game-body .fr-game > .fr-challenge {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+}
+
+/* Điện thoại xoay ngang: hai cột (câu nhắc, mức chơi, chữ/số bên trái; khung viết bên phải, cao hết màn). */
 @media (orientation: landscape) and (max-height: 560px) {
-  .game-screen:has(.fr-game) {
-    padding-top: max(8px, env(safe-area-inset-top));
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
-  .game-screen:has(.fr-game) .game-header h2 {
-    font-size: 1.1rem;
-  }
-  .game-screen:has(.fr-game) .back-button,
-  .game-screen:has(.fr-game) .music-button {
-    width: 44px;
-    height: 44px;
-    font-size: 1.4rem;
-  }
   .fr-game {
     display: grid;
     grid-template-columns: minmax(180px, 28%) 1fr;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     gap: 8px 12px;
     max-width: none;
   }
   .fr-game > * {
     grid-column: 1;
   }
-  .fr-game > .fr-scene {
+  .fr-game > .fr-challenge {
     grid-column: 2;
     grid-row: 1 / -1;
     height: 100%;

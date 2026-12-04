@@ -1,0 +1,10 @@
+Ảnh trong thư mục này lấy từ Poly Haven (https://polyhaven.com), giấy phép CC0 (public domain).
+Đã thu nhỏ, chuyển sang ảnh chi tiết xám / ghép kênh pháp tuyến và nén lại (xem chú thích ở src/games/weather/terrainDetail.ts).
+
+sky-light.hdr          kloofendal_48d_partly_cloudy_puresky   https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky   (thu còn 256×128, chặn độ sáng mặt trời)
+ground-albedo.jpg R    leafy_grass                            https://polyhaven.com/a/leafy_grass
+ground-albedo.jpg G    coast_sand_01                          https://polyhaven.com/a/coast_sand_01
+ground-albedo.jpg B    aerial_rocks_02                        https://polyhaven.com/a/aerial_rocks_02
+ground-normal-1.jpg    leafy_grass (R, G), coast_sand_01 (B)
+ground-normal-2.jpg    coast_sand_01 (R), aerial_rocks_02 (G, B)
+asphalt.jpg            asphalt_02                             https://polyhaven.com/a/asphalt_02

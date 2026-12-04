@@ -113,8 +113,8 @@ export function CompareGame({ id, onExit }: GameProps) {
       />
       <StarBar stars={session.stars} />
       <svg className="g-scene" viewBox="0 0 300 270" preserveAspectRatio="xMidYMid meet">
-        <rect x="-200" y="-100" width="700" height="470" fill="#e3f2fd" />
-        <rect x="-200" y="250" width="700" height="120" fill="#a5d6a7" />
+        <rect x="-2000" y="-2000" width="4300" height="4250" fill="#e3f2fd" />
+        <rect x="-2000" y="250" width="4300" height="2000" fill="#a5d6a7" />
         {[0, 1].map((i) => (
           <g
             key={i}

@@ -310,15 +310,15 @@ export function FlagDriveGame({ id, onExit }: GameProps) {
 
         {/* Đường: thân chính + các nhánh */}
         <g fill="none" strokeLinecap="round" pointerEvents="none">
-          <path d={`M ${START.x} 460 L ${FORK.x} ${FORK.y}`} stroke={theme.roadEdge} strokeWidth="52" />
+          <path d={`M ${START.x} 2400 L ${FORK.x} ${FORK.y}`} stroke={theme.roadEdge} strokeWidth="52" />
           {xs.map((x) => (
             <path key={`e${x}`} d={roadPath(x)} stroke={theme.roadEdge} strokeWidth="46" />
           ))}
-          <path d={`M ${START.x} 460 L ${FORK.x} ${FORK.y}`} stroke={theme.road} strokeWidth="44" />
+          <path d={`M ${START.x} 2400 L ${FORK.x} ${FORK.y}`} stroke={theme.road} strokeWidth="44" />
           {xs.map((x) => (
             <path key={`r${x}`} d={roadPath(x)} stroke={theme.road} strokeWidth="38" />
           ))}
-          <path d={`M ${START.x} 460 L ${FORK.x} ${FORK.y}`} stroke={theme.dash} strokeWidth="3" strokeDasharray="12 12" />
+          <path d={`M ${START.x} 2400 L ${FORK.x} ${FORK.y}`} stroke={theme.dash} strokeWidth="3" strokeDasharray="12 12" />
           {xs.map((x) => (
             <path key={`d${x}`} d={roadPath(x)} stroke={theme.dash} strokeWidth="3" strokeDasharray="10 12" />
           ))}

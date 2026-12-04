@@ -1,8 +1,12 @@
 /* Trò lật thẻ tìm cặp. Thẻ vuông, to nhất có thể trong vùng chơi;
-   vùng chơi nằm dọc thì đổi số cột/hàng (--cols-port, --rows-port). */
+   vùng chơi nằm dọc thì đổi số cột/hàng (--cols-port, --rows-port).
+   Nền xanh phủ cả màn hình (khung trò toàn màn hình), thẻ nằm trong chỗ trống dưới các thẻ kính. */
+.g-game:has(> .memory-scene) {
+  background: #e8f5e9;
+}
+
 .memory-scene {
   container-type: size;
-  background: #e8f5e9;
   display: flex;
   align-items: center;
   justify-content: center;
