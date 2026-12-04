@@ -190,6 +190,20 @@ export function playLine(lang: Lang, key: string, onEnd?: () => void): void {
   })
 }
 
+/**
+ * Đọc nối nhiều đoạn liền nhau (ví dụ "Đây là" + tên nước + "Lá cờ nào là cờ" + tên nước).
+ * Câu khác chen ngang thì dừng cả chuỗi.
+ */
+export function playLines(lang: Lang, keys: string[], onEnd?: () => void): void {
+  const [first, ...rest] = keys
+  if (!first) {
+    onEnd?.()
+    return
+  }
+  if (rest.length) void preloadLines(lang, rest)
+  playLine(lang, first, () => playLines(lang, rest, onEnd))
+}
+
 function stopVoice() {
   voiceRequest++
   voiceSource?.stop()
