@@ -13,6 +13,9 @@ const preview = import.meta.env.DEV ? /^#art=(\w+)/.exec(location.hash) : null
 if (location.hash === '#demo-r3f') {
   // /#demo-r3f: màn demo React Three Fiber (có cả trên bản build để thử trên máy thật; không có trong danh sách trò).
   import('./demos/r3f/R3fDemo').then(({ R3fDemo }) => root.render(<R3fDemo />))
+} else if (location.hash === '#demo-babylon') {
+  // /#demo-babylon: màn demo Babylon.js (khu vườn, vật lý Havok); cũng có trên bản build, không có trong danh sách trò.
+  import('./demos/babylon/BabylonDemo').then(({ BabylonDemo }) => root.render(<BabylonDemo />))
 } else if (import.meta.env.DEV && location.hash === '#glyphs') {
   // Bản dev: /#glyphs xem trước nét viết của mọi chữ và số.
   import('./games/writing/GlyphPreview').then(({ GlyphPreview }) => root.render(<GlyphPreview />))
