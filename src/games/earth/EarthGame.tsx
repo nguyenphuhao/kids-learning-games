@@ -8,14 +8,16 @@
 // Thanh dưới: nút lùi / tiếp và dải các thời kỳ (chạm để nhảy tới). Phím ← → trên máy tính.
 // Kéo một ngón để xoay Trái Đất, chụm / mở hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ.
 //
-// Âm thanh: earth-<bước> (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ).
+// Âm thanh: earth-<bước> (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ). Nhạc nền riêng cho từng thời kỳ,
+// tổng hợp bằng Web Audio (earthMusic.ts), bật / tắt bằng nút nhạc.
 // three.js chỉ được tải khi mở trò này (EarthScene.ts).
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { playLine } from '../../audio/audio'
+import { playLine, setMusicProvider } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import type { GameProps } from '../shared/session'
 import type { EarthHandle } from './EarthScene'
+import { createEarthMusic } from './earthMusic'
 import { CHAPTERS, firstStepOf, STEPS } from './story'
 import './earth.css'
 
@@ -38,6 +40,16 @@ export function EarthGame(_props: GameProps) {
   const stepsInChapter = STEPS.filter((s) => s.chapter === step.chapter)
   const posInChapter = stepsInChapter.indexOf(step)
   const last = index === STEPS.length - 1
+
+  // Nhạc riêng của trò, đổi theo thời kỳ (thay nhạc nền chung khi đang mở trò).
+  const [music] = useState(createEarthMusic)
+  useEffect(() => {
+    setMusicProvider(music)
+    return () => setMusicProvider(null)
+  }, [music])
+  useEffect(() => {
+    music.setMood(chapter.id)
+  }, [music, chapter.id])
 
   // Dựng cảnh 3D một lần (tải three.js khi mở trò), huỷ khi rời trò.
   useEffect(() => {
