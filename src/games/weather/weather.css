@@ -1,5 +1,5 @@
-/* Trò "Thời tiết vui": cảnh phủ kín màn hình (khung .game-screen.immersive), câu giải thích ở trên,
-   nút nắng / lạnh / gió ở dưới, đều dạng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md). */
+/* Trò "Thời tiết vui": cảnh phủ kín màn hình (khung .game-screen.immersive), câu giải thích ở trên dạng kính mờ
+   (.glass trong src/games/shared/glass.css, theo AGENTS.md). Không có nút điều khiển: bé chạm thẳng vào vật. */
 .wt-game {
   position: absolute;
   inset: 0;
@@ -31,89 +31,6 @@
   font-size: clamp(1.05rem, 4.2vw, 1.45rem);
   font-weight: 700;
   text-align: left;
-}
-
-/* Thanh nút: chỗ trống quanh các nút để ngón tay vuốt xoay cảnh. */
-.wt-tools {
-  pointer-events: none;
-}
-
-.wt-tools button {
-  pointer-events: auto;
-}
-
-.wt-speaker {
-  font-size: 1.5rem;
-}
-
-/* Nút điều khiển: thanh kính ở giữa phía dưới. */
-.wt-tools {
-  position: absolute;
-  z-index: 4;
-  left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: flex;
-  gap: 10px;
-  padding: 10px;
-  border-radius: 30px;
-}
-
-.wt-tools button {
-  width: 80px;
-  min-height: 76px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border-radius: 22px;
-  background: rgb(255 255 255 / 10%);
-  border: 1px solid rgb(255 255 255 / 30%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 40%);
-  color: #fff;
-  text-shadow: var(--glass-text-shadow);
-  font-weight: 700;
-  transition: transform 0.12s, background 0.2s;
-}
-
-.wt-tools button span {
-  font-size: 2rem;
-  line-height: 1;
-}
-
-.wt-tools button small {
-  font-size: 0.75rem;
-}
-
-.wt-tools button.on {
-  background: var(--glass-active);
-  border-color: rgb(255 240 190 / 80%);
-  box-shadow: var(--glass-active-shadow);
-}
-
-.wt-tools button.on.cold {
-  background: rgb(41 151 236 / 85%);
-  border-color: rgb(210 238 255 / 80%);
-}
-
-.wt-tools button:active {
-  transform: scale(0.95);
-}
-
-@media (min-width: 700px) {
-  .wt-tools button {
-    width: 100px;
-    min-height: 92px;
-  }
-
-  .wt-tools button span {
-    font-size: 2.5rem;
-  }
-
-  .wt-tools button small {
-    font-size: 0.9rem;
-  }
 }
 
 /* Màn rộng (iPad ngang, máy tính): câu giải thích là thẻ nhỏ ở góc trên bên trái. */

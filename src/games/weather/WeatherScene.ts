@@ -1,26 +1,30 @@
-// Cảnh 3D (three.js) của trò "Thời tiết vui", dựng bằng gạch đồ chơi lắp ghép: mỗi ô 1×1 là một viên gạch
-// nhựa bóng có núm tròn trên mặt. Biển bên trái, bãi cát, đồng cỏ có hồ, cây, hoa ở giữa, núi bên phải.
-// Chỉ tải khi mở trò.
+// Cảnh 3D (three.js) của trò "Thời tiết vui": phong cảnh tự nhiên, mềm mại — bầu trời chuyển màu, biển có sóng,
+// bãi cát, đồi cỏ có hồ, sông nhỏ, cây, hoa, dãy núi phía sau. Chỉ tải khi mở trò.
 //
-// Mô phỏng đơn giản cho bé:
-//   - Mặt trời bật + trời ấm: nước biển bốc hơi (hạt trắng bay lên). Trời lạnh thì bốc hơi chậm.
-//   - Hơi nước lên cao gom lại thành mây (xếp bằng gạch trắng); mây càng nhiều nước càng to và càng xám.
-//   - Chạm mây đủ to: mưa (trời lạnh thì thành tuyết). Mây đầy nước thì tự đổ mưa.
-//     Chạm mây đen thật đầy: sấm chớp rồi mưa.
-//   - Mưa rơi xuống đất: hồ đầy lên (thêm ô nước), hoa lớn lên, nước theo sông chảy ra biển.
-//   - Đang mưa mà có nắng: cầu vồng (xếp bằng gạch bảy màu).
-//   - Tuyết phủ trắng đỉnh núi và mặt đất; trời ấm có nắng thì tuyết tan.
-//   - Gió thổi mây sang phải; mây gặp núi thì lên cao, lạnh đi, đổ mưa.
-// Vuốt trên cảnh để xoay máy quay quanh cảnh (trái/phải tới 75°, lên/xuống 2°–48°); chạm nhẹ là chạm vật.
+// Không có nút: bé chạm thẳng vào vật để thấy hiện tượng.
+//   - Mặt trời: bật/tắt nắng. Có nắng và trời ấm thì nước biển bốc hơi (hạt trắng bay lên).
+//   - Biển: có nắng thì bốc thêm một chùm hơi nước ngay chỗ chạm.
+//   - Hơi nước lên cao gom lại thành mây; mây càng nhiều nước càng to và càng xám.
+//   - Mây: đủ to thì mưa (trời lạnh thì thành tuyết); mây đen thật đầy thì sấm chớp rồi mưa.
+//     Mây đầy nước quá thì tự đổ mưa.
+//   - Cây: bật/tắt gió (cây nghiêng, mây bay sang phải; mây gặp núi thì lên cao, lạnh đi, đổ mưa).
+//   - Núi: trời lạnh / ấm. Lạnh thì mưa thành tuyết, tuyết phủ trắng núi và đất; ấm có nắng thì tuyết tan.
+//   - Hoa, hồ: nảy nhẹ và nghe một câu giải thích.
+//   - Thành phố nhỏ bên phải (nhà cao tầng, nhà mái dốc, đường có xe chạy, người đi bộ): chạm vào nhà thì bật/tắt
+//     đèn. Trời mưa thì đường ướt, người mở ô; tuyết thì mái nhà phủ trắng.
+//   - Mưa làm hồ dâng lên, hoa lớn lên, nước theo sông chảy ra biển. Mưa có nắng thì có cầu vồng.
+// Vật nào chạm vào cũng có vòng sáng lan ra và nảy nhẹ. Bàn tay nhỏ gợi ý vật nên chạm tiếp khi bé chờ lâu.
+// Vuốt trên cảnh để xoay máy quay quanh cảnh (trái/phải tới 75°, lên/xuống 3°–45°); chạm nhẹ là chạm vật.
 // Cảnh báo sự kiện cho React (onEvent) để hiện chữ và đọc lời giải thích.
 
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { sfxOutput } from '../../audio/audio'
+import { sfxPop } from '../../audio/sfx'
 
 export type WeatherEvent =
   | 'evaporate'
+  | 'sunOff'
+  | 'needSun'
   | 'cloud'
   | 'cloudFull'
   | 'cloudSmall'
@@ -32,74 +36,44 @@ export type WeatherEvent =
   | 'river'
   | 'melt'
   | 'mountain'
-  | 'needSun'
+  | 'cold'
+  | 'warm'
+  | 'wind'
+  | 'calm'
+  | 'flower'
+  | 'lake'
+  | 'cityOn'
+  | 'cityOff'
+  | 'umbrella'
 
-export type WeatherState = { sun: boolean; cold: boolean; wind: boolean }
+export type WeatherHandle = { destroy: () => void }
 
-export type WeatherHandle = {
-  set: (state: WeatherState) => void
-  destroy: () => void
-}
+// ---------- Bố cục ----------
 
-export type WeatherCallbacks = {
-  onEvent: (e: WeatherEvent) => void
-  /** Bé chạm vào mặt trời (React bật/tắt nắng, như nút ☀️). */
-  onSunTap: () => void
-}
-
-// ---------- Kích thước gạch và bố cục (1 đơn vị = 1 núm) ----------
-
-const PLATE = 0.4 // chiều cao tấm mỏng
-const BRICK = 1.2 // chiều cao viên gạch (3 tấm)
-const STUD_R = 0.3
-const STUD_H = 0.18
-const GAP = 0.03 // khe giữa các viên để thấy đường ghép
-
-const GRID_X0 = -14 // ô đầu tiên bên trái
-const COLS = 28
-const GRID_Z0 = -6
-const ROWS = 12
-const BASE_Y = -0.8 // đáy cảnh
-
-const SEA_MAX = -3 // x < SEA_MAX là biển
-const BEACH_MAX = -1 // SEA_MAX ≤ x < BEACH_MAX là bãi cát
-const SEA_TOP = 0
-const BEACH_TOP = 0.4
-const GRASS_TOP = 0.8
-
-const LAKE = { x: 1.5, z: 0.5 }
-const RIVER_Z = 0.5
+const SHORE_X = -3 // bờ biển (mặt nước ở y = 0)
+const LAKE = { x: 2, z: 1.5 }
+const RIVER_Z = 1.5
 const PEAKS = [
-  { x: 7.5, z: -2.5, h: 5, r: 4.2 },
-  { x: 11, z: -0.5, h: 4, r: 3.4 },
+  { x: 8.5, z: -5, h: 6.5, s: 2.6 },
+  { x: 12.5, z: -3, h: 4.8, s: 2.1 },
+  { x: 16, z: -9, h: 8, s: 3.4 },
+  { x: 4.5, z: -10, h: 4, s: 2.8 },
 ]
-const MOUNTAIN_X = 9
-const CLOUD_Y = 7
+const MOUNTAIN_X = 10.5
+// Thành phố: khu đất phẳng phía trước bên phải, con đường chạy ngang qua (theo trục x) ở z = ROAD_Z.
+const CITY = { x0: 10.8, x1: 21.8, z0: 3, z1: 10.6, y: 0.65 }
+const ROAD_Z = 7.6
+const ROAD_X0 = -2.2 // đường bắt đầu từ bãi cát
+const ROAD_X1 = 34
+const CLOUD_Y = 7.5
 const MAX_CLOUDS = 3
-const WRAP_X = 14
+const WRAP_X = 24 // mây bay qua cả thành phố rồi mới vòng lại
+const MOUNTAIN_TAP_Y = 1.8 // chạm mặt đất cao hơn mức này là chạm núi
 
 const VAPOR_POOL = 160
-const RAIN_POOL = 600
-const SNOW_POOL = 450
-
-type Kind = 'sea' | 'beach' | 'grass'
-
-type Tile = {
-  x: number
-  z: number
-  kind: Kind
-  /** Số viên gạch núi chồng trên cỏ (0: không có núi). */
-  mountain: number
-  top: number // độ cao mặt trên
-  /** Viên trên cùng: trong lưới tấm mỏng, lưới gạch núi hay lưới mặt nước biển. */
-  topMesh: 'plate' | 'brick' | 'sea'
-  topIndex: number
-  stud: number // -1 nếu không có núm
-  color: THREE.Color // màu gốc của viên trên cùng
-  /** Ô cỏ có thể thành hồ / sông (không có núi, cây, hoa). */
-  wet: 'lake' | 'river' | null
-  water: boolean // đang là ô nước
-}
+const RAIN_POOL = 900
+const SNOW_POOL = 500
+const GRASS_COUNT = 1400
 
 type Cloud = {
   group: THREE.Group
@@ -109,482 +83,716 @@ type Cloud = {
   raining: number // giây mưa còn lại
   storm: boolean
   fade: number // 1: hiện hẳn; giảm dần khi tan hết nước
+  bounce: number
 }
 
-type Drop = { x: number; y: number; z: number; vy: number; vx: number; alive: boolean; spin: number }
+type Drop = { x: number; y: number; z: number; vy: number; vx: number; alive: boolean; life: number }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const pickOf = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
 
-/** Đốm tròn mềm (vẽ trên canvas) cho quầng sáng mặt trời. */
-function softDot(inner: string, outer: string): THREE.CanvasTexture {
+// ---------- Địa hình ----------
+
+/** Độ sâu lòng hồ (0 ở ngoài, 1 ở giữa). */
+const lakeBowl = (x: number, z: number) => Math.exp(-(((x - LAKE.x) / 2.8) ** 2 + ((z - LAKE.z) / 2.2) ** 2) * 1.6)
+/** Lòng sông từ hồ ra biển. */
+const riverBed = (x: number, z: number) => (x > SHORE_X - 1 && x < LAKE.x ? Math.exp(-(((z - RIVER_Z) / 0.45) ** 2)) * smooth(SHORE_X - 1, SHORE_X + 0.5, x) : 0)
+/** Mức thuộc khu thành phố (1 ở trong, 0 ở ngoài, mép chuyển mềm). */
+const cityZone = (x: number, z: number) => smooth(CITY.x0 - 1, CITY.x0 + 0.5, x) * (1 - smooth(CITY.x1 - 0.5, CITY.x1 + 1, x)) * smooth(CITY.z0 - 1, CITY.z0 + 0.3, z) * (1 - smooth(CITY.z1 - 0.3, CITY.z1 + 1, z))
+/** Gần mặt đường. */
+const nearRoad = (x: number, z: number, pad = 0.9) => x > ROAD_X0 - 0.5 && Math.abs(z - ROAD_Z) < pad
+const mountainH = (x: number, z: number) => PEAKS.reduce((h, p) => Math.max(h, p.h * Math.exp(-((x - p.x) ** 2 + ((z - p.z) * 1.15) ** 2) / (2 * p.s * p.s))), 0)
+
+/** Độ cao mặt đất tại (x, z). Bên trái bờ biển chìm dưới nước. */
+function groundHeight(x: number, z: number): number {
+  const land = smooth(SHORE_X - 1.5, SHORE_X + 2, x) // 0 dưới biển → 1 trên đất
+  const keep = 1 - Math.max(lakeBowl(x, z), riverBed(x, z))
+  const hills = (Math.sin(x * 0.45 + z * 0.3) * 0.28 + Math.sin(z * 0.62 - x * 0.2) * 0.22 + Math.sin(x * 1.3 + z * 1.1) * 0.06) * keep
+  const back = smooth(-4, -16, z) * 1.2 // đất nhô dần lên phía sau
+  let h = -0.9 + land * 1.5 + land * (hills + back)
+  h -= lakeBowl(x, z) * 0.55 * land
+  h -= riverBed(x, z) * 0.55 * land
+  h += mountainH(x, z) * land
+  const city = cityZone(x, z)
+  return h + (CITY.y - h) * city
+}
+
+function softDot(inner: string, outer: string, size = 64): THREE.CanvasTexture {
   const c = document.createElement('canvas')
-  c.width = c.height = 64
+  c.width = c.height = size
   const g = c.getContext('2d')!
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
   grad.addColorStop(0, inner)
-  grad.addColorStop(0.45, inner)
+  grad.addColorStop(0.4, inner)
   grad.addColorStop(1, outer)
   g.fillStyle = grad
-  g.fillRect(0, 0, 64, 64)
+  g.fillRect(0, 0, size, size)
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
 
-export function createWeatherScene(host: HTMLElement, initial: WeatherState, { onEvent, onSunTap }: WeatherCallbacks): WeatherHandle {
-  let state = { ...initial }
+/** Bàn tay gợi ý chạm (vẽ bằng emoji trên canvas). */
+function handTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')!
+  g.font = '96px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.shadowColor = 'rgba(0,0,0,0.35)'
+  g.shadowBlur = 8
+  g.fillText('👆', 64, 70)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent) => void): WeatherHandle {
+  const state = { sun: false, cold: false, wind: false }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-  renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   host.appendChild(renderer.domElement)
   renderer.domElement.style.touchAction = 'none'
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200)
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400)
+  scene.fog = new THREE.Fog(0xcfeaff, 30, 105)
 
   const disposables: { dispose: () => void }[] = []
   const track = <T extends { dispose: () => void }>(x: T): T => {
     disposables.push(x)
     return x
   }
+  const soft = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) =>
+    track(new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...extra }))
 
-  // Ánh sáng phản chiếu dịu (phòng ảo) cho mặt nhựa bóng.
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  const envTex = track(pmrem.fromScene(new RoomEnvironment(), 0.04).texture)
-  pmrem.dispose()
-  scene.environment = envTex
-  scene.environmentIntensity = 0.55
+  // ---------- Ánh sáng ----------
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x88aa77, 1.1)
+  const hemi = new THREE.HemisphereLight(0xdff2ff, 0x6b8f4e, 1.3)
   scene.add(hemi)
-  const sunLight = new THREE.DirectionalLight(0xfff2d6, 2.2)
-  sunLight.position.set(-8, 20, 12)
-  sunLight.target.position.set(1, 0, 0)
+  const sunLight = new THREE.DirectionalLight(0xfff0d2, 2.4)
+  sunLight.position.set(-14, 22, 10)
+  sunLight.target.position.set(2, 0, -2)
   sunLight.castShadow = true
   sunLight.shadow.mapSize.set(2048, 2048)
   const sc = sunLight.shadow.camera
-  sc.left = -20
-  sc.right = 20
-  sc.top = 16
-  sc.bottom = -16
+  sc.left = -24
+  sc.right = 24
+  sc.top = 18
+  sc.bottom = -18
   sc.near = 1
-  sc.far = 70
-  sunLight.shadow.bias = -0.0004
-  sunLight.shadow.normalBias = 0.03
+  sc.far = 80
+  sunLight.shadow.bias = -0.0005
+  sunLight.shadow.normalBias = 0.04
   scene.add(sunLight, sunLight.target)
 
-  /** Nhựa bóng: hơi phản chiếu, không kim loại. */
-  const plastic = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) =>
-    track(new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0, ...extra }))
+  // ---------- Bầu trời: vòm chuyển màu từ chân trời lên đỉnh ----------
 
-  const plateGeo = track(new RoundedBoxGeometry(1 - GAP, PLATE - GAP, 1 - GAP, 2, 0.05))
-  const brickGeo = track(new RoundedBoxGeometry(1 - GAP, BRICK - GAP, 1 - GAP, 2, 0.06))
-  const studGeo = track(new THREE.CylinderGeometry(STUD_R, STUD_R, STUD_H, 18))
-  const whiteMat = plastic(0xffffff)
+  const skyUniforms = { top: { value: new THREE.Color(0x3d9cf0) }, horizon: { value: new THREE.Color(0xcfeaff) } }
+  const sky = new THREE.Mesh(
+    track(new THREE.SphereGeometry(200, 32, 16)),
+    track(
+      new THREE.ShaderMaterial({
+        uniforms: skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader:
+          'uniform vec3 top; uniform vec3 horizon; varying vec3 vPos; void main(){ float h = smoothstep(0.0, 0.7, normalize(vPos).y); gl_FragColor = vec4(mix(horizon, top, pow(h, 0.7)), 1.0); }',
+      }),
+    ),
+  )
+  scene.add(sky)
 
+  // ---------- Mặt đất ----------
+
+  const GX0 = -8
+  // Mặt đất trải rộng ra xa (sương mù che dần) để xoay cảnh không thấy mép.
+  const GX1 = 64
+  const GZ0 = -90
+  const GZ1 = 60
+  const groundGeo = track(new THREE.PlaneGeometry(GX1 - GX0, GZ1 - GZ0, 220, 360))
+  groundGeo.rotateX(-Math.PI / 2)
+  groundGeo.translate((GX0 + GX1) / 2, 0, (GZ0 + GZ1) / 2)
+  const gPos = groundGeo.attributes.position as THREE.BufferAttribute
+  const vCount = gPos.count
+  const baseColors = new Float32Array(vCount * 3)
+  const heights = new Float32Array(vCount)
+  const grassA = new THREE.Color(0x6cbf4a)
+  const grassB = new THREE.Color(0x4ea53e)
+  const grassC = new THREE.Color(0x8fcf5a)
+  const sand = new THREE.Color(0xf0d898)
+  const wetSand = new THREE.Color(0xc9b27a)
+  const rock = new THREE.Color(0x8d8a80)
+  const rockDark = new THREE.Color(0x6f6c66)
+  const dirt = new THREE.Color(0x9a7b52)
+  const seabedColor = new THREE.Color(0x1f6a8f)
+  const pavement = new THREE.Color(0xcfcac0)
+  const c = new THREE.Color()
+  for (let i = 0; i < vCount; i++) {
+    const x = gPos.getX(i)
+    const z = gPos.getZ(i)
+    const h = groundHeight(x, z)
+    gPos.setY(i, h)
+    heights[i] = h
+    const n = Math.sin(x * 2.1 + z * 1.3) * 0.5 + Math.sin(x * 0.7 - z * 2.3) * 0.5
+    c.copy(grassA).lerp(n > 0 ? grassC : grassB, Math.abs(n) * 0.8)
+    // Cát ở bờ biển, đá trên núi, đất ở lòng hồ / sông.
+    const beach = 1 - smooth(SHORE_X + 0.6, SHORE_X + 2.2, x)
+    c.lerp(h < 0.05 ? wetSand : sand, beach)
+    const m = mountainH(x, z)
+    c.lerp(n > 0 ? rock : rockDark, smooth(1.4, 3.2, m) * 0.9)
+    c.lerp(dirt, Math.max(lakeBowl(x, z), riverBed(x, z)) * 0.5 * (1 - beach))
+    c.lerp(seabedColor, smooth(-0.3, -0.85, h)) // đáy biển cùng màu tấm đáy biển phía xa
+    c.lerp(pavement, smooth(0.5, 0.95, cityZone(x, z)) * 0.85) // vỉa hè, sân trong thành phố
+    baseColors[i * 3] = c.r
+    baseColors[i * 3 + 1] = c.g
+    baseColors[i * 3 + 2] = c.b
+  }
+  groundGeo.computeVertexNormals()
+  const groundColors = new THREE.BufferAttribute(baseColors.slice(), 3)
+  groundGeo.setAttribute('color', groundColors)
+  const ground = new THREE.Mesh(groundGeo, soft(0xffffff, { vertexColors: true, roughness: 0.95 }))
+  ground.receiveShadow = true
+  ground.castShadow = true
+  scene.add(ground)
+
+  // ---------- Biển: mặt nước nhấp nhô ----------
+
+  // Mặt biển chỉ trải tới gần bờ, không lan vào dưới đồi (lòng hồ thấp hơn mặt biển sẽ lộ nước biển).
+  // Mép xa của biển trùng mép xa của đất (z = GZ0) để chân trời liền một đường.
+  const seaGeo = track(new THREE.PlaneGeometry(200, 190, 100, 90))
+  seaGeo.rotateX(-Math.PI / 2)
+  seaGeo.translate(SHORE_X + 1.5 - 100, 0, GZ0 + 95)
+  // Đáy biển: phẳng, rộng, nằm dưới mặt nước để nhìn xuyên nước không thấy khoảng trống.
+  const seabed = new THREE.Mesh(track(new THREE.PlaneGeometry(200, 190)), soft(0x1f6a8f, { roughness: 1 }))
+  seabed.rotation.x = -Math.PI / 2
+  seabed.position.set(SHORE_X - 98.5, -0.95, GZ0 + 95)
+  scene.add(seabed)
+  const sPos = seaGeo.attributes.position as THREE.BufferAttribute
+  const seaBase = Float32Array.from({ length: sPos.count * 2 }, (_, k) => (k % 2 === 0 ? sPos.getX(k >> 1) : sPos.getZ(k >> 1)))
+  const seaMat = soft(0x2b8fd6, { roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.88 })
+  const sea = new THREE.Mesh(seaGeo, seaMat)
+  sea.receiveShadow = true
+  scene.add(sea)
+
+  // ---------- Hồ và sông ----------
+
+  const waterMat = soft(0x3a9be0, { roughness: 0.15, transparent: true, opacity: 0.9 })
+  const lake = new THREE.Mesh(track(new THREE.CircleGeometry(4.2, 48)), waterMat)
+  lake.rotation.x = -Math.PI / 2
+  lake.position.set(LAKE.x, 0, LAKE.z)
+  lake.receiveShadow = true
+  scene.add(lake)
+
+  const riverTexCanvas = document.createElement('canvas')
+  riverTexCanvas.width = 64
+  riverTexCanvas.height = 16
+  {
+    const g = riverTexCanvas.getContext('2d')!
+    g.fillStyle = '#3a9be0'
+    g.fillRect(0, 0, 64, 16)
+    g.fillStyle = 'rgba(200,235,255,0.7)'
+    for (let x = 0; x < 64; x += 16) g.fillRect(x, 3 + (x % 32 === 0 ? 0 : 6), 7, 2)
+  }
+  const riverTex = track(new THREE.CanvasTexture(riverTexCanvas))
+  riverTex.wrapS = riverTex.wrapT = THREE.RepeatWrapping
+  riverTex.colorSpace = THREE.SRGBColorSpace
+  riverTex.repeat.set(5, 1)
+  const riverMat = soft(0xffffff, { map: riverTex, roughness: 0.15, transparent: true, opacity: 0 })
+  const riverLen = LAKE.x - SHORE_X + 1.5
+  const river = new THREE.Mesh(track(new THREE.PlaneGeometry(riverLen, 1.1)), riverMat)
+  river.rotation.x = -Math.PI / 2
+  river.position.set((LAKE.x + SHORE_X - 1.5) / 2, 0.12, RIVER_Z)
+  scene.add(river)
+
+  // ---------- Cỏ: các cọng nhỏ rải trên đồi ----------
+
+  const grassGeo = track(new THREE.ConeGeometry(0.06, 0.38, 4))
+  grassGeo.translate(0, 0.19, 0)
+  const grassMesh = new THREE.InstancedMesh(grassGeo, soft(0xffffff, { roughness: 1 }), GRASS_COUNT)
   const dummy = new THREE.Object3D()
-  const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0)
-
-  // ---------- Mặt đất: lưới gạch ----------
-
-  const tiles: Tile[] = []
-  const grassColors = [0x4bae4f, 0x58b947, 0x3f9f46, 0x6cc24a].map((c) => new THREE.Color(c))
-  const sandColors = [0xf2d68a, 0xe9c977, 0xf6df9e].map((c) => new THREE.Color(c))
-  const rockColors = [0x9ba1a8, 0x7f858c, 0x8e8a80, 0xa4a7ab].map((c) => new THREE.Color(c))
-  const DIRT = new THREE.Color(0x8a5a35)
-  const SEABED = new THREE.Color(0x2a5f8a)
-  const SEA = new THREE.Color(0x1f8ee0)
-  const WATER = new THREE.Color(0x2f9ae6)
-  const WATER_LIGHT = new THREE.Color(0x7cc8ff)
-  const ICE = new THREE.Color(0xdff3ff)
-  const SNOW = new THREE.Color(0xffffff)
-  const FROST = new THREE.Color(0xb8c8b0)
-
-  const mountainAt = (x: number, z: number) => {
-    let h = 0
-    for (const p of PEAKS) h = Math.max(h, Math.round(p.h * (1 - Math.hypot(x - p.x, (z - p.z) * 1.1) / p.r)))
-    return Math.max(0, h)
+  const grassTint = [0x4f9e35, 0x63b443, 0x7cc24f, 0x3f8a2f].map((x) => new THREE.Color(x))
+  for (let i = 0, placed = 0; placed < GRASS_COUNT && i < GRASS_COUNT * 20; i++) {
+    const x = rand(SHORE_X + 1.5, 20)
+    const z = rand(-12, 8)
+    const h = groundHeight(x, z)
+    if (h < 0.35 || mountainH(x, z) > 1.5 || lakeBowl(x, z) > 0.25 || riverBed(x, z) > 0.3) continue
+    if (cityZone(x, z) > 0.2 || nearRoad(x, z)) continue
+    dummy.position.set(x, h - 0.02, z)
+    dummy.rotation.set(rand(-0.25, 0.25), rand(0, Math.PI), rand(-0.25, 0.25))
+    dummy.scale.setScalar(rand(0.7, 1.4))
+    dummy.updateMatrix()
+    grassMesh.setMatrixAt(placed, dummy.matrix)
+    grassMesh.setColorAt(placed, grassTint[placed % grassTint.length])
+    placed++
   }
+  scene.add(grassMesh)
 
-  // Ô có cây, hoa: không thành hồ.
-  const TREE_SPOTS: [number, number, number][] = [
-    [-0.5, -3.5, 1],
-    [3.5, -4.5, 1.15],
-    [12.5, 3.5, 0.95],
-    [-0.5, 4.5, 0.85],
+  // ---------- Cây ----------
+
+  type Tree = { group: THREE.Group; top: THREE.Group; base: number; shake: number }
+  const trees: Tree[] = []
+  const trunkMat = soft(0x7b5233)
+  const leafMats = [soft(0x3e9b3f), soft(0x52ad45), soft(0x2f8136), soft(0x67b84a)]
+  const trunkGeo = track(new THREE.CylinderGeometry(0.16, 0.24, 1.6, 10))
+  trunkGeo.translate(0, 0.8, 0)
+  const crownGeo = track(new THREE.IcosahedronGeometry(1, 3))
+  const pineGeo = track(new THREE.ConeGeometry(1, 1.8, 14))
+  const TREES: [number, number, number, 'round' | 'pine'][] = [
+    [-0.8, -3.2, 1, 'round'],
+    [3.8, -4.6, 1.15, 'round'],
+    [5.6, 3.6, 0.95, 'round'],
+    [-0.4, 5.2, 0.85, 'round'],
+    [3.4, 10.8, 1, 'round'],
+    [6.2, -1.2, 0.8, 'pine'],
+    [1.5, -7.5, 1.1, 'pine'],
+    [10.2, 1.5, 0.9, 'pine'],
+    [22.8, 2.2, 1.2, 'pine'],
+    [23.4, 9.2, 1, 'round'],
   ]
-  const FLOWER_SPOTS: [number, number][] = [
-    [0.5, 4.5], [1.5, 4.5], [2.5, 4.5], [3.5, 4.5], [4.5, 4.5], [5.5, 4.5],
-    [0.5, 3.5], [2.5, 3.5], [4.5, 3.5], [6.5, 3.5],
-    [0.5, -4.5], [1.5, -4.5], [-0.5, -2.5], [5.5, 2.5], [7.5, 4.5], [8.5, 3.5],
-  ]
-  const occupied = new Set([...TREE_SPOTS, ...FLOWER_SPOTS].map(([x, z]) => `${x},${z}`))
-
-  // Đếm số viên để tạo lưới đúng cỡ.
-  type Plan = { x: number; z: number; kind: Kind; mountain: number }
-  const plans: Plan[] = []
-  for (let ix = 0; ix < COLS; ix++) {
-    for (let iz = 0; iz < ROWS; iz++) {
-      const x = GRID_X0 + ix + 0.5
-      const z = GRID_Z0 + iz + 0.5
-      const kind: Kind = x < SEA_MAX ? 'sea' : x < BEACH_MAX ? 'beach' : 'grass'
-      plans.push({ x, z, kind, mountain: kind === 'grass' ? mountainAt(x, z) : 0 })
-    }
-  }
-  const layersOf = (p: Plan) => Math.round(((p.kind === 'sea' ? SEA_TOP - PLATE : p.kind === 'beach' ? BEACH_TOP : GRASS_TOP) - BASE_Y) / PLATE)
-  const plateCount = plans.reduce((n, p) => n + layersOf(p), 0)
-  const brickCount = plans.reduce((n, p) => n + p.mountain, 0)
-  const seaCount = plans.filter((p) => p.kind === 'sea').length
-  const studCount = plans.filter((p) => p.kind !== 'sea').length
-
-  const plates = new THREE.InstancedMesh(plateGeo, whiteMat, plateCount)
-  const bricks = new THREE.InstancedMesh(brickGeo, whiteMat, brickCount)
-  const seaMat = plastic(0xffffff, { roughness: 0.12, transparent: true, opacity: 0.9 })
-  const seaTiles = new THREE.InstancedMesh(plateGeo, seaMat, seaCount)
-  const studs = new THREE.InstancedMesh(studGeo, whiteMat, studCount)
-  for (const m of [plates, bricks, studs]) {
-    m.castShadow = true
-    m.receiveShadow = true
-  }
-  seaTiles.receiveShadow = true
-
-  let pi = 0
-  let bi = 0
-  let si = 0
-  let ti = 0
-  for (const p of plans) {
-    const layers = layersOf(p)
-    let y = BASE_Y
-    const topColor = p.kind === 'beach' ? pickOf(sandColors) : pickOf(grassColors)
-    for (let l = 0; l < layers; l++) {
-      dummy.position.set(p.x, y + PLATE / 2, p.z)
-      dummy.updateMatrix()
-      plates.setMatrixAt(pi, dummy.matrix)
-      const last = l === layers - 1
-      const c = p.kind === 'sea' ? SEABED : p.kind === 'beach' ? (last ? topColor : sandColors[1]) : last ? topColor : DIRT
-      plates.setColorAt(pi, c)
-      pi++
-      y += PLATE
-    }
-    const tile: Tile = {
-      x: p.x,
-      z: p.z,
-      kind: p.kind,
-      mountain: p.mountain,
-      top: y,
-      topMesh: 'plate',
-      topIndex: pi - 1,
-      stud: -1,
-      color: topColor.clone(),
-      wet: null,
-      water: false,
-    }
-    if (p.kind === 'sea') {
-      dummy.position.set(p.x, y + PLATE / 2, p.z)
-      dummy.updateMatrix()
-      seaTiles.setMatrixAt(ti, dummy.matrix)
-      seaTiles.setColorAt(ti, SEA)
-      tile.topMesh = 'sea'
-      tile.topIndex = ti++
-      tile.top = y + PLATE
-      tile.color = SEA.clone()
-    }
-    for (let k = 0; k < p.mountain; k++) {
-      dummy.position.set(p.x, y + BRICK / 2, p.z)
-      dummy.updateMatrix()
-      bricks.setMatrixAt(bi, dummy.matrix)
-      const rock = pickOf(rockColors)
-      bricks.setColorAt(bi, rock)
-      tile.topMesh = 'brick'
-      tile.topIndex = bi++
-      tile.color = rock.clone()
-      y += BRICK
-      tile.top = y
-    }
-    if (p.kind !== 'sea') {
-      dummy.position.set(p.x, tile.top + STUD_H / 2, p.z)
-      dummy.updateMatrix()
-      studs.setMatrixAt(si, dummy.matrix)
-      studs.setColorAt(si, tile.color)
-      tile.stud = si++
-    }
-    if (p.kind === 'grass' && p.mountain === 0 && !occupied.has(`${p.x},${p.z}`)) tile.wet = 'lake'
-    if (p.z === RIVER_Z && p.x < LAKE.x && p.kind !== 'sea' && p.mountain === 0) tile.wet = 'river'
-    tiles.push(tile)
-  }
-  scene.add(plates, bricks, seaTiles, studs)
-
-  const tileAt = (x: number, z: number): Tile | undefined => {
-    const ix = Math.floor(x - GRID_X0)
-    const iz = Math.floor(z - GRID_Z0)
-    if (ix < 0 || ix >= COLS || iz < 0 || iz >= ROWS) return undefined
-    return tiles[ix * ROWS + iz]
-  }
-  const groundY = (x: number, z: number) => tileAt(x, z)?.top ?? BASE_Y
-
-  const seaList = tiles.filter((t) => t.kind === 'sea')
-  const landList = tiles.filter((t) => t.kind !== 'sea')
-
-  // ---------- Cây và hoa (gạch nhỏ ghép lại) ----------
-
-  const trunkMat = plastic(0x7a4a2a)
-  const leafMats = [plastic(0x2f8f3a), plastic(0x3ea34a), plastic(0x24782f)]
-  const trees: THREE.Group[] = []
-  const unitBox = track(new RoundedBoxGeometry(1, 1, 1, 2, 0.06))
-
-  function brickMesh(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, withStuds = true) {
-    const g = new THREE.Group()
-    const b = new THREE.Mesh(unitBox, mat)
-    b.scale.set(w - GAP, h - GAP, d - GAP)
-    b.castShadow = b.receiveShadow = true
-    g.add(b)
-    if (withStuds) {
-      for (let sx = 0; sx < w; sx++) {
-        for (let sz = 0; sz < d; sz++) {
-          const s = new THREE.Mesh(studGeo, mat)
-          s.position.set(sx - (w - 1) / 2, h / 2 + STUD_H / 2, sz - (d - 1) / 2)
-          s.castShadow = true
-          g.add(s)
-        }
+  for (const [x, z, s, kind] of TREES) {
+    const group = new THREE.Group()
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat)
+    trunk.castShadow = true
+    const top = new THREE.Group()
+    top.position.y = 0.2
+    top.add(trunk)
+    if (kind === 'round') {
+      for (const [px, py, pz, r] of [
+        [0, 2.2, 0, 1.05],
+        [-0.6, 1.8, 0.2, 0.75],
+        [0.6, 1.9, -0.1, 0.8],
+        [0.1, 2.8, 0.1, 0.7],
+      ]) {
+        const m = new THREE.Mesh(crownGeo, leafMats[Math.floor(Math.random() * leafMats.length)])
+        m.position.set(px, py, pz)
+        m.scale.setScalar(r)
+        m.castShadow = true
+        top.add(m)
+      }
+    } else {
+      for (const [py, r] of [
+        [1.8, 1.0],
+        [2.6, 0.78],
+        [3.3, 0.55],
+      ]) {
+        const m = new THREE.Mesh(pineGeo, leafMats[2])
+        m.position.y = py
+        m.scale.setScalar(r)
+        m.castShadow = true
+        top.add(m)
       }
     }
-    g.position.set(x, y, z)
-    return g
+    group.add(top)
+    group.position.set(x, groundHeight(x, z) - 0.1, z)
+    group.scale.setScalar(s * 0.85)
+    group.userData.kind = 'tree'
+    trees.push({ group, top, base: s * 0.85, shake: 0 })
+    scene.add(group)
   }
 
-  for (const [x, z, s] of TREE_SPOTS) {
-    const tree = new THREE.Group()
-    tree.add(brickMesh(trunkMat, 1, BRICK, 1, 0, BRICK / 2, 0, false))
-    tree.add(brickMesh(trunkMat, 1, BRICK, 1, 0, BRICK * 1.5, 0, false))
-    tree.add(brickMesh(pickOf(leafMats), 3, BRICK, 3, 0, BRICK * 2.5, 0))
-    tree.add(brickMesh(pickOf(leafMats), 2, BRICK, 2, 0, BRICK * 3.5, 0))
-    tree.add(brickMesh(pickOf(leafMats), 1, BRICK, 1, 0, BRICK * 4.5, 0))
-    tree.position.set(x, groundY(x, z), z)
-    tree.scale.setScalar(s * 0.55)
-    tree.userData.base = s * 0.55
-    trees.push(tree)
-    scene.add(tree)
-  }
+  // ---------- Hoa ----------
 
-  const flowers: THREE.Group[] = []
-  const stemMat = plastic(0x2e7d32)
-  const petalColors = [0xff4f7b, 0xff8a1f, 0xb05cd6, 0xffffff, 0xff3b30, 0xffd23f]
-  const stemGeo = track(new THREE.CylinderGeometry(0.08, 0.08, 0.9, 8))
-  const petalGeo = track(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 5)) // hoa 5 cánh: tấm tròn 5 góc
-  const centerGeo = track(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12))
-  const centerMat = plastic(0xffd23f)
-  FLOWER_SPOTS.forEach(([x, z], i) => {
+  type Flower = { group: THREE.Group; bounce: number }
+  const flowers: Flower[] = []
+  const stemGeo = track(new THREE.CylinderGeometry(0.035, 0.04, 0.6, 6))
+  stemGeo.translate(0, 0.3, 0)
+  const petalGeo = track(new THREE.SphereGeometry(0.11, 12, 8))
+  const centerGeo = track(new THREE.SphereGeometry(0.09, 12, 8))
+  const stemMat = soft(0x2e7d32)
+  const centerMat = soft(0xffd54f)
+  const petalMats = [0xff6f91, 0xff9f43, 0xb388ff, 0xffffff, 0xff5252, 0xffe066].map((x) => soft(x, { roughness: 0.6 }))
+  for (let i = 0, tries = 0; flowers.length < 22 && tries < 2000; tries++) {
+    const x = rand(-0.5, 9)
+    const z = rand(-3, 7)
+    const h = groundHeight(x, z)
+    if (h < 0.4 || lakeBowl(x, z) > 0.12 || riverBed(x, z) > 0.1 || mountainH(x, z) > 0.8) continue
+    if (TREES.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 1.3)) continue
+    if (nearRoad(x, z, 1.1)) continue
     const f = new THREE.Group()
-    const stem = new THREE.Mesh(stemGeo, stemMat)
-    stem.position.y = 0.45
-    const petal = new THREE.Mesh(petalGeo, plastic(petalColors[i % petalColors.length]))
-    petal.position.y = 0.95
-    petal.rotation.y = rand(0, Math.PI)
+    f.add(new THREE.Mesh(stemGeo, stemMat))
     const center = new THREE.Mesh(centerGeo, centerMat)
-    center.position.y = 1.08
-    for (const m of [stem, petal, center]) m.castShadow = true
-    f.add(stem, petal, center)
-    f.position.set(x, groundY(x, z) + STUD_H, z)
+    center.position.y = 0.62
+    f.add(center)
+    const pm = petalMats[i++ % petalMats.length]
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2
+      const p = new THREE.Mesh(petalGeo, pm)
+      p.position.set(Math.cos(a) * 0.14, 0.62, Math.sin(a) * 0.14)
+      p.scale.set(1, 0.55, 1)
+      f.add(p)
+    }
+    f.position.set(x, h - 0.03, z)
     f.scale.setScalar(0.001)
-    flowers.push(f)
+    f.userData.kind = 'flower'
+    flowers.push({ group: f, bounce: 0 })
     scene.add(f)
-  })
+  }
 
-  // ---------- Mặt trời: đĩa tròn vàng có núm, tia là các viên gạch nhỏ ----------
 
-  const SUN_BRIGHT = new THREE.Color(0xffc81e)
-  const SUN_PALE = new THREE.Color(0xd8d2bd)
-  const sunMat = plastic(0xffc81e, { emissive: 0xffb300, emissiveIntensity: 0.6 })
+  // ---------- Thành phố ----------
+
+  const cityLights = { on: false, amount: 0 }
+  type Building = { group: THREE.Group; bounce: number; height: number }
+  const buildings: Building[] = []
+  const lightMats: THREE.MeshStandardMaterial[] = [] // cửa sổ, đèn xe: sáng theo đèn thành phố
+  const roofMats: THREE.MeshStandardMaterial[] = [] // mái dốc: trắng dần khi có tuyết
+  const snowCaps: THREE.Mesh[] = [] // lớp tuyết trên mái bằng
+  const snowCapMat = soft(0xffffff, { roughness: 0.9 })
+
+  /** Mặt tường có lưới cửa sổ: map (tường sáng, kính tối) và emissiveMap (chỉ kính sáng). */
+  function windowTextures(cols: number, rows: number): [THREE.CanvasTexture, THREE.CanvasTexture] {
+    const make = (wall: string, glass: string) => {
+      const cv = document.createElement('canvas')
+      cv.width = cols * 16
+      cv.height = rows * 16
+      const g = cv.getContext('2d')!
+      g.fillStyle = wall
+      g.fillRect(0, 0, cv.width, cv.height)
+      g.fillStyle = glass
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) g.fillRect(k * 16 + 4, r * 16 + 4, 8, 9)
+      const tex = track(new THREE.CanvasTexture(cv))
+      tex.colorSpace = THREE.SRGBColorSpace
+      return tex
+    }
+    return [make('#ffffff', '#5d6f84'), make('#000000', '#ffffff')]
+  }
+
+  const BUILDINGS: [number, number, number, number, number, number, 'flat' | 'pitched'][] = [
+    [12.3, 4.6, 1.6, 1.5, 2.4, 0xf6c27a, 'flat'],
+    [14.3, 4.2, 1.4, 1.4, 3.8, 0x9fc8e8, 'flat'],
+    [16.2, 4.8, 1.8, 1.5, 2.0, 0xf4a6a6, 'flat'],
+    [18.3, 4.3, 1.5, 1.5, 3.1, 0xb7dba0, 'flat'],
+    [20.3, 4.9, 1.6, 1.4, 1.6, 0xd9c1ef, 'flat'],
+    [12.9, 9.5, 1.3, 1.2, 1.0, 0xfff3d6, 'pitched'],
+    [15.4, 9.7, 1.3, 1.2, 1.1, 0xffe0b2, 'pitched'],
+    [17.9, 9.4, 1.3, 1.2, 1.0, 0xe3f2fd, 'pitched'],
+    [20.3, 9.6, 1.2, 1.1, 0.9, 0xffccbc, 'pitched'],
+  ]
+  const roofGeo = track(new THREE.ConeGeometry(1, 1, 4))
+  roofGeo.rotateY(Math.PI / 4)
+  for (const [x, z, w, d, h, color, roof] of BUILDINGS) {
+    const group = new THREE.Group()
+    const [map, glow] = windowTextures(Math.max(2, Math.round(w * 1.8)), Math.max(1, Math.round(h * 1.7)))
+    const wall = soft(color, { map, emissiveMap: glow, emissive: 0xffd36b, emissiveIntensity: 0, roughness: 0.8 })
+    lightMats.push(wall)
+    const top = soft(new THREE.Color(color).multiplyScalar(0.8), { roughness: 0.9 })
+    const body = new THREE.Mesh(track(new THREE.BoxGeometry(w, h, d)), [wall, wall, top, top, wall, wall])
+    body.position.y = h / 2
+    body.castShadow = true
+    body.receiveShadow = true
+    group.add(body)
+    if (roof === 'pitched') {
+      const roofMat = soft(0xd9534f, { roughness: 0.7 })
+      roofMats.push(roofMat)
+      const r = new THREE.Mesh(roofGeo, roofMat)
+      r.scale.set(Math.max(w, d) * 0.78, 0.8, Math.max(w, d) * 0.78)
+      r.position.y = h + 0.4
+      r.castShadow = true
+      group.add(r)
+    } else {
+      const cap = new THREE.Mesh(track(new THREE.BoxGeometry(w + 0.06, 0.16, d + 0.06)), snowCapMat)
+      cap.position.y = h + 0.08
+      cap.scale.y = 0.001
+      cap.visible = false
+      snowCaps.push(cap)
+      group.add(cap)
+    }
+    group.position.set(x, CITY.y - 0.02, z)
+    group.userData.kind = 'building'
+    buildings.push({ group, bounce: 0, height: h })
+    scene.add(group)
+  }
+
+  // Đường: dải nhựa bám theo mặt đất, có vạch giữa; ướt thì sẫm và bóng hơn.
+  const ROAD_W = 1.4
+  const roadLen = ROAD_X1 - ROAD_X0
+  const roadGeo = track(new THREE.PlaneGeometry(roadLen, ROAD_W, Math.round(roadLen * 2), 2))
+  roadGeo.rotateX(-Math.PI / 2)
+  roadGeo.translate((ROAD_X0 + ROAD_X1) / 2, 0, ROAD_Z)
+  const rPos = roadGeo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < rPos.count; i++) rPos.setY(i, groundHeight(rPos.getX(i), rPos.getZ(i)) + 0.05)
+  roadGeo.computeVertexNormals()
+  const lineCanvas = document.createElement('canvas')
+  lineCanvas.width = 64
+  lineCanvas.height = 16
+  const lg = lineCanvas.getContext('2d')!
+  lg.fillStyle = '#ffffff'
+  lg.fillRect(0, 0, 64, 16)
+  lg.fillStyle = '#f5f0dc'
+  lg.fillRect(4, 7, 30, 2)
+  const roadTex = track(new THREE.CanvasTexture(lineCanvas))
+  roadTex.wrapS = THREE.RepeatWrapping
+  roadTex.repeat.set(roadLen / 1.6, 1)
+  roadTex.colorSpace = THREE.SRGBColorSpace
+  const ROAD_DRY = new THREE.Color(0x6d6d72)
+  const ROAD_WET = new THREE.Color(0x3d4350)
+  const roadMat = soft(ROAD_DRY, { map: roadTex, roughness: 0.9 })
+  const road = new THREE.Mesh(roadGeo, roadMat)
+  road.receiveShadow = true
+  scene.add(road)
+
+  // Xe chạy hai chiều; tới đầu đường thì thu nhỏ biến mất rồi hiện lại ở đầu kia.
+  type Car = { group: THREE.Group; x: number; dir: 1 | -1; speed: number; z: number }
+  const cars: Car[] = []
+  const wheelGeo = track(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12))
+  wheelGeo.rotateX(Math.PI / 2)
+  const wheelMat = soft(0x2b2b2b)
+  const glassMat = soft(0xbfe3f5, { roughness: 0.2 })
+  const headMat = soft(0xfff6d0, { emissive: 0xfff2b0, emissiveIntensity: 0 })
+  lightMats.push(headMat)
+  const carBodyGeo = track(new THREE.BoxGeometry(0.95, 0.3, 0.46))
+  const carCabGeo = track(new THREE.BoxGeometry(0.5, 0.26, 0.42))
+  const headGeo = track(new THREE.SphereGeometry(0.05, 8, 6))
+  for (const [x, dir, color, speed] of [
+    [2, 1, 0xff5a5f, 2.2],
+    [16, 1, 0x3fa7ff, 1.8],
+    [9, -1, 0xffc93c, 2],
+    [25, -1, 0x7ed957, 2.4],
+  ] as [number, 1 | -1, number, number][]) {
+    const group = new THREE.Group()
+    const inner = new THREE.Group()
+    const bodyM = new THREE.Mesh(carBodyGeo, soft(color, { roughness: 0.4 }))
+    bodyM.position.y = 0.27
+    bodyM.castShadow = true
+    const cab = new THREE.Mesh(carCabGeo, glassMat)
+    cab.position.set(-0.05, 0.53, 0)
+    inner.add(bodyM, cab)
+    for (const [wx, wz] of [
+      [0.3, 0.22],
+      [-0.3, 0.22],
+      [0.3, -0.22],
+      [-0.3, -0.22],
+    ]) {
+      const wh = new THREE.Mesh(wheelGeo, wheelMat)
+      wh.position.set(wx, 0.12, wz)
+      inner.add(wh)
+    }
+    for (const hz of [0.13, -0.13]) {
+      const hl = new THREE.Mesh(headGeo, headMat)
+      hl.position.set(0.48, 0.3, hz)
+      inner.add(hl)
+    }
+    inner.rotation.y = dir === 1 ? 0 : Math.PI
+    group.add(inner)
+    group.userData.kind = 'building'
+    const z = ROAD_Z + (dir === 1 ? 0.33 : -0.33)
+    cars.push({ group, x, dir, speed, z })
+    scene.add(group)
+  }
+
+  // Người đi bộ trên vỉa hè; trời mưa thì mở ô.
+  type Walker = { group: THREE.Group; umbrella: THREE.Group; x: number; z: number; dir: 1 | -1; speed: number }
+  const walkers: Walker[] = []
+  const personBodyGeo = track(new THREE.CylinderGeometry(0.1, 0.14, 0.42, 10))
+  personBodyGeo.translate(0, 0.21, 0)
+  const headGeoP = track(new THREE.SphereGeometry(0.11, 12, 10))
+  const skinMat = soft(0xf2c9a0)
+  const canopyGeo = track(new THREE.SphereGeometry(0.42, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4))
+  const stickGeo = track(new THREE.CylinderGeometry(0.015, 0.015, 0.5, 6))
+  stickGeo.translate(0, 0.25, 0)
+  const stickMat = soft(0x444444)
+  for (const [x, z, dir, shirt, umb] of [
+    [12, 6.55, 1, 0xe74c3c, 0xffd23f],
+    [17.5, 6.55, -1, 0x3498db, 0xff6fb5],
+    [14.5, 8.7, -1, 0x27ae60, 0x6ec6ff],
+    [19.5, 8.7, 1, 0x9b59b6, 0xff8a3d],
+  ] as [number, number, 1 | -1, number, number][]) {
+    const group = new THREE.Group()
+    const body = new THREE.Mesh(personBodyGeo, soft(shirt))
+    body.castShadow = true
+    const head = new THREE.Mesh(headGeoP, skinMat)
+    head.position.y = 0.53
+    const umbrella = new THREE.Group()
+    umbrella.add(new THREE.Mesh(stickGeo, stickMat))
+    const canopy = new THREE.Mesh(canopyGeo, soft(umb, { roughness: 0.6, side: THREE.DoubleSide }))
+    canopy.position.y = 0.42
+    canopy.castShadow = true
+    umbrella.add(canopy)
+    umbrella.position.set(0.04, 0.42, 0)
+    umbrella.scale.setScalar(0.001)
+    group.add(body, head, umbrella)
+    group.userData.kind = 'building'
+    walkers.push({ group, umbrella, x, z, dir, speed: 0.45 + Math.random() * 0.2 })
+    scene.add(group)
+  }
+  let umbrellaAmount = 0
+  let roadWet = 0
+  let umbrellaAnnounced = false
+
+  // ---------- Mặt trời ----------
+
+  const SUN_BRIGHT = new THREE.Color(0xffd54a)
+  const SUN_PALE = new THREE.Color(0xe7e2cf)
   const sunGroup = new THREE.Group()
-  const disc = new THREE.Mesh(track(new THREE.CylinderGeometry(1.4, 1.4, 0.5, 40)), sunMat)
-  disc.rotation.x = Math.PI / 2
-  sunGroup.add(disc)
-  for (const [sx, sy] of [
-    [0, 0],
-    [-0.6, -0.5],
-    [0.6, -0.5],
-    [-0.6, 0.5],
-    [0.6, 0.5],
-  ]) {
-    const s = new THREE.Mesh(studGeo, sunMat)
-    s.rotation.x = Math.PI / 2
-    s.position.set(sx, sy, 0.25 + STUD_H / 2)
-    sunGroup.add(s)
-  }
-  const rays = new THREE.Group()
-  const rayGeo = track(new RoundedBoxGeometry(0.5, 0.8, 0.4, 2, 0.05))
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2
-    const r = new THREE.Mesh(rayGeo, sunMat)
-    r.position.set(Math.cos(a) * 2.05, Math.sin(a) * 2.05, 0)
-    r.rotation.z = a - Math.PI / 2
-    rays.add(r)
-  }
+  const sunMat = track(new THREE.MeshBasicMaterial({ color: 0xffd54a, fog: false }))
+  const sunCore = new THREE.Mesh(track(new THREE.SphereGeometry(1.5, 32, 20)), sunMat)
   const glowMat = track(
-    new THREE.SpriteMaterial({ map: track(softDot('rgba(255,225,120,0.85)', 'rgba(255,200,60,0)')), transparent: true, depthWrite: false }),
+    new THREE.SpriteMaterial({
+      map: track(softDot('rgba(255,236,150,0.9)', 'rgba(255,210,90,0)')),
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
   )
   const glow = new THREE.Sprite(glowMat)
-  glow.scale.setScalar(7)
-  glow.position.z = -0.4
-  sunGroup.add(glow, rays)
-  sunGroup.position.set(-7, 10.5, -8)
+  glow.scale.setScalar(9)
+  const haloMat = track(
+    new THREE.SpriteMaterial({ map: track(softDot('rgba(255,250,220,0.35)', 'rgba(255,240,180,0)')), transparent: true, depthWrite: false, fog: false }),
+  )
+  const halo = new THREE.Sprite(haloMat)
+  halo.scale.setScalar(16)
+  sunGroup.add(halo, glow, sunCore)
+  sunGroup.position.set(5, 12.5, -18)
+  sunGroup.userData.kind = 'sun'
   scene.add(sunGroup)
+  let sunBounce = 0
 
-  // ---------- Cầu vồng: các vòng gạch bảy màu ----------
+  // ---------- Cầu vồng ----------
 
   const rainbow = new THREE.Group()
-  const rainbowColors = [0xff3b30, 0xff9500, 0xffcc00, 0x34c759, 0x00a2ff, 0x3f51b5, 0x9c27b0]
-  const rainbowMats: THREE.MeshStandardMaterial[] = []
-  const rbGeo = track(new RoundedBoxGeometry(0.5, 0.62, 0.6, 2, 0.05))
-  rainbowColors.forEach((c, i) => {
-    const m = plastic(c, { transparent: true, opacity: 0 })
-    rainbowMats.push(m)
-    const R = 7.4 - i * 0.5
-    const n = Math.ceil((Math.PI * R) / 0.6) + 1
-    const band = new THREE.InstancedMesh(rbGeo, m, n)
-    for (let k = 0; k < n; k++) {
-      const a = (Math.PI * k) / (n - 1)
-      dummy.position.set(Math.cos(a) * R, Math.sin(a) * R, 0)
-      dummy.rotation.set(0, 0, a)
-      dummy.updateMatrix()
-      band.setMatrixAt(k, dummy.matrix)
-    }
-    dummy.rotation.set(0, 0, 0)
-    rainbow.add(band)
-  })
-  rainbow.position.set(3, GRASS_TOP, -6.5)
+  const rainbowColors = [0xff4b3e, 0xff9a3c, 0xffd93d, 0x5ccb5f, 0x3fa7ff, 0x5b5fd6, 0xa45be0]
+  const rainbowMats = rainbowColors.map((col) =>
+    track(new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, depthWrite: false, fog: false })),
+  )
+  rainbowMats.forEach((m, i) => rainbow.add(new THREE.Mesh(track(new THREE.TorusGeometry(10 - i * 0.32, 0.17, 8, 80, Math.PI)), m)))
+  rainbow.position.set(4, -0.5, -14)
   rainbow.visible = false
   scene.add(rainbow)
   let rainbowAmount = 0
 
-  // ---------- Hạt: hơi nước, giọt mưa, bông tuyết ----------
+  // ---------- Hạt: hơi nước, mưa, tuyết ----------
 
-  const vaporMat = plastic(0xffffff, { transparent: true, opacity: 0.7, roughness: 0.5 })
-  const vaporMesh = new THREE.InstancedMesh(track(new THREE.IcosahedronGeometry(0.15, 1)), vaporMat, VAPOR_POOL)
-  const rainMat = plastic(0x46a6ff, { transparent: true, opacity: 0.85, roughness: 0.08 })
-  const rainMesh = new THREE.InstancedMesh(track(new THREE.CapsuleGeometry(0.06, 0.24, 2, 8)), rainMat, RAIN_POOL)
-  const snowMesh = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 6)), plastic(0xffffff), SNOW_POOL)
-  for (const m of [vaporMesh, rainMesh, snowMesh]) {
-    m.frustumCulled = false
-    for (let i = 0; i < m.count; i++) m.setMatrixAt(i, HIDDEN)
-    scene.add(m)
+  const makePoints = (n: number, size: number, tex: THREE.Texture, opacity: number) => {
+    const pos = new Float32Array(n * 3).fill(-100)
+    const geo = track(new THREE.BufferGeometry())
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    const mat = track(new THREE.PointsMaterial({ size, map: tex, transparent: true, depthWrite: false, opacity }))
+    const pts = new THREE.Points(geo, mat)
+    pts.frustumCulled = false
+    scene.add(pts)
+    return { pos, geo, mat }
   }
-  const newDrops = (n: number): Drop[] => Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, vy: 0, vx: 0, alive: false, spin: 0 }))
+  const vaporP = makePoints(VAPOR_POOL, 0.75, track(softDot('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)')), 0.8)
+  const snowP = makePoints(SNOW_POOL, 0.32, track(softDot('rgba(255,255,255,1)', 'rgba(255,255,255,0)')), 1)
+
+  const rainPos = new Float32Array(RAIN_POOL * 6).fill(-100)
+  const rainGeo = track(new THREE.BufferGeometry())
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3))
+  const rainMat = track(new THREE.LineBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.75 }))
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat)
+  rainLines.frustumCulled = false
+  scene.add(rainLines)
+
+  const newDrops = (n: number): Drop[] => Array.from({ length: n }, () => ({ x: 0, y: -100, z: 0, vy: 0, vx: 0, alive: false, life: 0 }))
   const vapors = newDrops(VAPOR_POOL)
   const rains = newDrops(RAIN_POOL)
   const snows = newDrops(SNOW_POOL)
 
-  // ---------- Mây: gạch 2×2 xếp chồng ----------
+  // ---------- Mây: nhiều cụm bông tròn ----------
 
-  const cloudBrickGeo = track(new RoundedBoxGeometry(2 - GAP, BRICK - GAP, 2 - GAP, 2, 0.08))
-  const CLOUD_LAYOUT: [number, number, number][] = [
-    [-3, 0, 0], [-1, 0, 0], [1, 0, 0], [3, 0, 0], [-1, 0, -2], [1, 0, -2],
-    [-2, 1, -1], [0, 1, -1], [2, 1, -1],
-    [-1, 2, -1], [1, 2, -0.6],
-  ]
+  const puffGeo = track(new THREE.IcosahedronGeometry(1, 3))
   const clouds: Cloud[] = []
   const WHITE = new THREE.Color(0xffffff)
-  const GREY = new THREE.Color(0xa3acb8)
-  const DARK = new THREE.Color(0x4b525e)
+  const GREY = new THREE.Color(0xaab3bf)
+  const DARK = new THREE.Color(0x535b67)
+  const PUFFS: [number, number, number, number][] = [
+    [0, 0.1, 0, 1.15],
+    [-1.25, -0.15, 0.15, 0.85],
+    [1.3, -0.1, 0, 0.9],
+    [-0.55, 0.55, -0.25, 0.8],
+    [0.7, 0.5, 0.2, 0.78],
+    [0, -0.3, 0.6, 0.75],
+    [-2.0, -0.35, -0.1, 0.6],
+    [2.05, -0.3, 0.1, 0.62],
+    [0.2, 0.15, -0.7, 0.85],
+  ]
 
   function makeCloud(x: number): Cloud {
     const group = new THREE.Group()
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, transparent: true, opacity: 1 })
-    const studsMesh = new THREE.InstancedMesh(studGeo, material, CLOUD_LAYOUT.length * 4)
-    let k = 0
-    for (const [bx, layer, bz] of CLOUD_LAYOUT) {
-      const y = layer * BRICK - BRICK
-      const b = new THREE.Mesh(cloudBrickGeo, material)
-      b.position.set(bx, y, bz + 1)
-      b.castShadow = true
-      group.add(b)
-      for (const [sx, sz] of [
-        [-0.5, -0.5],
-        [0.5, -0.5],
-        [-0.5, 0.5],
-        [0.5, 0.5],
-      ]) {
-        dummy.position.set(bx + sx, y + BRICK / 2 + STUD_H / 2, bz + 1 + sz)
-        dummy.updateMatrix()
-        studsMesh.setMatrixAt(k++, dummy.matrix)
-      }
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 1, emissive: 0xffffff, emissiveIntensity: 0.12 })
+    for (const [px, py, pz, s] of PUFFS) {
+      const m = new THREE.Mesh(puffGeo, material)
+      m.position.set(px, py, pz)
+      m.scale.set(s, s * 0.82, s)
+      m.castShadow = true
+      group.add(m)
     }
-    studsMesh.castShadow = true
-    group.add(studsMesh)
-    group.position.set(x, CLOUD_Y + rand(-0.4, 0.6), rand(-1.5, 0.5))
+    group.position.set(x, CLOUD_Y + rand(-0.5, 0.7), rand(-3, 0))
     group.scale.setScalar(0.01)
+    group.userData.kind = 'cloud'
     scene.add(group)
-    const c: Cloud = { group, material, water: 0.05, shown: 0, raining: 0, storm: false, fade: 1 }
-    clouds.push(c)
-    return c
+    const cl: Cloud = { group, material, water: 0.05, shown: 0, raining: 0, storm: false, fade: 1, bounce: 0 }
+    group.userData.cloud = cl
+    clouds.push(cl)
+    return cl
   }
 
-  function removeCloud(c: Cloud) {
-    scene.remove(c.group)
-    c.material.dispose()
-    c.group.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose())
-    clouds.splice(clouds.indexOf(c), 1)
+  function removeCloud(cl: Cloud) {
+    scene.remove(cl.group)
+    cl.material.dispose()
+    clouds.splice(clouds.indexOf(cl), 1)
   }
 
-  /** Mây gần vị trí x nhất (trong khoảng `range`), dùng để gom hơi nước. */
   function cloudNear(x: number, range: number): Cloud | null {
     let best: Cloud | null = null
     let d = range
-    for (const c of clouds) {
-      const dd = Math.abs(c.group.position.x - x)
-      if (dd < d && c.raining <= 0 && c.water < 1) {
+    for (const cl of clouds) {
+      const dd = Math.abs(cl.group.position.x - x)
+      if (dd < d && cl.raining <= 0 && cl.water < 1) {
         d = dd
-        best = c
+        best = cl
       }
     }
     return best
   }
 
-  /** Độ to của mây theo lượng nước (mây gạch rộng 8 núm). */
-  const cloudScale = (shown: number) => 0.22 + shown * 0.36
+  const cloudScale = (shown: number) => 0.55 + shown * 1.05
 
-  // ---------- Tia chớp: các thanh gạch vàng gấp khúc ----------
+  // ---------- Tia chớp ----------
 
-  const boltMat = track(new THREE.MeshBasicMaterial({ color: 0xffe94d, transparent: true }))
-  const boltGeo = track(new THREE.BoxGeometry(1, 1, 1))
-  const bolt = new THREE.Group()
+  const boltMat = track(new THREE.LineBasicMaterial({ color: 0xfff7b0, transparent: true }))
+  const boltGeo = track(new THREE.BufferGeometry())
+  const bolt = new THREE.Line(boltGeo, boltMat)
+  bolt.visible = false
+  bolt.frustumCulled = false
   scene.add(bolt)
+  const boltGlowMat = track(new THREE.LineBasicMaterial({ color: 0xfff176, transparent: true, opacity: 0.4 }))
+  const boltGlow = new THREE.Line(boltGeo, boltGlowMat)
+  boltGlow.scale.set(1.01, 1, 1.01)
+  bolt.add(boltGlow)
   let boltTime = 0
   let flash = 0
 
-  function strike(c: Cloud) {
-    bolt.clear()
-    let x = c.group.position.x
-    let y = c.group.position.y - 0.6
-    const z = c.group.position.z + 0.8
-    const ground = groundY(x, z - 0.8)
-    const a = new THREE.Vector3()
-    const b = new THREE.Vector3()
-    while (y > ground) {
-      const nx = x + rand(-0.7, 0.7)
-      const ny = Math.max(ground, y - rand(0.6, 1.0))
-      a.set(x, y, z)
-      b.set(nx, ny, z)
-      const seg = new THREE.Mesh(boltGeo, boltMat)
-      seg.position.copy(a).add(b).multiplyScalar(0.5)
-      seg.scale.set(0.16, a.distanceTo(b) + 0.1, 0.16)
-      seg.rotation.z = Math.atan2(-(b.x - a.x), b.y - a.y)
-      bolt.add(seg)
-      x = nx
-      y = ny
+  function strike(cl: Cloud) {
+    const pts: THREE.Vector3[] = []
+    let x = cl.group.position.x
+    const z = cl.group.position.z + 0.8
+    const bottom = Math.max(0, groundHeight(x, z))
+    for (let y = cl.group.position.y - 0.6; y > bottom; y -= rand(0.5, 0.9)) {
+      pts.push(new THREE.Vector3(x, y, z))
+      x += rand(-0.55, 0.55)
     }
+    pts.push(new THREE.Vector3(x, bottom, z))
+    boltGeo.setFromPoints(pts)
     bolt.visible = true
     boltTime = 0.45
     flash = 1
     thunder()
   }
 
-  /** Tiếng sấm: tiếng ồn trầm qua bộ lọc thấp, to rồi nhỏ dần. */
   function thunder() {
     const o = sfxOutput()
     if (!o || o.ctx.state !== 'running') return
@@ -612,32 +820,57 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     src.start(t)
   }
 
-  // ---------- Sự kiện cho React (không lặp lại liên tục) ----------
+  // ---------- Vòng sáng khi chạm ----------
+
+  const rippleMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }))
+  const ripple = new THREE.Mesh(track(new THREE.RingGeometry(0.5, 0.62, 48)), rippleMat)
+  ripple.visible = false
+  scene.add(ripple)
+  let rippleTime = 0
+  function showRipple(p: THREE.Vector3, size: number) {
+    ripple.position.copy(p)
+    ripple.quaternion.copy(camera.quaternion)
+    ripple.userData.size = size
+    ripple.visible = true
+    rippleTime = 0.6
+  }
+
+  // ---------- Bàn tay gợi ý ----------
+
+  const handMat = track(new THREE.SpriteMaterial({ map: track(handTexture()), transparent: true, depthTest: false, opacity: 0, fog: false }))
+  const hand = new THREE.Sprite(handMat)
+  hand.scale.setScalar(1.6)
+  hand.renderOrder = 10
+  scene.add(hand)
+  const tried = new Set<string>()
+  let idle = 0
+
+  // ---------- Sự kiện cho React ----------
 
   const lastSaid = new Map<WeatherEvent, number>()
   let clock = 0
   function say(e: WeatherEvent, gap = 12) {
     const t = lastSaid.get(e)
-    if (t !== undefined && clock - t < gap) return
+    if (gap > 0 && t !== undefined && clock - t < gap) return
     lastSaid.set(e, clock)
     onEvent(e)
   }
 
   // ---------- Trạng thái mô phỏng ----------
 
-  let snowCover = 0 // 0…1
-  let lakeLevel = 0.15 // 0…1
-  let growth = 0 // 0…1 (hoa, cây)
+  let snowCover = 0
+  let lakeLevel = 0.15
+  let growth = 0
   let vaporTimer = 0
   let evaporating = false
   let grewAnnounced = false
   let riverAnnounced = false
 
-  function startRain(c: Cloud, storm: boolean) {
-    c.raining = 3 + c.water * 3
-    c.storm = storm
+  function startRain(cl: Cloud, storm: boolean) {
+    cl.raining = 3 + cl.water * 3
+    cl.storm = storm
     if (storm) {
-      strike(c)
+      strike(cl)
       say('lightning', 4)
     } else if (state.cold) say('snow', 8)
     else say('rain', 8)
@@ -649,44 +882,164 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     v.alive = true
     v.x = x
     v.z = z
-    v.y = SEA_TOP + PLATE
+    v.y = 0.1
     v.vy = rand(1.2, 1.9)
     v.vx = rand(-0.15, 0.15)
   }
 
-  function spawnDrop(c: Cloud) {
+  function spawnDrop(cl: Cloud) {
     const pool = state.cold ? snows : rains
     const d = pool.find((p) => !p.alive)
     if (!d) return
-    const s = cloudScale(c.shown)
+    const s = cloudScale(cl.shown)
     d.alive = true
-    d.x = c.group.position.x + rand(-3.5, 3.5) * s
-    d.z = c.group.position.z + rand(-1, 1.5) * s
-    d.y = c.group.position.y - BRICK * s
-    d.vy = state.cold ? rand(0.9, 1.4) : rand(9, 12)
-    d.vx = state.wind ? (state.cold ? 1.2 : 0.8) : 0
-    d.spin = rand(0, Math.PI)
+    d.x = cl.group.position.x + rand(-1.8, 1.8) * s
+    d.z = cl.group.position.z + rand(-0.9, 0.9) * s
+    d.y = cl.group.position.y - 0.4 * s
+    d.vy = state.cold ? rand(0.9, 1.4) : rand(10, 13)
+    d.vx = state.wind ? (state.cold ? 1.4 : 1) : 0
   }
 
-  /** Giọt mưa / bông tuyết chạm đất: đất được tưới hoặc phủ tuyết. */
+  const surfaceY = (x: number, z: number) => Math.max(x < SHORE_X + 1 ? 0 : -10, groundHeight(x, z))
+
   function land(x: number, snow: boolean) {
-    if (x < SEA_MAX) return // rơi xuống biển
-    if (snow) snowCover = clamp01(snowCover + 0.0018)
+    if (x < SHORE_X) return
+    if (snow) snowCover = clamp01(snowCover + 0.0016)
     else {
-      lakeLevel = clamp01(lakeLevel + 0.0012)
-      growth = clamp01(growth + 0.0011)
+      lakeLevel = clamp01(lakeLevel + 0.001)
+      growth = clamp01(growth + 0.0009)
     }
   }
 
-  // ---------- Chạm và vuốt ----------
+  // ---------- Chạm vật ----------
+
+  const toggleSun = () => {
+    state.sun = !state.sun
+    sunBounce = 0.6
+    say(state.sun ? 'evaporate' : 'sunOff', 0)
+  }
+  const toggleWind = (t: Tree) => {
+    state.wind = !state.wind
+    t.shake = 1
+    say(state.wind ? 'wind' : 'calm', 0)
+  }
+  const toggleCold = () => {
+    state.cold = !state.cold
+    say(state.cold ? 'cold' : 'warm', 0)
+  }
 
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
-  // Chạm nhẹ (không kéo) là chạm vào vật; kéo quá DRAG_PX điểm ảnh là xoay cảnh.
+  const tapTargets = (): THREE.Object3D[] => [sunGroup, ...clouds.map((cl) => cl.group), ...trees.map((t) => t.group), ...flowers.map((f) => f.group), ...buildings.map((b) => b.group), ...cars.map((c) => c.group), ...walkers.map((w) => w.group), lake, ground, sea]
+
+  function kindOf(o: THREE.Object3D | null): { kind: string; root: THREE.Object3D } | null {
+    for (let x = o; x; x = x.parent) if (x.userData.kind) return { kind: x.userData.kind as string, root: x }
+    return null
+  }
+
+  const onTap = (ev: PointerEvent) => {
+    const rect = renderer.domElement.getBoundingClientRect()
+    pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
+    raycaster.setFromCamera(pointer, camera)
+    idle = 0
+
+    // Mây: vùng chạm nới rộng (so khoảng cách tia tới tâm mây) để bé nhỏ chạm dễ.
+    let hitCloud: Cloud | null = null
+    let best = Infinity
+    for (const cl of clouds) {
+      const r = 1.9 * cloudScale(Math.max(0.3, cl.shown)) + 0.3
+      const d = raycaster.ray.distanceToPoint(cl.group.position)
+      if (d < r && d < best) {
+        best = d
+        hitCloud = cl
+      }
+    }
+    if (hitCloud) {
+      tried.add('cloud')
+      showRipple(hitCloud.group.position, cloudScale(hitCloud.shown) * 2)
+      if (hitCloud.raining > 0) return
+      hitCloud.bounce = 0.5
+      sfxPop()
+      if (hitCloud.water >= 0.85 && !state.cold) startRain(hitCloud, true)
+      else if (hitCloud.water >= 0.35) startRain(hitCloud, false)
+      else say('cloudSmall', 0)
+      return
+    }
+    // Mặt trời cũng có vùng chạm nới rộng.
+    if (raycaster.ray.distanceToPoint(sunGroup.position) < 3.2) {
+      tried.add('sun')
+      showRipple(sunGroup.position, 3)
+      sfxPop()
+      toggleSun()
+      return
+    }
+
+    const hits = raycaster.intersectObjects(tapTargets(), true)
+    for (const h of hits) {
+      const k = kindOf(h.object)
+      const obj = h.object
+      if (k?.kind === 'tree') {
+        tried.add('tree')
+        showRipple(h.point, 1.4)
+        sfxPop()
+        toggleWind(trees.find((t) => t.group === k.root)!)
+        return
+      }
+      if (k?.kind === 'building') {
+        tried.add('city')
+        const b = buildings.find((x) => x.group === k.root)
+        if (b) b.bounce = 0.5
+        showRipple(h.point, 1.2)
+        sfxPop()
+        cityLights.on = !cityLights.on
+        say(cityLights.on ? 'cityOn' : 'cityOff', 0)
+        return
+      }
+      if (k?.kind === 'flower') {
+        const f = flowers.find((x) => x.group === k.root)!
+        if (f.group.scale.x < 0.2) continue // hoa chưa mọc: chạm xuyên xuống đất
+        f.bounce = 0.6
+        showRipple(h.point, 0.8)
+        sfxPop()
+        say('flower', 0)
+        return
+      }
+      if (obj === lake) {
+        if (h.point.y < lake.position.y - 0.01) continue
+        showRipple(h.point, 1.2)
+        sfxPop()
+        say('lake', 0)
+        return
+      }
+      if (obj === sea) {
+        showRipple(h.point, 1.2)
+        if (!state.sun) {
+          say('needSun', 0)
+          return
+        }
+        for (let i = 0; i < 8; i++) spawnVapor(h.point.x + rand(-0.7, 0.7), h.point.z + rand(-0.7, 0.7))
+        say('evaporate', 0)
+        return
+      }
+      if (obj === ground) {
+        if (h.point.y > MOUNTAIN_TAP_Y && mountainH(h.point.x, h.point.z) > 1) {
+          tried.add('mountain')
+          showRipple(h.point, 1.6)
+          sfxPop()
+          toggleCold()
+        } else if (h.point.y < 0) continue // dưới mặt biển: để tia gặp mặt nước
+        else showRipple(h.point, 0.8)
+        return
+      }
+    }
+  }
+
+  // ---------- Vuốt xoay ----------
+
   const DRAG_PX = 10
   let drag: { id: number; x: number; y: number; lastX: number; lastY: number; moved: boolean } | null = null
   const onPointerDown = (ev: PointerEvent) => {
-    if (drag) return // ngón thứ hai: bỏ qua
+    if (drag) return
     drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lastX: ev.clientX, lastY: ev.clientY, moved: false }
     renderer.domElement.setPointerCapture(ev.pointerId)
   }
@@ -694,7 +1047,7 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     if (!drag || ev.pointerId !== drag.id) return
     if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_PX) return
     drag.moved = true
-    // Vuốt hết bề ngang cảnh: xoay chừng nửa vòng.
+    idle = 0
     const k = Math.PI / Math.max(300, renderer.domElement.clientWidth)
     yawGoal = THREE.MathUtils.clamp(yawGoal - (ev.clientX - drag.lastX) * k, -YAW_MAX, YAW_MAX)
     pitchGoal = THREE.MathUtils.clamp(pitchGoal + (ev.clientY - drag.lastY) * k, PITCH_MIN, PITCH_MAX)
@@ -707,60 +1060,19 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     drag = null
     if (tapped) onTap(ev)
   }
-  const onTap = (ev: PointerEvent) => {
-    const rect = renderer.domElement.getBoundingClientRect()
-    pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
-    raycaster.setFromCamera(pointer, camera)
-
-    // Mây (vùng chạm nới rộng: so khoảng cách tia tới tâm mây).
-    let hit: Cloud | null = null
-    let best = Infinity
-    for (const c of clouds) {
-      const r = 4 * cloudScale(Math.max(0.4, c.shown)) + 0.4
-      const d = raycaster.ray.distanceToPoint(c.group.position)
-      if (d < r && d < best) {
-        best = d
-        hit = c
-      }
-    }
-    if (hit) {
-      if (hit.raining > 0) return
-      hit.group.userData.wobble = 0.4
-      if (hit.water >= 0.85 && !state.cold) startRain(hit, true)
-      else if (hit.water >= 0.35) startRain(hit, false)
-      else say('cloudSmall', 3)
-      return
-    }
-    if (raycaster.intersectObject(sunGroup, true).some((h) => h.object !== glow)) {
-      sunGroup.userData.wobble = 0.5
-      onSunTap()
-      return
-    }
-    const seaHit = raycaster.intersectObject(seaTiles, false)
-    if (seaHit.length > 0) {
-      if (!state.sun) {
-        say('needSun', 3)
-        return
-      }
-      // Chạm biển khi có nắng: một chùm hơi nước bay lên ngay chỗ chạm.
-      const p = seaHit[0].point
-      for (let i = 0; i < 6; i++) spawnVapor(p.x + rand(-0.6, 0.6), p.z + rand(-0.6, 0.6))
-      say('evaporate', 6)
-    }
-  }
   renderer.domElement.addEventListener('pointerdown', onPointerDown)
   renderer.domElement.addEventListener('pointermove', onPointerMove)
   renderer.domElement.addEventListener('pointerup', onPointerUp)
   renderer.domElement.addEventListener('pointercancel', onPointerUp)
 
-  // ---------- Máy quay: vuốt để xoay cảnh quanh tâm (có giới hạn để không lạc khỏi cảnh) ----------
+  // ---------- Máy quay ----------
 
-  const TARGET = new THREE.Vector3(0, 3.8, 0)
+  const TARGET = new THREE.Vector3(7, 3.4, 1.5)
   const YAW_MAX = THREE.MathUtils.degToRad(75)
-  const PITCH_MIN = THREE.MathUtils.degToRad(2)
-  const PITCH_MAX = THREE.MathUtils.degToRad(48)
-  const PITCH_START = THREE.MathUtils.degToRad(12)
-  let dist = 20
+  const PITCH_MIN = THREE.MathUtils.degToRad(3)
+  const PITCH_MAX = THREE.MathUtils.degToRad(45)
+  const PITCH_START = THREE.MathUtils.degToRad(13)
+  let dist = 22
   let yaw = 0
   let pitch = PITCH_START
   let yawGoal = 0
@@ -780,31 +1092,48 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     renderer.domElement.style.height = '100%'
     camera.aspect = w / h
     // Màn dọc thì lùi máy quay xa hơn để vẫn thấy biển, đồng cỏ và núi.
-    const needHalfWidth = camera.aspect < 1 ? 9 : 14.5
+    if (camera.aspect < 1) TARGET.set(6.5, 4.2, 2.5)
+    else TARGET.set(7, 3.4, 1.5)
+    const needHalfWidth = camera.aspect < 1 ? 9.5 : 15.5
     const vFov = THREE.MathUtils.degToRad(camera.fov)
-    const distForWidth = needHalfWidth / (Math.tan(vFov / 2) * camera.aspect)
-    dist = Math.min(70, Math.max(20, distForWidth))
+    dist = Math.min(60, Math.max(20, needHalfWidth / (Math.tan(vFov / 2) * camera.aspect)))
+    // Màn dọc: lần đầu nhìn từ cao hơn để mặt đất trải dài kín màn, không chừa khoảng cỏ trống lớn ở dưới.
+    if (!pitchSet) {
+      pitchSet = true
+      pitch = pitchGoal = camera.aspect < 1 ? THREE.MathUtils.degToRad(19) : PITCH_START
+    }
     camera.updateProjectionMatrix()
     placeCamera()
   }
+  let pitchSet = false
   const ro = new ResizeObserver(resize)
   ro.observe(host)
   resize()
 
-  // Mây đầu tiên, nhỏ, trên biển.
-  makeCloud(-8)
+  makeCloud(-5)
 
   // ---------- Vòng lặp ----------
 
-  const skyDay = new THREE.Color(0x8fd3ff)
-  const skyGrey = new THREE.Color(0x9fb0c0)
-  const skyCold = new THREE.Color(0xcfe3f2)
-  const skyStorm = new THREE.Color(0x56606e)
-  const sky = new THREE.Color()
+  const skyTopDay = new THREE.Color(0x3d9cf0)
+  const skyHorDay = new THREE.Color(0xcfeaff)
+  const skyTopGrey = new THREE.Color(0x7d8b99)
+  const skyHorGrey = new THREE.Color(0xc4ccd4)
+  const skyTopCold = new THREE.Color(0x8fb6d8)
+  const skyHorCold = new THREE.Color(0xeef5fb)
+  const skyStorm = new THREE.Color(0x3f4652)
+  const SEA_DAY = new THREE.Color(0x2b8fd6)
+  const SEA_GREY = new THREE.Color(0x4f7896)
+  const WATER = new THREE.Color(0x3a9be0)
+  const ICE = new THREE.Color(0xe3f4ff)
+  const SNOW = new THREE.Color(0xffffff)
+  const FROST = new THREE.Color(0xa9b8a0)
   const tmp = new THREE.Color()
-  scene.background = sky
-  let sunAmount = state.sun ? 1 : 0
-  let coldAmount = state.cold ? 1 : 0
+  const tmp2 = new THREE.Color()
+  let sunAmount = 0
+  let coldAmount = 0
+  let paintedSnow = -1
+  let paintedCold = -1
+  const handTarget = new THREE.Vector3()
 
   const timer = new THREE.Timer()
   let raf = 0
@@ -813,8 +1142,8 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     timer.update(now)
     const dt = Math.min(0.05, timer.getDelta())
     clock += dt
+    idle += dt
 
-    // Máy quay đuổi theo góc vuốt cho mượt.
     const ease = Math.min(1, dt * 8)
     if (Math.abs(yawGoal - yaw) > 1e-4 || Math.abs(pitchGoal - pitch) > 1e-4) {
       yaw += (yawGoal - yaw) * ease
@@ -825,142 +1154,140 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     sunAmount += ((state.sun ? 1 : 0) - sunAmount) * Math.min(1, dt * 2.5)
     coldAmount += ((state.cold ? 1 : 0) - coldAmount) * Math.min(1, dt * 2)
 
-    // Mặt trời luôn quay mặt về phía bé; tắt nắng thì nhỏ lại, nhạt màu, tia ngừng quay.
-    sunGroup.quaternion.copy(camera.quaternion)
-    rays.rotation.z += dt * 0.4 * sunAmount
-    const wob = (sunGroup.userData.wobble as number | undefined) ?? 0
-    sunGroup.userData.wobble = Math.max(0, wob - dt)
-    sunGroup.scale.setScalar(0.7 + sunAmount * 0.3 + Math.sin(wob * 20) * wob * 0.3)
+    // Mặt trời: nắng thì sáng rực, có quầng; tắt nắng thì nhạt, nhỏ lại. Chạm vào thì nảy.
+    sunBounce = Math.max(0, sunBounce - dt)
+    const pulse = 1 + Math.sin(clock * 2) * 0.04 * sunAmount
+    sunGroup.scale.setScalar((0.72 + sunAmount * 0.28) * pulse * (1 + Math.sin(sunBounce * 18) * sunBounce * 0.35))
     sunMat.color.copy(SUN_PALE).lerp(SUN_BRIGHT, sunAmount)
-    sunMat.emissiveIntensity = 0.6 * sunAmount
-    glowMat.opacity = sunAmount
-    sunLight.intensity = 0.7 + sunAmount * 1.7
+    glowMat.opacity = 0.25 + sunAmount * 0.75
+    haloMat.opacity = sunAmount
+    sunLight.intensity = 0.8 + sunAmount * 1.9
+
+    // Biển: sóng nhấp nhô.
+    for (let i = 0; i < sPos.count; i++) {
+      const x = seaBase[i * 2]
+      const z = seaBase[i * 2 + 1]
+      sPos.setY(i, Math.sin(x * 0.5 + clock * 1.6) * 0.07 + Math.sin(z * 0.7 + x * 0.3 + clock * 1.1) * 0.05 + (state.wind ? Math.sin(x * 1.3 - clock * 3) * 0.05 : 0))
+    }
+    sPos.needsUpdate = true
+    seaGeo.computeVertexNormals()
 
     // Bốc hơi.
-    const rate = sunAmount * (1 - coldAmount * 0.65) // hơi nước mỗi giây (tương đối)
+    const rate = sunAmount * (1 - coldAmount * 0.65)
     if (state.sun && rate > 0.2) {
       vaporTimer += dt * rate * 7
       while (vaporTimer > 1) {
         vaporTimer -= 1
-        spawnVapor(rand(GRID_X0 + 2, SEA_MAX - 0.5), rand(-3, 3))
+        spawnVapor(rand(SHORE_X - 7, SHORE_X - 0.8), rand(-4, 3))
       }
-      if (!evaporating) {
-        evaporating = true
-        say('evaporate', 20)
-      }
+      if (!evaporating) evaporating = true
     } else evaporating = false
 
-    // Hơi nước bay lên, tới độ cao của mây thì gom vào mây.
     for (let i = 0; i < VAPOR_POOL; i++) {
       const v = vapors[i]
-      if (!v.alive) continue
-      v.y += v.vy * dt
-      v.x += (v.vx + (state.wind ? 0.6 : 0)) * dt + Math.sin(clock * 3 + i) * dt * 0.2
-      if (v.y >= CLOUD_Y - 0.8) {
-        v.alive = false
-        vaporMesh.setMatrixAt(i, HIDDEN)
-        let c = cloudNear(v.x, 3.5)
-        if (!c && clouds.length < MAX_CLOUDS && v.x < BEACH_MAX + 2) {
-          c = makeCloud(v.x)
-          say('cloud', 20)
+      if (v.alive) {
+        v.y += v.vy * dt
+        v.x += (v.vx + (state.wind ? 0.7 : 0)) * dt + Math.sin(clock * 3 + i) * dt * 0.2
+        if (v.y >= CLOUD_Y - 0.8) {
+          v.alive = false
+          let cl = cloudNear(v.x, 3.6)
+          if (!cl && clouds.length < MAX_CLOUDS && v.x < SHORE_X + 3) {
+            cl = makeCloud(v.x)
+            say('cloud', 20)
+          }
+          if (cl) {
+            const before = cl.water
+            cl.water = Math.min(1, cl.water + 0.035)
+            if (before < 0.35 && cl.water >= 0.35) say('cloud', 20)
+            if (before < 0.85 && cl.water >= 0.85) say('cloudFull', 15)
+          }
         }
-        if (c) {
-          const before = c.water
-          c.water = Math.min(1, c.water + 0.035)
-          if (before < 0.35 && c.water >= 0.35) say('cloud', 20)
-          if (before < 0.85 && c.water >= 0.85) say('cloudFull', 15)
-        }
-        continue
       }
-      dummy.position.set(v.x, v.y, v.z)
-      dummy.scale.setScalar(0.7 + Math.min(1, v.y / CLOUD_Y) * 0.8)
-      dummy.updateMatrix()
-      vaporMesh.setMatrixAt(i, dummy.matrix)
+      vaporP.pos[i * 3] = v.alive ? v.x : 0
+      vaporP.pos[i * 3 + 1] = v.alive ? v.y : -100
+      vaporP.pos[i * 3 + 2] = v.z
     }
-    dummy.scale.setScalar(1)
-    vaporMesh.instanceMatrix.needsUpdate = true
+    vaporP.geo.attributes.position.needsUpdate = true
 
     // Mây.
-    for (const c of [...clouds]) {
-      if (state.wind) c.group.position.x += dt * 1.1
-      // Gió đẩy mây vượt qua phía phải thì vòng lại từ bên trái.
-      if (c.group.position.x > WRAP_X) c.group.position.x = -WRAP_X
-      // Mây tới núi, đủ nước: lên cao, lạnh đi, đổ mưa.
-      const nearMountain = Math.abs(c.group.position.x - MOUNTAIN_X) < 2.2
-      const targetY = CLOUD_Y + (nearMountain ? 1.4 : 0)
-      c.group.position.y += (targetY - c.group.position.y) * Math.min(1, dt)
-      if (c.raining <= 0) {
-        if (nearMountain && c.water >= 0.45) {
-          startRain(c, false)
+    for (const cl of [...clouds]) {
+      if (state.wind) cl.group.position.x += dt * 1.2
+      if (cl.group.position.x > WRAP_X) cl.group.position.x = -WRAP_X
+      const nearMountain = Math.abs(cl.group.position.x - MOUNTAIN_X) < 2.4
+      const targetY = CLOUD_Y + (nearMountain ? 1.5 : 0)
+      cl.group.position.y += (targetY - cl.group.position.y) * Math.min(1, dt)
+      if (cl.raining <= 0) {
+        if (nearMountain && cl.water >= 0.45) {
+          startRain(cl, false)
           say('mountain', 15)
-        } else if (c.water >= 1) startRain(c, !state.cold) // đầy quá thì tự mưa
+        } else if (cl.water >= 1) startRain(cl, !state.cold)
       }
-
-      if (c.raining > 0) {
-        c.raining -= dt
-        c.water = Math.max(0, c.water - dt * 0.12)
-        const n = state.cold ? 2.5 : 10
-        for (let k = 0; k < Math.ceil(n * dt * 60 * 0.25); k++) spawnDrop(c)
-        if (c.storm && Math.random() < dt * 0.5) strike(c)
-        if (c.water <= 0.02) c.raining = 0
+      if (cl.raining > 0) {
+        cl.raining -= dt
+        cl.water = Math.max(0, cl.water - dt * 0.12)
+        const n = state.cold ? 2.5 : 12
+        for (let k = 0; k < Math.ceil(n * dt * 60 * 0.25); k++) spawnDrop(cl)
+        if (cl.storm && Math.random() < dt * 0.5) strike(cl)
+        if (cl.water <= 0.02) cl.raining = 0
       }
-      if (c.raining <= 0) c.storm = false
+      if (cl.raining <= 0) cl.storm = false
 
-      c.shown += (c.water - c.shown) * Math.min(1, dt * 2)
-      const wobble = (c.group.userData.wobble as number | undefined) ?? 0
-      c.group.userData.wobble = Math.max(0, wobble - dt)
-      const s = cloudScale(c.shown) * (1 + Math.sin(wobble * 25) * wobble * 0.25)
-      // Mây hết nước thì mờ dần rồi biến mất (vẫn giữ ít nhất một mây nhỏ).
-      if (c.water <= 0.03 && c.raining <= 0 && clouds.length > 1) c.fade -= dt * 0.6
-      else c.fade = Math.min(1, c.fade + dt)
-      c.group.scale.setScalar(s * Math.max(0.01, c.fade))
-      c.material.opacity = clamp01(c.fade)
-      // Màu: trắng → xám → đen theo lượng nước.
-      if (c.shown < 0.5) tmp.copy(WHITE).lerp(GREY, c.shown / 0.5)
-      else tmp.copy(GREY).lerp(DARK, (c.shown - 0.5) / 0.5)
-      c.material.color.copy(tmp)
-      if (c.fade <= 0) removeCloud(c)
+      cl.shown += (cl.water - cl.shown) * Math.min(1, dt * 2)
+      cl.bounce = Math.max(0, cl.bounce - dt)
+      const s = cloudScale(cl.shown) * (1 + Math.sin(cl.bounce * 22) * cl.bounce * 0.3)
+      if (cl.water <= 0.03 && cl.raining <= 0 && clouds.length > 1) cl.fade -= dt * 0.6
+      else cl.fade = Math.min(1, cl.fade + dt)
+      cl.group.scale.setScalar(s * Math.max(0.01, cl.fade))
+      cl.group.position.y += Math.sin(clock * 0.8 + cl.group.position.x) * dt * 0.08
+      cl.material.opacity = clamp01(cl.fade)
+      if (cl.shown < 0.5) tmp.copy(WHITE).lerp(GREY, cl.shown / 0.5)
+      else tmp.copy(GREY).lerp(DARK, (cl.shown - 0.5) / 0.5)
+      cl.material.color.copy(tmp)
+      cl.material.emissiveIntensity = 0.12 * (1 - cl.shown)
+      if (cl.fade <= 0) removeCloud(cl)
     }
 
     // Mưa.
     for (let i = 0; i < RAIN_POOL; i++) {
       const d = rains[i]
-      if (!d.alive) continue
-      d.y -= d.vy * dt
-      d.x += d.vx * dt
-      if (d.y <= groundY(d.x, d.z)) {
-        d.alive = false
-        rainMesh.setMatrixAt(i, HIDDEN)
-        land(d.x, false)
-        continue
+      const o = i * 6
+      if (d.alive) {
+        d.y -= d.vy * dt
+        d.x += d.vx * dt
+        if (d.y <= surfaceY(d.x, d.z)) {
+          d.alive = false
+          land(d.x, false)
+        }
       }
-      dummy.position.set(d.x, d.y, d.z)
-      dummy.rotation.set(0, 0, d.vx * 0.05)
-      dummy.updateMatrix()
-      rainMesh.setMatrixAt(i, dummy.matrix)
+      if (d.alive) {
+        rainPos[o] = d.x
+        rainPos[o + 1] = d.y
+        rainPos[o + 2] = d.z
+        rainPos[o + 3] = d.x - d.vx * 0.04
+        rainPos[o + 4] = d.y + 0.45
+        rainPos[o + 5] = d.z
+      } else {
+        rainPos[o + 1] = rainPos[o + 4] = -100
+      }
     }
-    rainMesh.instanceMatrix.needsUpdate = true
+    rainGeo.attributes.position.needsUpdate = true
 
     // Tuyết.
     for (let i = 0; i < SNOW_POOL; i++) {
       const d = snows[i]
-      if (!d.alive) continue
-      d.y -= d.vy * dt
-      d.x += (d.vx + Math.sin(clock * 2 + i) * 0.5) * dt
-      if (d.y <= groundY(d.x, d.z) + 0.05) {
-        d.alive = false
-        snowMesh.setMatrixAt(i, HIDDEN)
-        land(d.x, true)
-        continue
+      if (d.alive) {
+        d.y -= d.vy * dt
+        d.x += (d.vx + Math.sin(clock * 2 + i) * 0.5) * dt
+        if (d.y <= surfaceY(d.x, d.z) + 0.05) {
+          d.alive = false
+          land(d.x, true)
+        }
       }
-      d.spin += dt * 2
-      dummy.position.set(d.x, d.y, d.z)
-      dummy.rotation.set(Math.sin(d.spin) * 0.8, d.spin, Math.cos(d.spin) * 0.5)
-      dummy.updateMatrix()
-      snowMesh.setMatrixAt(i, dummy.matrix)
+      snowP.pos[i * 3] = d.alive ? d.x : 0
+      snowP.pos[i * 3 + 1] = d.alive ? d.y : -100
+      snowP.pos[i * 3 + 2] = d.z
     }
-    dummy.rotation.set(0, 0, 0)
-    snowMesh.instanceMatrix.needsUpdate = true
+    snowP.geo.attributes.position.needsUpdate = true
 
     // Tuyết tan khi trời ấm và có nắng.
     if (!state.cold && snowCover > 0) {
@@ -970,7 +1297,27 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
       if (before > 0.25) say('melt', 25)
     }
 
-    // Hồ: đầy lên khi mưa, chảy dần ra biển qua sông.
+    // Tô lại màu đất khi tuyết / lạnh đổi đáng kể: tuyết phủ từ đỉnh núi xuống, cỏ úa khi lạnh.
+    if (Math.abs(snowCover - paintedSnow) > 0.01 || Math.abs(coldAmount - paintedCold) > 0.02) {
+      paintedSnow = snowCover
+      paintedCold = coldAmount
+      const arr = groundColors.array as Float32Array
+      for (let i = 0; i < vCount; i++) {
+        tmp2.setRGB(baseColors[i * 3], baseColors[i * 3 + 1], baseColors[i * 3 + 2])
+        const h = heights[i]
+        if (h > 0.1) tmp2.lerp(FROST, coldAmount * 0.35)
+        const snowLine = 7 - snowCover * 7.5 // tuyết xuống thấp dần
+        const sAmt = h > 0.05 ? smooth(snowLine, snowLine + 1, h) * clamp01(snowCover * 3) : 0
+        tmp2.lerp(SNOW, sAmt * 0.95)
+        arr[i * 3] = tmp2.r
+        arr[i * 3 + 1] = tmp2.g
+        arr[i * 3 + 2] = tmp2.b
+      }
+      groundColors.needsUpdate = true
+      grassMesh.scale.y = Math.max(0.05, 1 - clamp01(snowCover * 1.6))
+    }
+
+    // Hồ dâng lên khi mưa, chảy ra biển qua sông.
     const flowing = lakeLevel > 0.3
     if (flowing) lakeLevel = Math.max(0.15, lakeLevel - dt * 0.012)
     if (flowing && !riverAnnounced && lakeLevel > 0.45) {
@@ -978,112 +1325,140 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
       say('river', 30)
     }
     if (!flowing) riverAnnounced = false
-    const rx = 1.2 + lakeLevel * 1.8
-    const rz = 1 + lakeLevel * 1.4
+    lake.position.y = groundHeight(LAKE.x, LAKE.z) + 0.05 + lakeLevel * 0.45
     const frozen = clamp01(snowCover * 1.5)
-    const groundSnow = clamp01((snowCover - 0.12) * 1.3)
+    waterMat.color.copy(WATER).lerp(ICE, frozen)
+    riverMat.opacity += ((flowing ? 0.95 : 0) - riverMat.opacity) * Math.min(1, dt * 1.5)
+    riverTex.offset.x += dt * 0.5
+    river.visible = riverMat.opacity > 0.02
 
-    // Sóng biển: các ô nước nhấp nhô.
-    for (const t of seaList) {
-      dummy.position.set(t.x, t.top - PLATE / 2 + Math.sin(clock * 2 + t.x * 0.6 + t.z * 0.45) * 0.07, t.z)
-      dummy.updateMatrix()
-      seaTiles.setMatrixAt(t.topIndex, dummy.matrix)
-      tmp.copy(SEA).lerp(WATER_LIGHT, 0.25 + 0.25 * Math.sin(clock * 1.5 + t.x * 0.8 - t.z * 0.3))
-      seaTiles.setColorAt(t.topIndex, tmp)
-    }
-    seaTiles.instanceMatrix.needsUpdate = true
-    seaTiles.instanceColor!.needsUpdate = true
-
-    // Mặt đất: ô nước (hồ, sông), tuyết phủ, cỏ úa khi lạnh.
-    for (const t of landList) {
-      const inLake = t.wet !== null && t.kind === 'grass' && ((t.x - LAKE.x) / rx) ** 2 + ((t.z - LAKE.z) / rz) ** 2 <= 1
-      const inRiver = t.wet === 'river' && flowing && !inLake
-      const water = inLake || inRiver
-      if (water) {
-        // Sông: vân sáng chạy về phía biển. Hồ: lăn tăn nhẹ.
-        const shimmer = inRiver ? 0.5 + 0.5 * Math.sin(clock * 4 + t.x * 1.6) : 0.3 + 0.2 * Math.sin(clock * 1.2 + t.x + t.z)
-        tmp.copy(WATER).lerp(WATER_LIGHT, shimmer * 0.5).lerp(ICE, frozen)
-      } else if (t.mountain > 0) {
-        // Đỉnh núi cao phủ tuyết trước.
-        const snowHere = clamp01(snowCover * 2.4 - (1 - t.mountain / 5) * 1.2)
-        tmp.copy(t.color).lerp(SNOW, snowHere)
-      } else {
-        tmp.copy(t.color)
-        if (t.kind === 'grass') tmp.lerp(FROST, coldAmount * 0.45)
-        tmp.lerp(SNOW, groundSnow * 0.95)
-      }
-      const mesh = t.topMesh === 'brick' ? bricks : plates
-      mesh.setColorAt(t.topIndex, tmp)
-      if (t.stud >= 0) {
-        studs.setColorAt(t.stud, tmp)
-        if (water !== t.water) {
-          // Ô nước là tấm phẳng: ẩn núm.
-          if (water) studs.setMatrixAt(t.stud, HIDDEN)
-          else {
-            dummy.position.set(t.x, t.top + STUD_H / 2, t.z)
-            dummy.updateMatrix()
-            studs.setMatrixAt(t.stud, dummy.matrix)
-          }
-          studs.instanceMatrix.needsUpdate = true
-        }
-      }
-      t.water = water
-    }
-    plates.instanceColor!.needsUpdate = true
-    bricks.instanceColor!.needsUpdate = true
-    studs.instanceColor!.needsUpdate = true
-
-    // Cây và hoa lớn lên khi được tưới.
+    // Cây lắc khi có gió hoặc khi bé chạm; lớn hơn chút khi được tưới.
     trees.forEach((t, i) => {
-      const base = t.userData.base as number
-      t.scale.setScalar(base * (1 + growth * 0.35))
-      t.rotation.z = state.wind ? Math.sin(clock * 3 + i) * 0.05 : 0
+      t.shake = Math.max(0, t.shake - dt * 1.2)
+      t.group.scale.setScalar(t.base * (1 + growth * 0.2))
+      const sway = (state.wind ? Math.sin(clock * 3 + i) * 0.06 + 0.06 : 0) + Math.sin(clock * 18) * t.shake * 0.12
+      t.top.rotation.z = -sway
     })
     flowers.forEach((f, i) => {
       const own = clamp01(growth * 1.6 - (i / flowers.length) * 0.6)
       const target = state.cold && snowCover > 0.4 ? 0.001 : Math.max(0.001, own)
-      const s = f.scale.x + (target - f.scale.x) * Math.min(1, dt * 2)
-      f.scale.setScalar(s)
-      f.rotation.z = state.wind ? Math.sin(clock * 4 + i) * 0.15 : 0
+      f.bounce = Math.max(0, f.bounce - dt)
+      const s = f.group.scale.x + (target - f.group.scale.x) * Math.min(1, dt * 2)
+      f.group.scale.set(s, s * (1 + Math.sin(f.bounce * 20) * f.bounce * 0.4), s)
+      f.group.rotation.z = state.wind ? Math.sin(clock * 4 + i) * 0.15 : 0
     })
     if (growth > 0.55 && !grewAnnounced) {
       grewAnnounced = true
       say('grow', 30)
     }
 
-    // Cầu vồng: đang mưa (không phải tuyết) mà có nắng.
-    const rainingNow = clouds.some((c) => c.raining > 0) && !state.cold
+    // Cầu vồng.
+    const rainingNow = clouds.some((cl) => cl.raining > 0) && !state.cold
     const wantRainbow = rainingNow && state.sun ? 1 : 0
     const beforeRb = rainbowAmount
     rainbowAmount += (wantRainbow - rainbowAmount) * Math.min(1, dt * (wantRainbow ? 0.8 : 0.4))
     if (beforeRb < 0.5 && rainbowAmount >= 0.5) say('rainbow', 15)
-    rainbowMats.forEach((m) => (m.opacity = rainbowAmount))
+    rainbowMats.forEach((m) => (m.opacity = rainbowAmount * 0.55))
     rainbow.visible = rainbowAmount > 0.01
 
-    // Tia chớp, ánh chớp.
+    // Thành phố: đèn, đường ướt, ô, tuyết trên mái, xe và người di chuyển.
+    const fallingSnow = clouds.some((cl) => cl.raining > 0) && state.cold
+    cityLights.amount += ((cityLights.on ? 1 : 0) - cityLights.amount) * Math.min(1, dt * 4)
+    const dim = Math.max(1 - sunAmount, rainingNow ? 0.6 : 0)
+    lightMats.forEach((m) => (m.emissiveIntensity = cityLights.amount * (0.9 + dim * 0.9)))
+    roadWet = rainingNow ? Math.min(1, roadWet + dt * 0.5) : Math.max(0, roadWet - dt * (0.03 + sunAmount * 0.08))
+    roadMat.color.copy(ROAD_DRY).lerp(ROAD_WET, roadWet)
+    roadMat.roughness = 0.9 - roadWet * 0.65
+    const wantUmb = rainingNow || fallingSnow ? 1 : 0
+    umbrellaAmount += (wantUmb - umbrellaAmount) * Math.min(1, dt * 2.5)
+    if (wantUmb && umbrellaAmount > 0.5 && !umbrellaAnnounced) {
+      umbrellaAnnounced = true
+      say('umbrella', 40)
+    }
+    const roofSnow = clamp01(snowCover * 3)
+    roofMats.forEach((m) => m.color.setHex(0xd9534f).lerp(WHITE, roofSnow * 0.9))
+    snowCaps.forEach((cap) => {
+      cap.visible = roofSnow > 0.02
+      cap.scale.y = Math.max(0.001, roofSnow)
+    })
+    buildings.forEach((b) => {
+      b.bounce = Math.max(0, b.bounce - dt)
+      const k = 1 + Math.sin(b.bounce * 22) * b.bounce * 0.12
+      b.group.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k))
+    })
+    cars.forEach((car) => {
+      car.x += car.dir * car.speed * dt * (1 - roadWet * 0.35)
+      if (car.dir === 1 && car.x > ROAD_X1 - 0.5) car.x = ROAD_X0 + 0.5
+      if (car.dir === -1 && car.x < ROAD_X0 + 0.5) car.x = ROAD_X1 - 0.5
+      const edge = Math.min(car.x - ROAD_X0, ROAD_X1 - car.x)
+      car.group.scale.setScalar(smooth(0.5, 2, edge))
+      car.group.position.set(car.x, groundHeight(car.x, car.z) + 0.05, car.z)
+    })
+    walkers.forEach((w, i) => {
+      w.x += w.dir * w.speed * dt * (1 - umbrellaAmount * 0.3)
+      if (w.x > CITY.x1 - 1) w.dir = -1
+      if (w.x < CITY.x0 + 0.6) w.dir = 1
+      w.group.position.set(w.x, CITY.y + Math.abs(Math.sin(clock * 7 + i)) * 0.05, w.z)
+      w.group.rotation.y = w.dir === 1 ? 0 : Math.PI
+      w.umbrella.scale.set(Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount))
+    })
+
+    // Chớp.
     if (boltTime > 0) {
       boltTime -= dt
-      boltMat.opacity = clamp01(boltTime / 0.45) * (Math.random() > 0.3 ? 1 : 0.3)
+      const a = clamp01(boltTime / 0.45) * (Math.random() > 0.3 ? 1 : 0.3)
+      boltMat.opacity = a
+      boltGlowMat.opacity = a * 0.4
       if (boltTime <= 0) bolt.visible = false
     }
     flash = Math.max(0, flash - dt * 3)
 
-    // Bầu trời: xanh khi nắng, xám khi tắt nắng hoặc mưa nhiều, nhạt khi lạnh, tối khi bão.
-    const anyStorm = clouds.some((c) => c.storm)
-    const grey = Math.max(1 - sunAmount, rainingNow ? 0.45 : 0)
-    sky.copy(skyDay).lerp(skyGrey, grey).lerp(skyCold, coldAmount * 0.55)
-    if (anyStorm) sky.lerp(skyStorm, 0.55)
-    sky.lerp(WHITE, flash * 0.6)
-    hemi.intensity = 0.8 + sunAmount * 0.4 + flash * 1.2
+    // Vòng sáng chạm.
+    if (rippleTime > 0) {
+      rippleTime -= dt
+      const t = 1 - rippleTime / 0.6
+      ripple.scale.setScalar((ripple.userData.size as number) * (0.4 + t))
+      rippleMat.opacity = 0.9 * (1 - t)
+      if (rippleTime <= 0) ripple.visible = false
+    }
+
+    // Bàn tay gợi ý: chỉ vào vật chưa chạm khi bé chờ lâu (mặt trời → mây đủ to → cây → núi).
+    let want: THREE.Vector3 | null = null
+    if (idle > (tried.size === 0 ? 1.5 : 7)) {
+      const bigCloud = clouds.find((cl) => cl.water >= 0.35 && cl.raining <= 0)
+      if (!tried.has('sun')) want = handTarget.copy(sunGroup.position).add(new THREE.Vector3(0.8, -2.6, 2))
+      else if (bigCloud && !tried.has('cloud')) want = handTarget.copy(bigCloud.group.position).add(new THREE.Vector3(0.4, -1.8, 1.5))
+      else if (!tried.has('tree')) want = handTarget.copy(trees[0].group.position).add(new THREE.Vector3(0.3, 2.2, 1.2))
+      else if (!tried.has('mountain')) want = handTarget.set(PEAKS[0].x, PEAKS[0].h - 1.5, PEAKS[0].z + 2)
+      else if (!tried.has('city')) want = handTarget.copy(buildings[1].group.position).add(new THREE.Vector3(0.2, buildings[1].height * 0.5, 1.4))
+    }
+    handMat.opacity += ((want ? 1 : 0) - handMat.opacity) * Math.min(1, dt * 4)
+    if (want) hand.position.copy(want).add(new THREE.Vector3(0, Math.sin(clock * 5) * 0.25, 0))
+    hand.visible = handMat.opacity > 0.02
+
+    // Bầu trời.
+    const anyStorm = clouds.some((cl) => cl.storm)
+    // Tắt nắng: trời nhạt đi một chút, không xám xịt (bé mở trò sẽ thấy trời này trước).
+    const grey = Math.max((1 - sunAmount) * 0.5, rainingNow ? 0.55 : 0)
+    const top = skyUniforms.top.value
+    const hor = skyUniforms.horizon.value
+    top.copy(skyTopDay).lerp(skyTopGrey, grey).lerp(skyTopCold, coldAmount * 0.5)
+    hor.copy(skyHorDay).lerp(skyHorGrey, grey).lerp(skyHorCold, coldAmount * 0.5)
+    if (anyStorm) {
+      top.lerp(skyStorm, 0.6)
+      hor.lerp(skyStorm, 0.4)
+    }
+    top.lerp(WHITE, flash * 0.6)
+    hor.lerp(WHITE, flash * 0.6)
+    ;(scene.fog as THREE.Fog).color.copy(hor)
+    seaMat.color.copy(SEA_DAY).lerp(SEA_GREY, grey * 0.6)
+    hemi.intensity = 0.9 + sunAmount * 0.5 + flash * 1.2
 
     renderer.render(scene, camera)
   }
   raf = requestAnimationFrame(tick)
 
   return {
-    set(next) {
-      state = { ...next }
-    },
     destroy() {
       cancelAnimationFrame(raf)
       ro.disconnect()
@@ -1092,7 +1467,7 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
       renderer.domElement.removeEventListener('pointerup', onPointerUp)
       renderer.domElement.removeEventListener('pointercancel', onPointerUp)
       ;[...clouds].forEach(removeCloud)
-      scene.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose())
+      grassMesh.dispose()
       disposables.forEach((d) => d.dispose())
       renderer.dispose()
       renderer.domElement.remove()
