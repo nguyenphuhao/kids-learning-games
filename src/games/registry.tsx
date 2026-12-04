@@ -5,6 +5,7 @@ import { AddingGame } from './adding/AddingGame'
 import { ColorsGame } from './colors/ColorsGame'
 import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
+import { EarthGame } from './earth/EarthGame'
 import { FlagBuilderGame } from './flag-builder/FlagBuilderGame'
 import { MemoryGame } from './memory/MemoryGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
@@ -16,7 +17,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth'
 
 export type GameDef = {
   id: GameId
@@ -190,7 +191,27 @@ const weatherIcon = (
   </svg>
 )
 
+// Biểu tượng trò Trái Đất ra đời: Trái Đất xanh có lục địa, quỹ đạo và Mặt Trăng, bên cạnh khủng long nhỏ.
+const earthIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="46" fill="#0b1440" />
+    <circle cx="18" cy="20" r="1.6" fill="#fff" />
+    <circle cx="84" cy="16" r="1.2" fill="#fff" />
+    <circle cx="88" cy="70" r="1.4" fill="#fff" />
+    <circle cx="14" cy="76" r="1.2" fill="#fff" />
+    <ellipse cx="50" cy="52" rx="40" ry="11" fill="none" stroke="#ffffff55" strokeWidth="1.5" transform="rotate(-18 50 52)" />
+    <circle cx="48" cy="52" r="26" fill="#1e6fd9" />
+    <path d="M30 40 C36 32 46 32 50 38 C54 44 46 48 48 54 C50 60 42 66 36 60 C30 56 26 48 30 40 Z" fill="#4caf50" />
+    <path d="M56 30 C62 30 70 36 72 44 C72 50 66 50 62 46 C58 42 54 36 56 30 Z" fill="#8bc34a" />
+    <path d="M56 60 C62 58 68 62 66 70 C62 76 56 76 54 70 C52 66 52 62 56 60 Z" fill="#d7b46a" />
+    <path d="M30 32 C36 26 44 24 50 26" fill="none" stroke="#ffffffcc" strokeWidth="3" strokeLinecap="round" />
+    <circle cx="84" cy="38" r="7" fill="#cfd8dc" />
+    <circle cx="82" cy="36" r="1.6" fill="#90a4ae" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
+  { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },

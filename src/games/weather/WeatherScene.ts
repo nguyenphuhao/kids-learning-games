@@ -13,6 +13,11 @@
 //   - Hoa, hồ: nảy nhẹ và nghe một câu giải thích.
 //   - Thành phố nhỏ bên phải (nhà cao tầng, nhà mái dốc, đường có xe chạy, người đi bộ): chạm vào nhà thì bật/tắt
 //     đèn. Trời mưa thì đường ướt, người mở ô; tuyết thì mái nhà phủ trắng.
+//   - Bến cảng: cầu tàu gỗ, tàu cá, thuyền buồm, hải đăng. Chạm tàu cá: kéo còi, ra khơi thả lưới, về bến dỡ
+//     thùng cá. Chạm thuyền buồm: giương buồm đi một vòng (có gió chạy nhanh, buồm căng). Có bão thì tàu về bến.
+//     Chạm hải đăng: đèn quét sáng; ban đêm hải đăng tự quét.
+//   - Ngày – đêm: bắt đầu ở một buổi ngẫu nhiên, trời tự chuyển; chạm mặt trời tua tới đêm, chạm trăng tua tới sáng.
+//     Đêm có trăng, sao, phố tự lên đèn.
 //   - Thú rừng (hươu, thỏ, cáo, gấu, chim) đi lại trong rừng, chim bay. Mưa / tuyết thì thú chạy vào trú dưới
 //     gốc cây, chim đậu trên ngọn cây; trời lạnh có tuyết thì gấu về hang ở chân núi; tạnh thì ra chơi lại.
 //     Chạm vào con nào thì con đó nhảy lên và nghe một câu về cách con vật sống.
@@ -31,6 +36,17 @@ import { sfxPop } from '../../audio/sfx'
 export type WeatherEvent =
   | 'evaporate'
   | 'sunOff'
+  | 'sunrise'
+  | 'boatGo'
+  | 'boatFish'
+  | 'boatBack'
+  | 'boatStorm'
+  | 'sail'
+  | 'sailCalm'
+  | 'lighthouse'
+  | 'sunset'
+  | 'night'
+  | 'moon'
   | 'needSun'
   | 'cloud'
   | 'cloudFull'
@@ -60,6 +76,17 @@ export type WeatherEvent =
   | 'animalsHide'
   | 'animalsOut'
   | 'bearCave'
+  | 'fish'
+  | 'duck'
+  | 'butterfly'
+  | 'car'
+  | 'carWet'
+  | 'walker'
+  | 'chimney'
+  | 'whale'
+  | 'plane'
+  | 'balloon'
+  | 'flock'
 
 export type WeatherHandle = { destroy: () => void }
 
@@ -168,7 +195,7 @@ function handTexture(): THREE.CanvasTexture {
 }
 
 export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent) => void): WeatherHandle {
-  const state = { sun: false, cold: false, wind: false }
+  const state = { cold: false, wind: false }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -343,7 +370,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     const x = rand(SHORE_X + 1.5, 20)
     const z = rand(-12, 8)
     const h = groundHeight(x, z)
-    if (h < 0.35 || mountainH(x, z) > 1.5 || lakeBowl(x, z) > 0.25 || riverBed(x, z) > 0.3) continue
+    if (h < 0.35 || mountainH(x, z) > 1.5 || lakeBowl(x, z) > 0.06 || riverBed(x, z) > 0.3) continue
     if (cityZone(x, z) > 0.2 || nearRoad(x, z)) continue
     dummy.position.set(x, h - 0.02, z)
     dummy.rotation.set(rand(-0.25, 0.25), rand(0, Math.PI), rand(-0.25, 0.25))
@@ -370,7 +397,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     [3.8, -4.6, 1.15, 'round'],
     [5.6, 3.6, 0.95, 'round'],
     [-0.4, 5.2, 0.85, 'round'],
-    [3.4, 10.8, 1, 'round'],
+    [7.4, 11.4, 1, 'round'], // đứng lệch sang phải để không che hồ
     [6.2, -1.2, 0.8, 'pine'],
     [1.5, -7.5, 1.1, 'pine'],
     [10.2, 1.5, 0.9, 'pine'],
@@ -867,10 +894,775 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   let wasSheltering = false
   let hideAnnounced = false
 
+
+  // ---------- Bến cảng: cầu tàu, tàu cá, thuyền buồm, hải đăng ----------
+
+  /** Độ cao mặt biển (sóng) tại (x, z) — dùng chung cho mặt nước và tàu. */
+  const seaWave = (x: number, z: number) =>
+    Math.sin(x * 0.5 + clock * 1.6) * 0.07 + Math.sin(z * 0.7 + x * 0.3 + clock * 1.1) * 0.05 + (state.wind ? Math.sin(x * 1.3 - clock * 3) * 0.05 : 0)
+
+  const PIER = { x0: SHORE_X + 0.4, x1: SHORE_X - 4.4, z: 3.6, w: 1.3, y: 0.42 }
+  const woodMat = soft(0xa0703f, { roughness: 0.9 })
+  const woodDark = soft(0x6e4a28, { roughness: 0.9 })
+  const pierGroup = new THREE.Group()
+  const deck = new THREE.Mesh(track(new THREE.BoxGeometry(PIER.x0 - PIER.x1, 0.14, PIER.w)), woodMat)
+  deck.position.set((PIER.x0 + PIER.x1) / 2, PIER.y, PIER.z)
+  deck.castShadow = true
+  deck.receiveShadow = true
+  pierGroup.add(deck)
+  const postGeo = track(new THREE.CylinderGeometry(0.08, 0.08, 1.6, 8))
+  for (let x = PIER.x1 + 0.2; x < PIER.x0; x += 1.1)
+    for (const dz of [-PIER.w / 2 + 0.08, PIER.w / 2 - 0.08]) {
+      const post = new THREE.Mesh(postGeo, woodDark)
+      post.position.set(x, PIER.y - 0.6, PIER.z + dz)
+      pierGroup.add(post)
+    }
+  scene.add(pierGroup)
+  // Thùng cá dỡ lên cầu tàu (hiện dần theo số chuyến).
+  const crates: THREE.Mesh[] = []
+  const crateGeo = track(new THREE.BoxGeometry(0.34, 0.24, 0.34))
+  for (let i = 0; i < 4; i++) {
+    const c = new THREE.Mesh(crateGeo, soft(0x5b8fd1))
+    c.position.set(PIER.x0 - 0.5 - (i % 2) * 0.42, PIER.y + 0.19 + Math.floor(i / 2) * 0.25, PIER.z + 0.3)
+    c.castShadow = true
+    c.visible = false
+    scene.add(c)
+    crates.push(c)
+  }
+  let cratesShown = 0
+
+  /** Thân tàu: hình nhìn ngang (mũi nhọn về +x) đùn theo bề ngang. */
+  function hullGeo(len: number, h: number, w: number) {
+    const sh = new THREE.Shape()
+    sh.moveTo(-len / 2, h)
+    sh.lineTo(len / 2 + 0.2, h)
+    sh.lineTo(len / 2 - 0.15, 0)
+    sh.lineTo(-len / 2 + 0.1, 0)
+    sh.closePath()
+    const g = track(new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }))
+    g.translate(0, -0.15, -w / 2)
+    return g
+  }
+
+  type Boat = {
+    kind: 'fish' | 'sail'
+    group: THREE.Group
+    x: number
+    z: number
+    heading: number
+    dock: { x: number; z: number; heading: number }
+    route: { x: number; z: number }[]
+    mode: 'docked' | 'out' | 'fishing' | 'return'
+    wait: number
+    bounce: number
+    extra: THREE.Object3D // lưới (tàu cá) / buồm (thuyền buồm)
+  }
+  const boats: Boat[] = []
+
+  // Tàu cá.
+  {
+    const group = new THREE.Group()
+    const hull = new THREE.Mesh(hullGeo(2, 0.55, 0.85), soft(0xd94848, { roughness: 0.6 }))
+    hull.castShadow = true
+    const stripe = new THREE.Mesh(track(new THREE.BoxGeometry(2.05, 0.08, 0.87)), whiteMat)
+    stripe.position.set(0.05, 0.3, 0)
+    const cabin = new THREE.Mesh(track(new THREE.BoxGeometry(0.6, 0.5, 0.6)), whiteMat)
+    cabin.position.set(-0.4, 0.65, 0)
+    cabin.castShadow = true
+    const roof = new THREE.Mesh(track(new THREE.BoxGeometry(0.72, 0.08, 0.72)), soft(0x2f6fd1))
+    roof.position.set(-0.4, 0.94, 0)
+    const mast = new THREE.Mesh(track(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6)), woodDark)
+    mast.position.set(0.35, 0.95, 0)
+    const net = new THREE.Mesh(track(new THREE.SphereGeometry(0.7, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), soft(0x2e8b57, { transparent: true, opacity: 0.55, wireframe: true }))
+    net.position.set(-1.4, 0.1, 0)
+    net.visible = false
+    group.add(hull, stripe, cabin, roof, mast, net)
+    group.userData.kind = 'boat'
+    scene.add(group)
+    const dock = { x: PIER.x1 + 1.6, z: PIER.z - 1.05, heading: Math.PI } // mũi quay ra biển
+    boats.push({ kind: 'fish', group, x: dock.x, z: dock.z, heading: dock.heading, dock, route: [], mode: 'docked', wait: 0, bounce: 0, extra: net })
+  }
+  // Thuyền buồm.
+  {
+    const group = new THREE.Group()
+    const hull = new THREE.Mesh(hullGeo(1.5, 0.4, 0.6), whiteMat)
+    hull.castShadow = true
+    const mast = new THREE.Mesh(track(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 6)), woodDark)
+    mast.position.set(0.1, 1.25, 0)
+    const sailShape = new THREE.Shape()
+    sailShape.moveTo(0, 0)
+    sailShape.lineTo(0, 1.7)
+    sailShape.lineTo(-1.05, 0)
+    sailShape.closePath()
+    const sail = new THREE.Mesh(track(new THREE.ShapeGeometry(sailShape)), soft(0xffb020, { side: THREE.DoubleSide, roughness: 0.8 }))
+    sail.position.set(0.06, 0.35, 0)
+    sail.castShadow = true
+    const flag = new THREE.Mesh(track(new THREE.PlaneGeometry(0.3, 0.16)), soft(0xff4d6d, { side: THREE.DoubleSide }))
+    flag.position.set(-0.05, 2.25, 0)
+    group.add(hull, mast, sail, flag)
+    group.userData.kind = 'boat'
+    scene.add(group)
+    const dock = { x: PIER.x1 + 1.3, z: PIER.z + 1.0, heading: Math.PI }
+    boats.push({ kind: 'sail', group, x: dock.x, z: dock.z, heading: dock.heading, dock, route: [], mode: 'docked', wait: 0, bounce: 0, extra: sail })
+  }
+
+  // Hải đăng trên mỏm đá ngoài khơi.
+  const LIGHTHOUSE = new THREE.Vector3(SHORE_X - 5.5, 0, -4.5)
+  const lighthouse = new THREE.Group()
+  const lhRock = new THREE.Mesh(track(new THREE.IcosahedronGeometry(1, 1)), soft(0x8a847a, { roughness: 1, flatShading: true }))
+  lhRock.scale.set(1.5, 0.7, 1.3)
+  lhRock.position.y = -0.1
+  lhRock.castShadow = true
+  lhRock.receiveShadow = true
+  lighthouse.add(lhRock)
+  const towerGeo = track(new THREE.CylinderGeometry(0.32, 0.46, 0.85, 16))
+  for (let i = 0; i < 3; i++) {
+    const band = new THREE.Mesh(towerGeo, i % 2 ? soft(0xd93636) : whiteMat)
+    band.scale.set(1 - i * 0.12, 1, 1 - i * 0.12)
+    band.position.y = 0.75 + i * 0.85
+    band.castShadow = true
+    lighthouse.add(band)
+  }
+  const lampMat = soft(0xfff3b0, { emissive: 0xffe066, emissiveIntensity: 0.3 })
+  const lamp = new THREE.Mesh(track(new THREE.CylinderGeometry(0.26, 0.26, 0.4, 12)), lampMat)
+  lamp.position.y = 3.15
+  const cap = new THREE.Mesh(track(new THREE.ConeGeometry(0.36, 0.4, 12)), soft(0xd93636))
+  cap.position.y = 3.55
+  lighthouse.add(lamp, cap)
+  const beamGeo = track(new THREE.ConeGeometry(1.1, 14, 20, 1, true))
+  beamGeo.translate(0, -7, 0)
+  beamGeo.rotateZ(Math.PI / 2) // đỉnh nón ở đèn, loe ra theo +x
+  const beamMat = track(new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))
+  const beam = new THREE.Mesh(beamGeo, beamMat)
+  beam.position.y = 3.15
+  lighthouse.add(beam)
+  lighthouse.position.copy(LIGHTHOUSE)
+  lighthouse.userData.kind = 'lighthouse'
+  scene.add(lighthouse)
+  let beamTime = 0
+
+  /** Còi tàu: hai nốt trầm kéo dài (tổng hợp bằng Web Audio). */
+  function horn() {
+    const o = sfxOutput()
+    if (!o || o.ctx.state !== 'running') return
+    const { ctx, out } = o
+    const t = ctx.currentTime
+    const g = ctx.createGain()
+    const f = ctx.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.value = 900
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.08)
+    g.gain.setValueAtTime(0.35, t + 0.75)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1)
+    for (const fr of [155, 196]) {
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.value = fr
+      osc.connect(f)
+      osc.start(t)
+      osc.stop(t + 1.15)
+    }
+    f.connect(g).connect(out)
+  }
+
+  const FISH_SPOTS = [
+    { x: SHORE_X - 7.5, z: -8.5 },
+    { x: SHORE_X - 8, z: 0.5 },
+    { x: SHORE_X - 3.5, z: -9 },
+  ]
+  function sendBoat(b: Boat) {
+    if (b.kind === 'fish') {
+      const spot = FISH_SPOTS[Math.floor(Math.random() * FISH_SPOTS.length)]
+      b.route = [{ x: b.dock.x - 2.5, z: b.dock.z - 0.5 }, spot]
+      b.mode = 'out'
+      horn()
+      say('boatGo', 0)
+    } else {
+      const cx = SHORE_X - 8.5
+      const cz = -1.5
+      const r = 2.8
+      b.route = [{ x: b.dock.x - 2.5, z: b.dock.z + 0.3 }]
+      for (let i = 0; i <= 8; i++) {
+        const a = Math.PI * 0.5 + (i / 8) * Math.PI * 2
+        b.route.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r })
+      }
+      b.route.push({ x: b.dock.x - 2.5, z: b.dock.z + 0.3 }, { x: b.dock.x, z: b.dock.z })
+      b.mode = 'out'
+      say(state.wind ? 'sail' : 'sailCalm', 0)
+    }
+  }
+  function returnBoat(b: Boat) {
+    b.route = [{ x: b.dock.x - 2.5, z: b.dock.z }, { x: b.dock.x, z: b.dock.z }]
+    b.mode = 'return'
+  }
+
+  // ---------- Thêm tương tác: cá và vịt ở hồ, bướm, xe bấm còi, người vẫy tay, khói ống khói ----------
+
+  /** Tiếng kêu ngắn tổng hợp (vịt kêu, còi xe): vài nốt nối nhau. */
+  function beep(type: OscillatorType, notes: [number, number, number][], vol = 0.18, cutoff = 2400) {
+    const o = sfxOutput()
+    if (!o || o.ctx.state !== 'running') return
+    const { ctx, out } = o
+    const t0 = ctx.currentTime
+    const f = ctx.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.value = cutoff
+    f.connect(out)
+    for (const [freq, start, len] of notes) {
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t0 + start)
+      g.gain.exponentialRampToValueAtTime(vol, t0 + start + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + len)
+      const osc = ctx.createOscillator()
+      osc.type = type
+      osc.frequency.setValueAtTime(freq, t0 + start)
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.8, t0 + start + len)
+      osc.connect(g).connect(f)
+      osc.start(t0 + start)
+      osc.stop(t0 + start + len + 0.05)
+    }
+  }
+  const quack = () =>
+    beep('sawtooth', [
+      [620, 0, 0.14],
+      [560, 0.18, 0.16],
+    ], 0.12, 1500)
+  const honk = () =>
+    beep('square', [
+      [440, 0, 0.12],
+      [440, 0.18, 0.16],
+    ], 0.1, 1800)
+
+  // Cá: nhảy vọt lên khỏi mặt hồ rồi lặn xuống.
+  const fishMat = soft(0xff8c42, { roughness: 0.5 })
+  const fish = new THREE.Group()
+  const fishInner = new THREE.Group()
+  ball(fishInner, fishMat, 0, 0, 0, 0.3, 0.16, 0.12)
+  cone(fishInner, fishMat, -0.36, 0, 0, 0.12, 0.2, 0, Math.PI / 2)
+  eyes(fishInner, 0.2, 0.05, 0.06, 0.02)
+  fish.add(fishInner)
+  fish.visible = false
+  scene.add(fish)
+  const fishJump = { t: 1, x: 0, z: 0, dx: 0, dz: 0 }
+  function jumpFish() {
+    const a = rand(0, Math.PI * 2)
+    const r = rand(0, 0.6)
+    const dir = rand(0, Math.PI * 2)
+    fishJump.t = 0
+    fishJump.x = LAKE.x + Math.cos(a) * r - Math.cos(dir) * 0.55
+    fishJump.z = LAKE.z + Math.sin(a) * r - Math.sin(dir) * 0.55
+    fishJump.dx = Math.cos(dir) * 1.1
+    fishJump.dz = Math.sin(dir) * 1.1
+    fish.rotation.y = Math.atan2(-fishJump.dz, fishJump.dx)
+    fish.visible = true
+  }
+
+  // Vịt mẹ và vịt con bơi vòng quanh hồ.
+  type Duck = { group: THREE.Group; a: number; r: number; size: number; bounce: number }
+  const ducks: Duck[] = []
+  for (const [color, a, size] of [
+    [0xfaf7f0, 0, 1],
+    [0xffd54f, -0.45, 0.6],
+  ] as [number, number, number][]) {
+    const group = new THREE.Group()
+    const mat = soft(color)
+    ball(group, mat, 0, 0.12, 0, 0.3, 0.18, 0.22)
+    ball(group, mat, 0.22, 0.36, 0, 0.13)
+    cone(group, soft(0xff9800), 0.38, 0.34, 0, 0.05, 0.14, 0, -Math.PI / 2)
+    eyes(group, 0.3, 0.4, 0.07, 0.018)
+    cone(group, mat, -0.3, 0.2, 0, 0.08, 0.14, 0, Math.PI / 2.6)
+    group.scale.setScalar(size * 1.3)
+    scene.add(group)
+    ducks.push({ group, a, r: 1, size, bounce: 0 })
+  }
+
+  // Bướm: bay lên từ bông hoa bé chạm, lượn vài vòng rồi đậu lại.
+  type Butterfly = { group: THREE.Group; wings: THREE.Object3D[]; life: number; flower: THREE.Vector3; seed: number }
+  const butterflies: Butterfly[] = []
+  const wingGeo = track(new THREE.CircleGeometry(0.2, 12))
+  for (const color of [0xff6fb5, 0xffd23f, 0x6ec6ff, 0xb388ff, 0xff8a3d, 0x7ed957]) {
+    const group = new THREE.Group()
+    const mat = soft(color, { side: THREE.DoubleSide, roughness: 0.6 })
+    ball(group, blackMat, 0, 0, 0, 0.12, 0.03, 0.03)
+    const wings = [1, -1].map((side) => {
+      const pivot = new THREE.Group()
+      const w = new THREE.Mesh(wingGeo, mat)
+      w.rotation.x = -Math.PI / 2
+      w.position.z = side * 0.18
+      pivot.add(w)
+      group.add(pivot)
+      return pivot
+    })
+    group.visible = false
+    scene.add(group)
+    butterflies.push({ group, wings, life: 0, flower: new THREE.Vector3(), seed: rand(0, 10) })
+  }
+  const BUTTERFLY_LIFE = 9
+  function releaseButterflies(at: THREE.Vector3) {
+    let n = 0
+    for (const b of butterflies) {
+      if (b.life > 0 || n >= 3) continue
+      b.life = BUTTERFLY_LIFE
+      b.flower.copy(at)
+      b.seed = rand(0, 10)
+      b.group.visible = true
+      n++
+    }
+    return n > 0
+  }
+
+  // Xe: bé chạm thì bấm còi và nảy lên; người đi bộ: dừng lại, quay ra vẫy tay.
+  const carState = cars.map(() => ({ hop: 0 }))
+  cars.forEach((c) => (c.group.userData.kind = 'car'))
+  const armGeo = track(new THREE.CylinderGeometry(0.03, 0.03, 0.28, 6))
+  armGeo.translate(0, -0.14, 0)
+  const walkerState = walkers.map((w) => {
+    w.group.userData.kind = 'walker'
+    const arms = [1, -1].map((side) => {
+      const pivot = new THREE.Group()
+      pivot.position.set(0, 0.4, side * 0.13)
+      pivot.add(new THREE.Mesh(armGeo, skinMat))
+      w.group.add(pivot)
+      return pivot
+    })
+    return { arms, wave: 0 }
+  })
+
+  // Ống khói trên các nhà mái dốc: trời lạnh thì nhả khói (nhà đốt lò sưởi).
+  type Puff = { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; life: number; x: number; y: number; z: number }
+  type Chimney = { top: THREE.Vector3; timer: number; puffs: Puff[] }
+  const chimneys: Chimney[] = []
+  const chimneyGeo = track(new THREE.BoxGeometry(0.2, 0.7, 0.2))
+  const chimneyMat = soft(0x9c4a3a, { roughness: 0.9 })
+  BUILDINGS.forEach(([x, z, w, d, h, , roofKind], i) => {
+    if (roofKind !== 'pitched') return
+    const ch = new THREE.Mesh(chimneyGeo, chimneyMat)
+    ch.position.set(w * 0.22, h + 0.55, -d * 0.15)
+    ch.castShadow = true
+    buildings[i].group.add(ch)
+    const puffs: Puff[] = []
+    for (let k = 0; k < 6; k++) {
+      const mat = soft(0xe8e8e8, { transparent: true, opacity: 0, depthWrite: false, roughness: 1 })
+      const mesh = new THREE.Mesh(ballGeo, mat)
+      mesh.visible = false
+      scene.add(mesh)
+      puffs.push({ mesh, mat, life: 0, x: 0, y: 0, z: 0 })
+    }
+    chimneys.push({ top: new THREE.Vector3(x + w * 0.22, CITY.y + h + 0.95, z - d * 0.15), timer: rand(0, 0.6), puffs })
+  })
+
+  // ---------- Sự kiện ngẫu nhiên: cá voi, máy bay, khinh khí cầu, đàn chim ----------
+
+  type Visitor = { group: THREE.Group; active: boolean; t: number; x: number; y: number; tap: number }
+  const visitor = (group: THREE.Group): Visitor => {
+    group.visible = false
+    scene.add(group)
+    return { group, active: false, t: 0, x: 0, y: 0, tap: 0 }
+  }
+
+  // Cá voi ngoi lên giữa biển, phun vòi nước.
+  const whaleMat = soft(0x3d5a78, { roughness: 0.5 })
+  const whaleG = new THREE.Group()
+  ball(whaleG, whaleMat, 0, 0, 0, 1.5, 0.55, 0.6)
+  cone(whaleG, whaleMat, -1.6, 0.3, 0, 0.35, 0.5, 0, Math.PI / 2.4)
+  eyes(whaleG, 1.05, 0.15, 0.4, 0.06)
+  const whale = visitor(whaleG)
+  const SPOUT_N = 36
+  const spoutMat = track(new THREE.PointsMaterial({ color: 0xe8f6ff, size: 0.22, transparent: true, opacity: 0.85, depthWrite: false }))
+  const spoutPos = new Float32Array(SPOUT_N * 3)
+  const spoutVel = new Float32Array(SPOUT_N * 3)
+  const spoutGeo = track(new THREE.BufferGeometry())
+  spoutGeo.setAttribute('position', new THREE.BufferAttribute(spoutPos, 3))
+  const spout = new THREE.Points(spoutGeo, spoutMat)
+  spout.frustumCulled = false
+  spout.visible = false
+  scene.add(spout)
+  let spoutTime = 0
+  function startSpout() {
+    spoutTime = 2.2
+    spout.visible = true
+    for (let i = 0; i < SPOUT_N; i++) spoutPos[i * 3 + 1] = -100
+  }
+
+  // Máy bay bay ngang trời; ban đêm có đèn nháy.
+  const planeG = new THREE.Group()
+  const planeWhite = soft(0xf4f6f8, { roughness: 0.4 })
+  const planeBlue = soft(0x2f6fd0, { roughness: 0.4 })
+  ball(planeG, planeWhite, 0, 0, 0, 1.1, 0.2, 0.2)
+  ball(planeG, planeBlue, 0, 0, 0, 0.3, 0.04, 1.2)
+  ball(planeG, planeBlue, -0.95, 0.25, 0, 0.18, 0.25, 0.03)
+  ball(planeG, planeBlue, -0.95, 0.05, 0, 0.15, 0.03, 0.4)
+  const blinkMat = track(new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false }))
+  const blink = new THREE.Mesh(ballGeo, blinkMat)
+  blink.scale.setScalar(0.09)
+  blink.position.set(0, 0.22, 0)
+  planeG.add(blink)
+  planeG.scale.setScalar(1.3)
+  const plane = visitor(planeG)
+
+  // Khinh khí cầu sọc màu trôi chậm, có gió thì trôi nhanh hơn.
+  const balloonCanvas = document.createElement('canvas')
+  balloonCanvas.width = 128
+  balloonCanvas.height = 8
+  {
+    const g = balloonCanvas.getContext('2d')!
+    const cols = ['#ff5a5f', '#ffd23f', '#3fa7ff', '#7ed957']
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = cols[k % cols.length]
+      g.fillRect(k * 16, 0, 16, 8)
+    }
+  }
+  const balloonTex = track(new THREE.CanvasTexture(balloonCanvas))
+  balloonTex.colorSpace = THREE.SRGBColorSpace
+  const balloonG = new THREE.Group()
+  const envelope = new THREE.Mesh(track(new THREE.SphereGeometry(1, 24, 16)), soft(0xffffff, { map: balloonTex, roughness: 0.7 }))
+  envelope.scale.set(1, 1.15, 1)
+  envelope.castShadow = true
+  balloonG.add(envelope)
+  cone(balloonG, soft(0xffd23f), 0, -1.05, 0, 0.55, 0.5, Math.PI)
+  const basket = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.32, 0.42)), soft(0x8d5a2b, { roughness: 0.9 }))
+  basket.position.y = -1.75
+  balloonG.add(basket)
+  const flameMat = track(new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0, fog: false }))
+  const flame = new THREE.Mesh(ballGeo, flameMat)
+  flame.scale.set(0.12, 0.25, 0.12)
+  flame.position.y = -1.35
+  balloonG.add(flame)
+  const balloon = visitor(balloonG)
+
+  // Đàn chim bay thành hình chữ V.
+  const flockG = new THREE.Group()
+  const flockWings: THREE.Object3D[] = []
+  const flockMat = soft(0x45465a)
+  for (let k = 0; k < 7; k++) {
+    const row = Math.ceil(k / 2)
+    const side = k === 0 ? 0 : k % 2 ? 1 : -1
+    const bird = new THREE.Group()
+    bird.position.set(-row * 0.8, 0, side * row * 0.7)
+    ball(bird, flockMat, 0, 0, 0, 0.18, 0.08, 0.08)
+    for (const s of [1, -1]) {
+      const pivot = new THREE.Group()
+      ball(pivot, flockMat, 0, 0, s * 0.2, 0.1, 0.015, 0.22)
+      bird.add(pivot)
+      flockWings.push(pivot)
+    }
+    flockG.add(bird)
+  }
+  flockG.scale.setScalar(1.3)
+  const flock = visitor(flockG)
+
+  const SKY_X0 = -20
+  const SKY_X1 = 42
+  let eventTimer = rand(10, 20)
+  let rainTimer = rand(40, 80)
+  function startVisitor(kind: 'whale' | 'plane' | 'balloon' | 'flock') {
+    if (kind === 'whale') {
+      whale.active = true
+      whale.t = 0
+      whale.x = rand(SHORE_X - 12, SHORE_X - 6)
+      whale.y = rand(-7, 1)
+      whale.group.rotation.y = Math.random() < 0.5 ? 0.3 : Math.PI - 0.3
+    } else {
+      const v = kind === 'plane' ? plane : kind === 'balloon' ? balloon : flock
+      v.active = true
+      v.t = 0
+      v.x = SKY_X0
+      v.y = kind === 'plane' ? 11 : kind === 'balloon' ? 8.8 : 9.4
+    }
+  }
+  function randomEvent() {
+    const options: ('whale' | 'plane' | 'balloon' | 'flock')[] = []
+    const stormy = clouds.some((cl) => cl.raining > 0)
+    if (!whale.active) options.push('whale')
+    if (!plane.active) options.push('plane')
+    if (!balloon.active && !stormy && sunAmount > 0.4) options.push('balloon')
+    if (!flock.active && !stormy && sunAmount > 0.3) options.push('flock')
+    if (options.length) startVisitor(options[Math.floor(Math.random() * options.length)])
+  }
+
+  /** Hồ: cá nhảy lên; hồ đóng băng thì chỉ nói về hồ. */
+  function tapLake() {
+    if (snowCover * 1.5 < 0.5) {
+      jumpFish()
+      say('fish', 0)
+    } else say('lake', 0)
+  }
+
+  /** Chạm các vật nhỏ bằng vùng chạm nới rộng; trả về true nếu đã xử lý. */
+  function tapExtras(ray: THREE.Ray): boolean {
+    const p = new THREE.Vector3()
+    if (whale.active && ray.distanceToPoint(p.set(whale.x, whale.group.position.y + 0.3, whale.y)) < 2) {
+      startSpout()
+      showRipple(p, 2)
+      sfxPop()
+      say('whale', 0)
+      return true
+    }
+    if (plane.active && ray.distanceToPoint(plane.group.position) < 2.2) {
+      plane.tap = 1
+      showRipple(plane.group.position, 2)
+      sfxPop()
+      say('plane', 0)
+      return true
+    }
+    if (balloon.active && ray.distanceToPoint(p.copy(balloon.group.position).setY(balloon.group.position.y - 0.5)) < 2) {
+      balloon.tap = 2
+      showRipple(balloon.group.position, 2.2)
+      sfxPop()
+      say('balloon', 0)
+      return true
+    }
+    if (flock.active && ray.distanceToPoint(p.copy(flock.group.position).setX(flock.group.position.x - 1.5)) < 2.5) {
+      flock.tap = 2
+      showRipple(p, 2.2)
+      sfxPop()
+      say('flock', 0)
+      return true
+    }
+    for (const d of ducks) {
+      if (!d.group.visible) continue
+      if (ray.distanceToPoint(p.copy(d.group.position).setY(d.group.position.y + 0.3)) < 0.5 + 0.3 * d.size) {
+        d.bounce = 0.6
+        showRipple(p, 0.9)
+        quack()
+        say('duck', 0)
+        return true
+      }
+    }
+    if (ray.distanceToPoint(p.set(LAKE.x, lake.position.y, LAKE.z)) < 0.8) {
+      showRipple(p, 1.2)
+      sfxPop()
+      tapLake()
+      return true
+    }
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i]
+      if (ray.distanceToPoint(p.copy(w.group.position).setY(w.group.position.y + 0.35)) < 0.5) {
+        tried.add('city')
+        walkerState[i].wave = 2.5
+        showRipple(p, 0.8)
+        sfxPop()
+        say('walker', 0)
+        return true
+      }
+    }
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i]
+      if (c.group.scale.x < 0.5) continue
+      if (ray.distanceToPoint(p.copy(c.group.position).setY(c.group.position.y + 0.3)) < 0.6) {
+        tried.add('city')
+        carState[i].hop = 0.5
+        showRipple(p, 0.9)
+        honk()
+        say(roadWet > 0.3 ? 'carWet' : 'car', 0)
+        return true
+      }
+    }
+    // Hoa nhỏ nên cũng nới vùng chạm quanh bông hoa.
+    let bestF: Flower | null = null
+    let bestD = 0.5
+    for (const f of flowers) {
+      if (f.group.scale.x < 0.2) continue
+      const d = ray.distanceToPoint(p.copy(f.group.position).setY(f.group.position.y + 0.62 * f.group.scale.y))
+      if (d < bestD) {
+        bestD = d
+        bestF = f
+      }
+    }
+    if (bestF) {
+      bestF.bounce = 0.6
+      showRipple(bestF.group.position, 0.8)
+      sfxPop()
+      say(releaseButterflies(bestF.group.position) ? 'butterfly' : 'flower', 0)
+      return true
+    }
+    return false
+  }
+
+  /** Cập nhật mọi thứ ở phần này mỗi khung hình. */
+  function updateExtras(dt: number) {
+    // Cá nhảy.
+    const lakeY = lake.position.y
+    if (fishJump.t < 1) {
+      fishJump.t = Math.min(1, fishJump.t + dt / 1.1)
+      const t = fishJump.t
+      fish.position.set(fishJump.x + fishJump.dx * t, lakeY - 0.15 + Math.sin(Math.PI * t) * 1.3, fishJump.z + fishJump.dz * t)
+      fishInner.rotation.z = Math.cos(Math.PI * t) * 0.9
+      if (t >= 1) {
+        fish.visible = false
+        showRipple(fish.position.setY(lakeY + 0.02), 0.7)
+      }
+    }
+
+    // Vịt: bơi vòng; hồ đóng băng thì lên bờ trốn rét (ẩn đi).
+    const frozen = clamp01(snowCover * 1.5)
+    for (const d of ducks) {
+      d.a += dt * 0.22
+      d.bounce = Math.max(0, d.bounce - dt)
+      // Bơi theo vòng bầu dục nằm gọn trong lòng hồ.
+      const x = LAKE.x + Math.cos(d.a) * 1.5 * d.r
+      const z = LAKE.z + Math.sin(d.a) * 1.1 * d.r
+      const tx = -Math.sin(d.a) * 1.5
+      const tz = Math.cos(d.a) * 1.1
+      const hop = d.bounce > 0 ? Math.sin(Math.PI * (1 - d.bounce / 0.6)) * 0.35 : 0
+      d.group.position.set(x, lakeY - 0.04 + Math.sin(clock * 2.5 + d.a * 3) * 0.02 + hop, z)
+      d.group.rotation.y = Math.atan2(-tz, tx)
+      d.group.rotation.z = d.bounce > 0 ? Math.sin(d.bounce * 25) * 0.2 : 0
+      const s = d.size * 1.3 * (1 - smooth(0.4, 0.7, frozen))
+      d.group.visible = s > 0.02
+      d.group.scale.setScalar(Math.max(0.001, s))
+    }
+
+    // Bướm: lượn quanh bông hoa, cuối đời thì sà xuống đậu rồi biến mất.
+    for (const b of butterflies) {
+      if (b.life <= 0) continue
+      b.life -= dt
+      const age = BUTTERFLY_LIFE - b.life
+      const up = smooth(0, 1.5, age) * (1 - smooth(BUTTERFLY_LIFE - 2, BUTTERFLY_LIFE - 0.3, age))
+      const a = age * 1.6 + b.seed
+      b.group.position.set(b.flower.x + Math.sin(a) * 1.3 * up, b.flower.y + 0.7 + up * (1.2 + Math.sin(a * 1.7) * 0.4), b.flower.z + Math.cos(a * 0.8) * 1.1 * up)
+      b.group.rotation.y = -a
+      const flap = Math.sin(clock * 28 + b.seed) * 0.9 * (up > 0.05 ? 1 : 0.3)
+      b.wings[0].rotation.x = -flap
+      b.wings[1].rotation.x = flap
+      if (b.life <= 0) b.group.visible = false
+    }
+
+    // Xe nảy khi bấm còi.
+    cars.forEach((c, i) => {
+      const st = carState[i]
+      st.hop = Math.max(0, st.hop - dt)
+      if (st.hop > 0) c.group.position.y += Math.sin(Math.PI * (1 - st.hop / 0.5)) * 0.3
+    })
+
+    // Người đi bộ: vung tay khi đi; được chạm thì dừng, quay ra vẫy tay và nhảy nhẹ.
+    walkers.forEach((w, i) => {
+      const st = walkerState[i]
+      if (st.wave > 0) {
+        st.wave -= dt
+        const dx = camera.position.x - w.x
+        const dz = camera.position.z - w.z
+        w.group.rotation.y = Math.atan2(-dz, dx)
+        st.arms[0].rotation.set(-2.5 + Math.sin(clock * 14) * 0.4, 0, 0)
+        st.arms[1].rotation.set(0, 0, 0)
+        const age = 2.5 - st.wave
+        if (age < 0.5) w.group.position.y += Math.sin(Math.PI * (age / 0.5)) * 0.25
+      } else {
+        const swing = Math.sin(clock * 7 + i) * 0.5
+        st.arms[0].rotation.set(0, 0, swing)
+        st.arms[1].rotation.set(0, 0, -swing)
+      }
+    })
+
+    // Khói ống khói khi trời lạnh.
+    const smoky = state.cold
+    if (smoky) say('chimney', 60)
+    for (const ch of chimneys) {
+      ch.timer -= dt
+      if (smoky && ch.timer <= 0) {
+        ch.timer = rand(0.45, 0.7)
+        const puff = ch.puffs.find((pf) => pf.life <= 0)
+        if (puff) {
+          puff.life = 3
+          puff.x = ch.top.x
+          puff.y = ch.top.y
+          puff.z = ch.top.z
+          puff.mesh.visible = true
+        }
+      }
+      for (const pf of ch.puffs) {
+        if (pf.life <= 0) continue
+        pf.life -= dt
+        const age = 3 - pf.life
+        pf.y += dt * 0.8
+        pf.x += dt * (0.15 + (state.wind ? 1 : 0))
+        pf.mesh.position.set(pf.x + Math.sin(age * 2) * 0.08, pf.y, pf.z)
+        pf.mesh.scale.setScalar(0.14 + age * 0.13)
+        pf.mat.opacity = 0.65 * smooth(0, 0.3, age) * (1 - age / 3)
+        if (pf.life <= 0) pf.mesh.visible = false
+      }
+    }
+
+    // Sự kiện ngẫu nhiên.
+    eventTimer -= dt
+    if (eventTimer <= 0) {
+      eventTimer = rand(25, 50)
+      randomEvent()
+    }
+
+    // Cá voi: ngoi lên, phun nước, rồi lặn.
+    if (whale.active) {
+      whale.t += dt
+      const WHALE_TIME = 9
+      const rise = smooth(0, 1.5, whale.t) * (1 - smooth(WHALE_TIME - 1.5, WHALE_TIME, whale.t))
+      const sea0 = seaWave(whale.x, whale.y)
+      whale.group.visible = rise > 0.01
+      whale.group.position.set(whale.x, sea0 - 0.75 + rise * 0.7, whale.y)
+      if (whale.t > 1.6 && whale.t - dt <= 1.6) startSpout()
+      if (whale.t >= WHALE_TIME) {
+        whale.active = false
+        whale.group.visible = false
+      }
+    }
+    if (spoutTime > 0) {
+      spoutTime -= dt
+      const top = new THREE.Vector3(whale.x + 0.6, whale.group.position.y + 0.5, whale.y)
+      for (let i = 0; i < SPOUT_N; i++) {
+        if (spoutPos[i * 3 + 1] < top.y - 0.3 && spoutTime > 0.6) {
+          spoutPos[i * 3] = top.x
+          spoutPos[i * 3 + 1] = top.y
+          spoutPos[i * 3 + 2] = top.z
+          spoutVel[i * 3] = rand(-0.5, 0.5)
+          spoutVel[i * 3 + 1] = rand(3, 4.5)
+          spoutVel[i * 3 + 2] = rand(-0.5, 0.5)
+          continue
+        }
+        spoutVel[i * 3 + 1] -= 9 * dt
+        spoutPos[i * 3] += spoutVel[i * 3] * dt
+        spoutPos[i * 3 + 1] += spoutVel[i * 3 + 1] * dt
+        spoutPos[i * 3 + 2] += spoutVel[i * 3 + 2] * dt
+      }
+      spoutGeo.attributes.position.needsUpdate = true
+      if (spoutTime <= 0) spout.visible = false
+    }
+
+    // Máy bay, khinh khí cầu, đàn chim bay ngang trời rồi đi mất.
+    if (plane.active) {
+      plane.x += dt * 5
+      plane.tap = Math.max(0, plane.tap - dt)
+      plane.group.visible = true
+      plane.group.position.set(plane.x, plane.y + Math.sin(clock) * 0.15, -18)
+      plane.group.rotation.x = Math.sin(plane.tap * Math.PI * 2) * 0.5 // chạm: lắc cánh chào
+      blink.visible = Math.sin(clock * 6) > 0.3
+      if (plane.x > SKY_X1 + 10) plane.active = plane.group.visible = false
+    }
+    if (balloon.active) {
+      balloon.x += dt * (state.wind ? 2 : 0.8)
+      balloon.tap = Math.max(0, balloon.tap - dt)
+      if (balloon.tap > 0) balloon.y = Math.min(10.5, balloon.y + dt * 0.8)
+      else balloon.y += (8.8 - balloon.y) * dt * 0.05
+      flameMat.opacity = balloon.tap > 0 ? 0.6 + Math.random() * 0.4 : 0
+      balloon.group.visible = true
+      balloon.group.position.set(balloon.x, balloon.y + Math.sin(clock * 0.8) * 0.2, -9)
+      if (balloon.x > SKY_X1) balloon.active = balloon.group.visible = false
+    }
+    if (flock.active) {
+      flock.tap = Math.max(0, flock.tap - dt)
+      flock.x += dt * (3.2 + flock.tap * 1.5)
+      flock.group.visible = true
+      flock.group.position.set(flock.x, flock.y + Math.sin(clock * 1.2) * 0.25, -12)
+      const flap = Math.sin(clock * (flock.tap > 0 ? 22 : 11)) * 0.7
+      flockWings.forEach((w, k) => (w.rotation.x = k % 2 ? flap : -flap))
+      if (flock.x > SKY_X1 + 6) flock.active = flock.group.visible = false
+    }
+  }
+
   // ---------- Mặt trời ----------
 
   const SUN_BRIGHT = new THREE.Color(0xffd54a)
-  const SUN_PALE = new THREE.Color(0xe7e2cf)
+  const SUN_SETTING = new THREE.Color(0xff8a3d)
+  const SUNSET_LIGHT = new THREE.Color(0xffa060)
   const sunGroup = new THREE.Group()
   const sunMat = track(new THREE.MeshBasicMaterial({ color: 0xffd54a, fog: false }))
   const sunCore = new THREE.Mesh(track(new THREE.SphereGeometry(1.5, 32, 20)), sunMat)
@@ -894,6 +1686,45 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   sunGroup.userData.kind = 'sun'
   scene.add(sunGroup)
   let sunBounce = 0
+
+  // ---------- Ngày – đêm: mặt trăng, sao ----------
+  // dayT: 0 mặt trời mọc, 0,25 trưa, 0,5 lặn, 0,75 nửa đêm. Mỗi lần mở trò bắt đầu ở một buổi ngẫu nhiên,
+  // rồi trời tự chuyển dần (DAY_SECONDS giây một vòng). Chạm mặt trời thì tua nhanh tới đêm, chạm trăng thì tới sáng.
+  const DAY_SECONDS = 300
+  let dayT = [0.04, 0.16, 0.3, 0.44, 0.7][Math.floor(Math.random() * 5)]
+  let dayGoal: number | null = null // đích khi đang tua nhanh
+  /** Vị trí trên cung trời: mọc bên trái (phía biển), lên cao giữa trời, lặn bên phải (sau núi). */
+  const skyArc = (t: number, out: THREE.Vector3) => {
+    const a = t * Math.PI * 2
+    // Xa phía sau biển (z = -60): lúc thấp mặt trời chìm dần sau đường chân trời.
+    return out.set(5 - Math.cos(a) * 42, -3 + Math.sin(a) * 19, -60)
+  }
+  const moonGroup = new THREE.Group()
+  const moonMat = track(new THREE.MeshBasicMaterial({ color: 0xf4f1de, fog: false }))
+  moonGroup.add(new THREE.Mesh(track(new THREE.SphereGeometry(1.1, 28, 18)), moonMat))
+  const moonGlowMat = track(new THREE.SpriteMaterial({ map: track(softDot('rgba(220,230,255,0.55)', 'rgba(200,215,255,0)')), transparent: true, depthWrite: false, fog: false }))
+  const moonGlow = new THREE.Sprite(moonGlowMat)
+  moonGlow.scale.setScalar(7)
+  moonGroup.add(moonGlow)
+  moonGroup.userData.kind = 'moon'
+  moonGroup.scale.setScalar(2.2)
+  scene.add(moonGroup)
+  const STAR_COUNT = 420
+  const starPos = new Float32Array(STAR_COUNT * 3)
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const az = Math.random() * Math.PI * 2
+    const el = Math.asin(Math.random() * 0.95 + 0.05)
+    starPos[i * 3] = Math.cos(el) * Math.cos(az) * 170
+    starPos[i * 3 + 1] = Math.sin(el) * 170
+    starPos[i * 3 + 2] = Math.cos(el) * Math.sin(az) * 170
+  }
+  const starGeo = track(new THREE.BufferGeometry())
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3))
+  const starMat = track(new THREE.PointsMaterial({ color: 0xffffff, size: 1.3, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }))
+  const stars = new THREE.Points(starGeo, starMat)
+  scene.add(stars)
+  let nightAmount = 0
+  let wasNight: boolean | null = null
 
   // ---------- Cầu vồng ----------
 
@@ -1190,8 +2021,8 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   // ---------- Trạng thái mô phỏng ----------
 
   let snowCover = 0
-  let lakeLevel = 0.15
-  let growth = 0
+  let lakeLevel = 0.3
+  let growth = 0.4 // đầu trò đã có ít hoa nở
   let vaporTimer = 0
   let evaporating = false
   let grewAnnounced = false
@@ -1259,10 +2090,18 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
   // ---------- Chạm vật ----------
 
-  const toggleSun = () => {
-    state.sun = !state.sun
+  /** Tua nhanh thời gian tới đích (luôn đi tới, qua hoàng hôn hoặc bình minh). */
+  const fastForward = (goal: number) => {
+    dayGoal = goal
+  }
+  const tapSun = () => {
     sunBounce = 0.6
-    say(state.sun ? 'evaporate' : 'sunOff', 0)
+    fastForward(0.62)
+    say('sunset', 0)
+  }
+  const tapMoon = () => {
+    fastForward(0.02)
+    say('moon', 0)
   }
   const toggleWind = (t: Tree) => {
     state.wind = !state.wind
@@ -1276,7 +2115,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
-  const tapTargets = (): THREE.Object3D[] => [sunGroup, ...clouds.map((cl) => cl.group), ...trees.map((t) => t.group), ...flowers.map((f) => f.group), ...buildings.map((b) => b.group), ...cars.map((c) => c.group), ...walkers.map((w) => w.group), lake, ground, sea]
+  const tapTargets = (): THREE.Object3D[] => [ ...clouds.map((cl) => cl.group), ...trees.map((t) => t.group), ...flowers.map((f) => f.group), ...buildings.map((b) => b.group), lake, ...(river.visible ? [river] : []), ground, sea]
 
   function kindOf(o: THREE.Object3D | null): { kind: string; root: THREE.Object3D } | null {
     for (let x = o; x; x = x.parent) if (x.userData.kind) return { kind: x.userData.kind as string, root: x }
@@ -1288,6 +2127,9 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, camera)
     idle = 0
+
+    // Vật nhỏ (vịt, xe, người, cá voi, máy bay…) xét trước mây vì vùng chạm nhỏ hơn.
+    if (tapExtras(raycaster.ray)) return
 
     // Mây: vùng chạm nới rộng (so khoảng cách tia tới tâm mây) để bé nhỏ chạm dễ.
     let hitCloud: Cloud | null = null
@@ -1310,6 +2152,40 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       else if (hitCloud.water >= 0.35) startRain(hitCloud, false)
       else say('cloudSmall', 0)
       return
+    }
+    // Bến cảng: tàu, hải đăng (vùng chạm nới rộng).
+    {
+      let hitBoat: Boat | null = null
+      let bestB = Infinity
+      const c = new THREE.Vector3()
+      for (const b of boats) {
+        c.set(b.x, 0.5, b.z)
+        const d = raycaster.ray.distanceToPoint(c)
+        if (d < 1.3 && d < bestB) {
+          bestB = d
+          hitBoat = b
+        }
+      }
+      if (hitBoat) {
+        tried.add('boat')
+        hitBoat.bounce = 0.6
+        showRipple(c.set(hitBoat.x, 0.2, hitBoat.z), 1.4)
+        sfxPop()
+        if (hitBoat.mode === 'docked') sendBoat(hitBoat)
+        else if (hitBoat.kind === 'fish') {
+          horn()
+          say(hitBoat.mode === 'fishing' ? 'boatFish' : 'boatGo', 0)
+        } else say(state.wind ? 'sail' : 'sailCalm', 0)
+        return
+      }
+      if (raycaster.ray.distanceToPoint(c.copy(LIGHTHOUSE).setY(1.8)) < 1.4) {
+        tried.add('lighthouse')
+        beamTime = 9
+        showRipple(c, 1.5)
+        sfxPop()
+        say('lighthouse', 0)
+        return
+      }
     }
     // Thú rừng: vùng chạm nới rộng quanh thân để bé dễ chạm trúng.
     {
@@ -1357,11 +2233,18 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       }
     }
     // Mặt trời cũng có vùng chạm nới rộng.
-    if (raycaster.ray.distanceToPoint(sunGroup.position) < 3.2) {
+    if (sunGroup.visible && sunGroup.position.y > 0 && raycaster.ray.distanceToPoint(sunGroup.position) < 6.5) {
       tried.add('sun')
-      showRipple(sunGroup.position, 3)
+      showRipple(sunGroup.position, 6)
       sfxPop()
-      toggleSun()
+      tapSun()
+      return
+    }
+    if (moonGroup.visible && moonGroup.position.y > 0 && raycaster.ray.distanceToPoint(moonGroup.position) < 5.5) {
+      tried.add('sun')
+      showRipple(moonGroup.position, 5)
+      sfxPop()
+      tapMoon()
       return
     }
 
@@ -1392,19 +2275,25 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
         f.bounce = 0.6
         showRipple(h.point, 0.8)
         sfxPop()
-        say('flower', 0)
+        say(releaseButterflies(f.group.position) ? 'butterfly' : 'flower', 0)
         return
       }
       if (obj === lake) {
         if (h.point.y < lake.position.y - 0.01) continue
         showRipple(h.point, 1.2)
         sfxPop()
-        say('lake', 0)
+        tapLake()
+        return
+      }
+      if (obj === river) {
+        showRipple(h.point, 1)
+        sfxPop()
+        say('river', 0)
         return
       }
       if (obj === sea) {
         showRipple(h.point, 1.2)
-        if (!state.sun) {
+        if (sunAmount < 0.3) {
           say('needSun', 0)
           return
         }
@@ -1558,8 +2447,8 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     camera.aspect = w / h
     // Màn dọc thì lùi máy quay xa hơn để vẫn thấy biển, đồng cỏ và núi.
     if (camera.aspect < 1) BASE_TARGET.set(6.5, 4.2, 2.5)
-    else BASE_TARGET.set(7, 3.4, 1.5)
-    const needHalfWidth = camera.aspect < 1 ? 9.5 : 15.5
+    else BASE_TARGET.set(5.6, 3.2, 2)
+    const needHalfWidth = camera.aspect < 1 ? 9.5 : 17
     const vFov = THREE.MathUtils.degToRad(camera.fov)
     baseDist = Math.min(60, Math.max(20, needHalfWidth / (Math.tan(vFov / 2) * camera.aspect)))
     // Màn dọc: lần đầu nhìn từ cao hơn để mặt đất trải dài kín màn, không chừa khoảng cỏ trống lớn ở dưới.
@@ -1586,6 +2475,12 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   const skyTopCold = new THREE.Color(0x8fb6d8)
   const skyHorCold = new THREE.Color(0xeef5fb)
   const skyStorm = new THREE.Color(0x3f4652)
+  const skyTopNight = new THREE.Color(0x0b1433)
+  const skyHorNight = new THREE.Color(0x24345e)
+  const skyTopDusk = new THREE.Color(0x6a5a9e)
+  const skyHorDusk = new THREE.Color(0xffa76b)
+  const SEA_NIGHT = new THREE.Color(0x0f2a48)
+  const NIGHT_SKY_LIGHT = new THREE.Color(0x5a6fb0)
   const SEA_DAY = new THREE.Color(0x2b8fd6)
   const SEA_GREY = new THREE.Color(0x4f7896)
   const WATER = new THREE.Color(0x3a9be0)
@@ -1623,31 +2518,71 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       placeCamera()
     }
 
-    sunAmount += ((state.sun ? 1 : 0) - sunAmount) * Math.min(1, dt * 2.5)
+    // Thời gian trong ngày: trôi chậm, hoặc tua nhanh khi bé chạm mặt trời / mặt trăng.
+    if (dayGoal !== null) {
+      const left = (dayGoal - dayT + 1) % 1
+      const step = dt * 0.16
+      if (left <= step || left > 0.98) {
+        dayT = dayGoal
+        dayGoal = null
+      } else dayT = (dayT + step) % 1
+    } else dayT = (dayT + dt / DAY_SECONDS) % 1
+    skyArc(dayT, sunGroup.position)
+    skyArc((dayT + 0.5) % 1, moonGroup.position)
+    const sunHeight = Math.sin(dayT * Math.PI * 2) // 1 trưa, -1 nửa đêm
+    sunAmount = smooth(-0.05, 0.3, sunHeight) // độ sáng ban ngày
+    nightAmount = 1 - smooth(-0.25, 0.05, sunHeight)
+    const twilight = Math.exp(-((sunHeight / 0.22) ** 2)) // bình minh / hoàng hôn
+    sunGroup.visible = sunHeight > -0.12
+    moonGroup.visible = sunHeight < 0.12
+    starMat.opacity = nightAmount * 0.9
+    moonGlowMat.opacity = 0.4 + nightAmount * 0.6
+    const isNight = sunHeight < -0.08
+    if (wasNight !== null && isNight !== wasNight) {
+      if (isNight) {
+        cityLights.on = true
+        say('night', 0)
+      } else {
+        cityLights.on = false
+        say('sunrise', 0)
+      }
+    } else if (wasNight === null && isNight) cityLights.on = true
+    wasNight = isNight
+    // Ánh sáng chính đi theo mặt trời; ban đêm là ánh trăng xanh nhạt.
+    if (sunHeight > -0.05) {
+      // Hướng sáng chiếu từ phía trước cảnh (không ngược sáng): sáng sớm từ trái, trưa trên cao, chiều từ phải.
+      const a = dayT * Math.PI * 2
+      sunLight.position.set(-Math.cos(a) * 14, 8 + Math.max(0, sunHeight) * 16, 10).add(sunLight.target.position)
+      sunLight.color.setHex(0xfff0d2).lerp(SUNSET_LIGHT, twilight * 0.8)
+    } else {
+      const a = (dayT + 0.5) * Math.PI * 2
+      sunLight.position.set(-Math.cos(a) * 14, 8 + Math.max(0, -sunHeight) * 16, 10).add(sunLight.target.position)
+      sunLight.color.setHex(0x9fb6ff)
+    }
     coldAmount += ((state.cold ? 1 : 0) - coldAmount) * Math.min(1, dt * 2)
 
     // Mặt trời: nắng thì sáng rực, có quầng; tắt nắng thì nhạt, nhỏ lại. Chạm vào thì nảy.
     sunBounce = Math.max(0, sunBounce - dt)
-    const pulse = 1 + Math.sin(clock * 2) * 0.04 * sunAmount
-    sunGroup.scale.setScalar((0.72 + sunAmount * 0.28) * pulse * (1 + Math.sin(sunBounce * 18) * sunBounce * 0.35))
-    sunMat.color.copy(SUN_PALE).lerp(SUN_BRIGHT, sunAmount)
-    glowMat.opacity = 0.25 + sunAmount * 0.75
+    const pulse = 1 + Math.sin(clock * 2) * 0.04
+    sunGroup.scale.setScalar(2.2 * pulse * (1 + twilight * 0.25) * (1 + Math.sin(sunBounce * 18) * sunBounce * 0.35))
+    sunMat.color.copy(SUN_BRIGHT).lerp(SUN_SETTING, twilight)
+    glowMat.opacity = 0.6 + sunAmount * 0.4
     haloMat.opacity = sunAmount
-    sunLight.intensity = 0.8 + sunAmount * 1.9
+    sunLight.intensity = 0.7 + sunAmount * 1.85 + twilight * 0.3
 
     // Biển: sóng nhấp nhô.
     for (let i = 0; i < sPos.count; i++) {
       const x = seaBase[i * 2]
       const z = seaBase[i * 2 + 1]
-      sPos.setY(i, Math.sin(x * 0.5 + clock * 1.6) * 0.07 + Math.sin(z * 0.7 + x * 0.3 + clock * 1.1) * 0.05 + (state.wind ? Math.sin(x * 1.3 - clock * 3) * 0.05 : 0))
+      sPos.setY(i, seaWave(x, z))
     }
     sPos.needsUpdate = true
     seaGeo.computeVertexNormals()
 
     // Bốc hơi.
     const rate = sunAmount * (1 - coldAmount * 0.65)
-    if (state.sun && rate > 0.2) {
-      vaporTimer += dt * rate * 7
+    if (rate > 0.3) {
+      vaporTimer += dt * rate * 3.5 // mây đầy chậm hơn để trời không mưa mãi
       while (vaporTimer > 1) {
         vaporTimer -= 1
         spawnVapor(rand(SHORE_X - 7, SHORE_X - 0.8), rand(-4, 3))
@@ -1692,7 +2627,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
         if (nearMountain && cl.water >= 0.45) {
           startRain(cl, false)
           say('mountain', 15)
-        } else if (cl.water >= 1) startRain(cl, !state.cold)
+        }
       }
       if (cl.raining > 0) {
         cl.raining -= dt
@@ -1715,7 +2650,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       if (cl.shown < 0.5) tmp.copy(WHITE).lerp(GREY, cl.shown / 0.5)
       else tmp.copy(GREY).lerp(DARK, (cl.shown - 0.5) / 0.5)
       cl.material.color.copy(tmp)
-      cl.material.emissiveIntensity = 0.12 * (1 - cl.shown)
+      cl.material.emissiveIntensity = 0.12 * (1 - cl.shown) * (1 - nightAmount)
       if (cl.fade <= 0) removeCloud(cl)
     }
 
@@ -1846,7 +2781,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
     // Cầu vồng.
     const rainingNow = clouds.some((cl) => cl.raining > 0) && !state.cold
-    const wantRainbow = rainingNow && state.sun ? 1 : 0
+    const wantRainbow = rainingNow && sunAmount > 0.6 ? 1 : 0
     const beforeRb = rainbowAmount
     rainbowAmount += (wantRainbow - rainbowAmount) * Math.min(1, dt * (wantRainbow ? 0.8 : 0.4))
     if (beforeRb < 0.5 && rainbowAmount >= 0.5) say('rainbow', 15)
@@ -1894,6 +2829,81 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       w.group.rotation.y = w.dir === 1 ? 0 : Math.PI
       w.umbrella.scale.set(Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount))
     })
+
+    updateExtras(dt)
+
+    // Trời không mưa mãi: thỉnh thoảng đám mây lớn nhất mới tự đổ mưa (bé chạm mây thì mưa ngay).
+    rainTimer -= dt
+    if (rainTimer <= 0) {
+      rainTimer = rand(45, 90)
+      const big = clouds.filter((cl) => cl.raining <= 0 && cl.water >= 0.6).sort((a, b) => b.water - a.water)[0]
+      if (big && Math.random() < 0.5) startRain(big, !state.cold && big.water >= 0.9 && Math.random() < 0.4)
+    }
+
+    // Bến cảng: tàu chạy theo lộ trình; có bão thì về bến; hải đăng quét ban đêm hoặc khi bé chạm.
+    const stormNow = clouds.some((cl) => cl.storm && cl.raining > 0)
+    for (const b of boats) {
+      if (stormNow && (b.mode === 'out' || b.mode === 'fishing')) {
+        returnBoat(b)
+        say('boatStorm', 20)
+      }
+      if (b.mode === 'fishing') {
+        b.wait -= dt
+        if (b.wait <= 0) returnBoat(b)
+      } else if (b.mode !== 'docked') {
+        const wp = b.route[0]
+        const dx = wp.x - b.x
+        const dz = wp.z - b.z
+        const dd = Math.hypot(dx, dz)
+        const speed = b.kind === 'sail' ? (state.wind ? 2.6 : 1.1) : 2
+        if (dd < 0.15) {
+          b.route.shift()
+          if (b.route.length === 0) {
+            if (b.mode === 'out' && b.kind === 'fish') {
+              b.mode = 'fishing'
+              b.wait = 6
+              say('boatFish', 0)
+            } else {
+              // Về tới bến.
+              b.mode = 'docked'
+              b.x = b.dock.x
+              b.z = b.dock.z
+              if (b.kind === 'fish') {
+                if (cratesShown < crates.length) crates[cratesShown++].visible = true
+                say('boatBack', 0)
+              }
+            }
+          }
+        } else {
+          const step = Math.min(dd, speed * dt)
+          b.x += (dx / dd) * step
+          b.z += (dz / dd) * step
+          let turn = Math.atan2(-dz, dx) - b.heading
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+          b.heading += turn * Math.min(1, dt * 3)
+        }
+      }
+      if (b.mode === 'docked') {
+        let turn = b.dock.heading - b.heading
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+        b.heading += turn * Math.min(1, dt * 2)
+      }
+      b.bounce = Math.max(0, b.bounce - dt)
+      const leap = Math.sin(b.bounce * 16) * b.bounce * 0.25
+      b.group.position.set(b.x, seaWave(b.x, b.z) + leap, b.z)
+      b.group.rotation.set(Math.sin(clock * 1.7 + b.x) * 0.05, b.heading, Math.sin(clock * 1.3 + b.z) * 0.04)
+      if (b.kind === 'fish') b.extra.visible = b.mode === 'fishing'
+      else {
+        const full = state.wind && b.mode !== 'docked' ? 1 : 0.55
+        b.extra.scale.x += (full - b.extra.scale.x) * Math.min(1, dt * 3)
+      }
+    }
+    beamTime = Math.max(0, beamTime - dt)
+    const beamOn = Math.max(nightAmount, clamp01(beamTime))
+    beamMat.opacity = beamOn * 0.28
+    beam.visible = beamOn > 0.01
+    beam.rotation.y = clock * 1.4
+    lampMat.emissiveIntensity = 0.3 + beamOn * 1.6
 
     // Thú rừng: mưa / tuyết thì vào trú, lạnh có tuyết thì gấu về hang, tạnh thì ra chơi.
     const shelterNow = rainingNow || fallingSnow
@@ -2052,11 +3062,14 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     let want: THREE.Vector3 | null = null
     if (idle > (tried.size === 0 ? 1.5 : 7)) {
       const bigCloud = clouds.find((cl) => cl.water >= 0.35 && cl.raining <= 0)
-      if (!tried.has('sun')) want = handTarget.copy(sunGroup.position).add(new THREE.Vector3(0.8, -2.6, 2))
-      else if (bigCloud && !tried.has('cloud')) want = handTarget.copy(bigCloud.group.position).add(new THREE.Vector3(0.4, -1.8, 1.5))
+      if (bigCloud && !tried.has('cloud')) want = handTarget.copy(bigCloud.group.position).add(new THREE.Vector3(0.4, -1.8, 1.5))
       else if (!tried.has('tree')) want = handTarget.copy(trees[0].group.position).add(new THREE.Vector3(0.3, 2.2, 1.2))
       else if (!tried.has('mountain')) want = handTarget.set(PEAKS[0].x, PEAKS[0].h - 1.5, PEAKS[0].z + 2)
       else if (!tried.has('city')) want = handTarget.copy(buildings[1].group.position).add(new THREE.Vector3(0.2, buildings[1].height * 0.5, 1.4))
+      else if (!tried.has('sun')) {
+        const body = sunGroup.visible && sunGroup.position.y > 1 ? sunGroup : moonGroup
+        want = handTarget.copy(body.position).add(new THREE.Vector3(2, -6, 4))
+      }
     }
     handMat.opacity += ((want ? 1 : 0) - handMat.opacity) * Math.min(1, dt * 4)
     if (want) hand.position.copy(want).add(new THREE.Vector3(0, Math.sin(clock * 5) * 0.25, 0))
@@ -2064,12 +3077,15 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
     // Bầu trời.
     const anyStorm = clouds.some((cl) => cl.storm)
-    // Tắt nắng: trời nhạt đi một chút, không xám xịt (bé mở trò sẽ thấy trời này trước).
-    const grey = Math.max((1 - sunAmount) * 0.5, rainingNow ? 0.55 : 0)
+    // Màu trời theo buổi: ngày xanh, bình minh / hoàng hôn cam tím, đêm xanh thẫm; mưa thì xám.
+    const grey = rainingNow ? 0.55 : 0
     const top = skyUniforms.top.value
     const hor = skyUniforms.horizon.value
-    top.copy(skyTopDay).lerp(skyTopGrey, grey).lerp(skyTopCold, coldAmount * 0.5)
-    hor.copy(skyHorDay).lerp(skyHorGrey, grey).lerp(skyHorCold, coldAmount * 0.5)
+    const dusk = twilight * (1 - nightAmount * 0.6)
+    top.copy(skyTopDay).lerp(skyTopDusk, dusk * 0.7).lerp(skyTopNight, nightAmount)
+    hor.copy(skyHorDay).lerp(skyHorDusk, dusk * 0.85).lerp(skyHorNight, nightAmount)
+    top.lerp(skyTopGrey, grey * (1 - nightAmount * 0.7)).lerp(skyTopCold, coldAmount * 0.4 * (1 - nightAmount))
+    hor.lerp(skyHorGrey, grey * (1 - nightAmount * 0.7)).lerp(skyHorCold, coldAmount * 0.4 * (1 - nightAmount))
     if (anyStorm) {
       top.lerp(skyStorm, 0.6)
       hor.lerp(skyStorm, 0.4)
@@ -2077,8 +3093,9 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     top.lerp(WHITE, flash * 0.6)
     hor.lerp(WHITE, flash * 0.6)
     ;(scene.fog as THREE.Fog).color.copy(hor)
-    seaMat.color.copy(SEA_DAY).lerp(SEA_GREY, grey * 0.6)
-    hemi.intensity = 0.9 + sunAmount * 0.5 + flash * 1.2
+    seaMat.color.copy(SEA_DAY).lerp(SEA_GREY, grey * 0.6).lerp(SEA_NIGHT, nightAmount * 0.8)
+    hemi.intensity = 0.6 + sunAmount * 0.8 + flash * 1.2
+    hemi.color.setHex(0xdff2ff).lerp(NIGHT_SKY_LIGHT, nightAmount)
 
     renderer.render(scene, camera)
   }
