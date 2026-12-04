@@ -1,10 +1,26 @@
 // Dữ liệu của trò "Lắp gạch 3D": các loại gạch, màu, lưới bàn nền và cách tính chỗ đặt gạch.
-// Gạch tự thiết kế theo kiểu gạch có núm (không dùng tên, logo hay mẫu của hãng nào).
+// Gạch tự thiết kế theo kiểu gạch có núm (gạch, tấm, mái, vòm, mảnh đặc biệt) (không dùng tên, logo hay mẫu của hãng nào).
 // File này không import three.js để màn chơi tải nhẹ; three.js chỉ tải khi mở trò (BrickScene.ts).
 //
 // Đơn vị: khoảng cách giữa hai núm = 1. Chiều cao tính theo "tấm" (plate): gạch thường cao 3 tấm, tấm mỏng cao 1.
 
-export type BrickKind = 'box' | 'slope' | 'round'
+export type BrickKind =
+  | 'box' // gạch, tấm mỏng
+  | 'tile' // tấm trơn, không núm
+  | 'slope' // gạch dốc
+  | 'slopeInv' // gạch dốc ngược (mặt dốc ở dưới)
+  | 'peak' // mái nhọn hai mặt dốc
+  | 'arch' // vòm
+  | 'round' // gạch tròn
+  | 'cone' // chóp nón
+  | 'window' // khung cửa sổ
+  | 'fence' // hàng rào
+  | 'wheel' // bánh xe (dựng đứng)
+  | 'bar' // thanh tròn nằm ngang (nòng súng, càng trực thăng)
+  | 'rotor' // cánh quạt chữ thập
+
+/** Nhóm trên khay: gạch thường, mái và vòm, mảnh đặc biệt. */
+export type BrickGroup = 'basic' | 'roof' | 'special'
 
 export type BrickType = {
   id: string
@@ -14,19 +30,33 @@ export type BrickType = {
   /** Chiều cao, tính bằng số tấm. */
   h: number
   kind: BrickKind
+  group: BrickGroup
 }
 
 export const BRICK_TYPES: BrickType[] = [
-  { id: '1x1', w: 1, d: 1, h: 3, kind: 'box' },
-  { id: '1x2', w: 2, d: 1, h: 3, kind: 'box' },
-  { id: '1x4', w: 4, d: 1, h: 3, kind: 'box' },
-  { id: '2x2', w: 2, d: 2, h: 3, kind: 'box' },
-  { id: '2x3', w: 3, d: 2, h: 3, kind: 'box' },
-  { id: '2x4', w: 4, d: 2, h: 3, kind: 'box' },
-  { id: 'plate2x2', w: 2, d: 2, h: 1, kind: 'box' },
-  { id: 'plate2x4', w: 4, d: 2, h: 1, kind: 'box' },
-  { id: 'slope2x2', w: 2, d: 2, h: 3, kind: 'slope' },
-  { id: 'round1x1', w: 1, d: 1, h: 3, kind: 'round' },
+  { id: '1x1', w: 1, d: 1, h: 3, kind: 'box', group: 'basic' },
+  { id: '1x2', w: 2, d: 1, h: 3, kind: 'box', group: 'basic' },
+  { id: '1x4', w: 4, d: 1, h: 3, kind: 'box', group: 'basic' },
+  { id: '2x2', w: 2, d: 2, h: 3, kind: 'box', group: 'basic' },
+  { id: '2x3', w: 3, d: 2, h: 3, kind: 'box', group: 'basic' },
+  { id: '2x4', w: 4, d: 2, h: 3, kind: 'box', group: 'basic' },
+  { id: 'plate2x2', w: 2, d: 2, h: 1, kind: 'box', group: 'basic' },
+  { id: 'plate2x4', w: 4, d: 2, h: 1, kind: 'box', group: 'basic' },
+  { id: 'tile2x2', w: 2, d: 2, h: 1, kind: 'tile', group: 'basic' },
+  { id: 'slope2x2', w: 2, d: 2, h: 3, kind: 'slope', group: 'roof' },
+  { id: 'slope1x2', w: 1, d: 2, h: 3, kind: 'slope', group: 'roof' },
+  { id: 'slopeInv2x2', w: 2, d: 2, h: 3, kind: 'slopeInv', group: 'roof' },
+  { id: 'peak2x2', w: 2, d: 2, h: 3, kind: 'peak', group: 'roof' },
+  { id: 'arch1x4', w: 4, d: 1, h: 3, kind: 'arch', group: 'roof' },
+  { id: 'arch1x6', w: 6, d: 1, h: 6, kind: 'arch', group: 'roof' },
+  { id: 'round1x1', w: 1, d: 1, h: 3, kind: 'round', group: 'special' },
+  { id: 'round2x2', w: 2, d: 2, h: 3, kind: 'round', group: 'special' },
+  { id: 'cone1x1', w: 1, d: 1, h: 3, kind: 'cone', group: 'special' },
+  { id: 'window1x2', w: 2, d: 1, h: 3, kind: 'window', group: 'special' },
+  { id: 'fence1x4', w: 4, d: 1, h: 3, kind: 'fence', group: 'special' },
+  { id: 'wheel', w: 1, d: 2, h: 5, kind: 'wheel', group: 'special' },
+  { id: 'bar1x4', w: 4, d: 1, h: 2, kind: 'bar', group: 'special' },
+  { id: 'rotor', w: 5, d: 5, h: 1, kind: 'rotor', group: 'special' },
 ]
 
 export const brickType = (id: string): BrickType => BRICK_TYPES.find((t) => t.id === id) ?? BRICK_TYPES[0]
@@ -113,9 +143,11 @@ export function shade(hex: string, k: number): string {
 export function sameBrick(a: Omit<Brick, 'id'>, b: Omit<Brick, 'id'>, dx = 0, dz = 0): boolean {
   if (a.type !== b.type || a.color !== b.color || a.x + dx !== b.x || a.z + dz !== b.z || a.y !== b.y) return false
   const t = brickType(a.type)
-  if (t.kind === 'round' || (t.kind === 'box' && t.w === t.d)) return true
-  if (t.kind === 'box') return a.rot % 2 === b.rot % 2
-  return a.rot === b.rot
+  // Hình tròn, chữ thập, hoặc vuông không có hướng: xoay kiểu nào cũng như nhau.
+  if (t.kind === 'round' || t.kind === 'cone' || t.kind === 'rotor' || ((t.kind === 'box' || t.kind === 'tile') && t.w === t.d)) return true
+  // Gạch dốc chỉ giống khi cùng hướng; các hình còn lại quay nửa vòng vẫn như cũ.
+  if (t.kind === 'slope' || t.kind === 'slopeInv') return a.rot === b.rot
+  return a.rot % 2 === b.rot % 2
 }
 
 /**
