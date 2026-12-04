@@ -13,6 +13,9 @@
 //   - Hoa, hồ: nảy nhẹ và nghe một câu giải thích.
 //   - Thành phố nhỏ bên phải (nhà cao tầng, nhà mái dốc, đường có xe chạy, người đi bộ): chạm vào nhà thì bật/tắt
 //     đèn. Trời mưa thì đường ướt, người mở ô; tuyết thì mái nhà phủ trắng.
+//   - Thú rừng (hươu, thỏ, cáo, gấu, chim) đi lại trong rừng, chim bay. Mưa / tuyết thì thú chạy vào trú dưới
+//     gốc cây, chim đậu trên ngọn cây; trời lạnh có tuyết thì gấu về hang ở chân núi; tạnh thì ra chơi lại.
+//     Chạm vào con nào thì con đó nhảy lên và nghe một câu về cách con vật sống.
 //   - Khi có mây mưa, một lớp mây xám phủ rộng trên đất liền và mưa (tuyết) rơi khắp rừng, đồi và thành phố.
 //   - Mưa làm hồ dâng lên, hoa lớn lên, nước theo sông chảy ra biển. Mưa có nắng thì có cầu vồng.
 // Vật nào chạm vào cũng có vòng sáng lan ra và nảy nhẹ. Bàn tay nhỏ gợi ý vật nên chạm tiếp khi bé chờ lâu.
@@ -49,6 +52,14 @@ export type WeatherEvent =
   | 'cityOn'
   | 'cityOff'
   | 'umbrella'
+  | 'deer'
+  | 'rabbit'
+  | 'fox'
+  | 'bear'
+  | 'bird'
+  | 'animalsHide'
+  | 'animalsOut'
+  | 'bearCave'
 
 export type WeatherHandle = { destroy: () => void }
 
@@ -636,6 +647,226 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   let roadWet = 0
   let umbrellaAnnounced = false
 
+
+  // ---------- Thú rừng ----------
+
+  type AnimalKind = 'deer' | 'rabbit' | 'fox' | 'bear'
+  type Animal = {
+    kind: AnimalKind
+    group: THREE.Group
+    legs: THREE.Object3D[]
+    x: number
+    z: number
+    tx: number
+    tz: number
+    heading: number
+    speed: number
+    size: number
+    jump: number
+    pause: number
+    phase: number
+    mode: 'wander' | 'shelter' | 'cave' | 'inCave'
+    arrived: boolean
+  }
+  const animals: Animal[] = []
+  const blackMat = soft(0x1d1d1d, { roughness: 0.4 })
+  const whiteMat = soft(0xfaf7f0)
+  const ballGeo = track(new THREE.SphereGeometry(1, 18, 12))
+  const legGeo = track(new THREE.CylinderGeometry(1, 0.85, 1, 8))
+  legGeo.translate(0, -0.5, 0) // trục quay ở đầu trên chân
+  const coneGeo = track(new THREE.ConeGeometry(1, 1, 10))
+
+  const ball = (parent: THREE.Object3D, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy = sx, sz = sx) => {
+    const m = new THREE.Mesh(ballGeo, mat)
+    m.position.set(x, y, z)
+    m.scale.set(sx, sy, sz)
+    m.castShadow = true
+    parent.add(m)
+    return m
+  }
+  const cone = (parent: THREE.Object3D, mat: THREE.Material, x: number, y: number, z: number, r: number, h: number, rx = 0, rz = 0) => {
+    const m = new THREE.Mesh(coneGeo, mat)
+    m.position.set(x, y, z)
+    m.scale.set(r, h, r)
+    m.rotation.set(rx, 0, rz)
+    m.castShadow = true
+    parent.add(m)
+    return m
+  }
+  /** Bốn chân (trục quay ở hông) — xoay quanh z để bước. */
+  const fourLegs = (parent: THREE.Object3D, mat: THREE.Material, hipY: number, dx: number, dz: number, len: number, r: number) =>
+    [
+      [dx, dz],
+      [-dx, -dz],
+      [dx, -dz],
+      [-dx, dz],
+    ].map(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeo, mat)
+      leg.position.set(lx, hipY, lz)
+      leg.scale.set(r, len, r)
+      leg.castShadow = true
+      parent.add(leg)
+      return leg
+    })
+  /** Hai mắt đen nhỏ ở hai bên đầu. */
+  const eyes = (parent: THREE.Object3D, x: number, y: number, z: number, r: number) => {
+    ball(parent, blackMat, x, y, z, r)
+    ball(parent, blackMat, x, y, -z, r)
+  }
+
+  // Mô hình đều quay mặt về +x, chân chạm đất ở y = 0.
+  function makeDeer(): [THREE.Group, THREE.Object3D[]] {
+    const g = new THREE.Group()
+    const fur = soft(0xb5773d)
+    const dark = soft(0x7a4f27)
+    ball(g, fur, 0, 0.78, 0, 0.5, 0.3, 0.26)
+    const legs = fourLegs(g, dark, 0.62, 0.3, 0.13, 0.62, 0.05)
+    const neck = new THREE.Mesh(legGeo, fur)
+    neck.position.set(0.36, 0.86, 0)
+    neck.scale.set(0.09, -0.42, 0.09)
+    neck.rotation.z = -0.55
+    g.add(neck)
+    ball(g, fur, 0.6, 1.2, 0, 0.19, 0.14, 0.13)
+    ball(g, blackMat, 0.78, 1.17, 0, 0.035)
+    eyes(g, 0.68, 1.25, 0.09, 0.025)
+    cone(g, fur, 0.5, 1.33, 0.1, 0.05, 0.14, 0.5, 0.4)
+    cone(g, fur, 0.5, 1.33, -0.1, 0.05, 0.14, -0.5, 0.4)
+    for (const sz of [0.06, -0.06]) {
+      const antler = new THREE.Mesh(legGeo, dark)
+      antler.position.set(0.56, 1.32, sz)
+      antler.scale.set(0.018, -0.26, 0.018)
+      antler.rotation.set(sz > 0 ? -0.35 : 0.35, 0, 0.3)
+      g.add(antler)
+    }
+    ball(g, whiteMat, -0.5, 0.88, 0, 0.07)
+    return [g, legs]
+  }
+  function makeRabbit(color: number): [THREE.Group, THREE.Object3D[]] {
+    const g = new THREE.Group()
+    const fur = soft(color)
+    const pink = soft(0xffb3c1)
+    ball(g, fur, 0, 0.24, 0, 0.27, 0.23, 0.21)
+    ball(g, fur, 0.24, 0.43, 0, 0.16)
+    for (const sz of [0.06, -0.06]) {
+      ball(g, fur, 0.2, 0.68, sz, 0.045, 0.16, 0.06)
+      ball(g, pink, 0.215, 0.68, sz, 0.02, 0.12, 0.035)
+    }
+    eyes(g, 0.36, 0.47, 0.08, 0.025)
+    ball(g, pink, 0.4, 0.42, 0, 0.025)
+    ball(g, whiteMat, -0.27, 0.28, 0, 0.07)
+    const legs = [ball(g, fur, 0.14, 0.05, 0.1, 0.07, 0.05, 0.05), ball(g, fur, 0.14, 0.05, -0.1, 0.07, 0.05, 0.05)]
+    return [g, legs]
+  }
+  function makeFox(): [THREE.Group, THREE.Object3D[]] {
+    const g = new THREE.Group()
+    const fur = soft(0xe8742a)
+    const dark = soft(0x3a2a20)
+    ball(g, fur, 0, 0.46, 0, 0.4, 0.19, 0.17)
+    ball(g, whiteMat, 0.18, 0.4, 0, 0.18, 0.12, 0.12)
+    const legs = fourLegs(g, dark, 0.38, 0.24, 0.09, 0.38, 0.04)
+    ball(g, fur, 0.44, 0.62, 0, 0.17, 0.14, 0.15)
+    cone(g, whiteMat, 0.62, 0.58, 0, 0.07, 0.2, 0, -Math.PI / 2)
+    ball(g, blackMat, 0.72, 0.58, 0, 0.03)
+    eyes(g, 0.56, 0.68, 0.08, 0.022)
+    cone(g, fur, 0.4, 0.8, 0.08, 0.06, 0.16, 0.25, 0)
+    cone(g, fur, 0.4, 0.8, -0.08, 0.06, 0.16, -0.25, 0)
+    const tail = ball(g, fur, -0.55, 0.52, 0, 0.3, 0.11, 0.11)
+    tail.rotation.z = 0.45
+    ball(g, whiteMat, -0.8, 0.64, 0, 0.09, 0.07, 0.07)
+    return [g, legs]
+  }
+  function makeBear(): [THREE.Group, THREE.Object3D[]] {
+    const g = new THREE.Group()
+    const fur = soft(0x6b4423)
+    const muzzle = soft(0xb58a5e)
+    ball(g, fur, 0, 0.72, 0, 0.58, 0.44, 0.42)
+    const legs = fourLegs(g, fur, 0.5, 0.32, 0.22, 0.5, 0.13)
+    ball(g, fur, 0.6, 1.0, 0, 0.29)
+    ball(g, fur, 0.55, 1.25, 0.17, 0.09)
+    ball(g, fur, 0.55, 1.25, -0.17, 0.09)
+    ball(g, muzzle, 0.84, 0.94, 0, 0.12, 0.09, 0.1)
+    ball(g, blackMat, 0.95, 0.97, 0, 0.04)
+    eyes(g, 0.8, 1.08, 0.12, 0.03)
+    return [g, legs]
+  }
+
+  /** Chỗ thú được đi: đồi cỏ, tránh hồ, sông, núi cao, đường và thành phố. */
+  function okSpot(x: number, z: number) {
+    const h = groundHeight(x, z)
+    return h > 0.4 && lakeBowl(x, z) < 0.12 && riverBed(x, z) < 0.1 && mountainH(x, z) < 0.7 && !nearRoad(x, z, 1.2) && cityZone(x, z) < 0.05
+  }
+  function wanderTarget(a: Animal) {
+    for (let i = 0; i < 40; i++) {
+      const x = THREE.MathUtils.clamp(a.x + rand(-3.5, 3.5), -0.8, 10.2)
+      const z = THREE.MathUtils.clamp(a.z + rand(-3, 3), -6, 6.6)
+      if (okSpot(x, z)) {
+        a.tx = x
+        a.tz = z
+        return
+      }
+    }
+    a.tx = a.x
+    a.tz = a.z
+  }
+  const ANIMALS: [AnimalKind, number, number, number, number, number?][] = [
+    ['deer', 4.5, -2.5, 1.1, 0.75],
+    ['rabbit', 1.5, 4.5, 0.75, 1.1, 0xf2efe9],
+    ['rabbit', 7.5, 3.2, 0.7, 1.1, 0xb9a48c],
+    ['fox', 0.5, -1.5, 1.0, 1.0],
+    ['bear', 8.5, 0.8, 1.0, 0.55],
+  ]
+  for (const [kind, x, z, size, speed, color] of ANIMALS) {
+    const [group, legs] = kind === 'deer' ? makeDeer() : kind === 'rabbit' ? makeRabbit(color ?? 0xffffff) : kind === 'fox' ? makeFox() : makeBear()
+    group.userData.kind = 'animal'
+    group.scale.setScalar(size)
+    scene.add(group)
+    const a: Animal = { kind, group, legs, x, z, tx: x, tz: z, heading: rand(0, Math.PI * 2), speed, size, jump: 0, pause: rand(0, 2), phase: rand(0, 10), mode: 'wander', arrived: true }
+    animals.push(a)
+  }
+
+  // Chim: bay vòng trên rừng, vỗ cánh; mưa thì về đậu trên ngọn cây.
+  type Bird = { group: THREE.Group; wings: THREE.Object3D[]; pos: THREE.Vector3; angle: number; radius: number; h: number; cx: number; cz: number; dir: 1 | -1; perch: THREE.Vector3; jump: number; heading: number }
+  const birds: Bird[] = []
+  for (const [color, cx, cz, radius, h, dir] of [
+    [0x3f9cff, 3.5, -1, 4.5, 5.2, 1],
+    [0xff5a5f, 5.5, 1.5, 3.2, 4.4, -1],
+  ] as [number, number, number, number, number, 1 | -1][]) {
+    const group = new THREE.Group()
+    const mat = soft(color)
+    ball(group, mat, 0, 0, 0, 0.17, 0.12, 0.12)
+    ball(group, mat, 0.15, 0.08, 0, 0.09)
+    cone(group, soft(0xffb020), 0.26, 0.07, 0, 0.035, 0.1, 0, -Math.PI / 2)
+    eyes(group, 0.2, 0.11, 0.06, 0.015)
+    cone(group, mat, -0.2, 0.02, 0, 0.06, 0.16, 0, Math.PI / 2)
+    const wings = [1, -1].map((side) => {
+      const pivot = new THREE.Group()
+      pivot.position.set(0, 0.05, side * 0.08)
+      ball(pivot, mat, 0, 0, side * 0.16, 0.11, 0.02, 0.17)
+      group.add(pivot)
+      return pivot
+    })
+    group.userData.kind = 'animal'
+    group.scale.setScalar(1.2)
+    scene.add(group)
+    const angle = rand(0, Math.PI * 2)
+    birds.push({ group, wings, pos: new THREE.Vector3(cx + Math.cos(angle) * radius, h, cz + Math.sin(angle) * radius), angle, radius, h, cx, cz, dir, perch: new THREE.Vector3(), jump: 0, heading: 0 })
+  }
+
+  // Hang gấu ở chân núi trước mặt.
+  const CAVE = new THREE.Vector3(8.2, groundHeight(8.2, -1.25) - 0.05, -1.25)
+  const caveGroup = new THREE.Group()
+  const caveHole = new THREE.Mesh(track(new THREE.CircleGeometry(0.62, 24, 0, Math.PI)), soft(0x231c18, { roughness: 1 }))
+  caveHole.position.z = 0.02
+  const caveArch = new THREE.Mesh(track(new THREE.TorusGeometry(0.66, 0.15, 8, 18, Math.PI)), soft(0x8a847a, { roughness: 1 }))
+  caveArch.castShadow = true
+  caveGroup.add(caveHole, caveArch)
+  caveGroup.position.copy(CAVE)
+  caveGroup.rotation.x = -0.25
+  scene.add(caveGroup)
+  const CAVE_MOUTH = { x: CAVE.x, z: CAVE.z + 0.7 }
+  let wasSheltering = false
+  let hideAnnounced = false
+
   // ---------- Mặt trời ----------
 
   const SUN_BRIGHT = new THREE.Color(0xffd54a)
@@ -1079,6 +1310,51 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       else if (hitCloud.water >= 0.35) startRain(hitCloud, false)
       else say('cloudSmall', 0)
       return
+    }
+    // Thú rừng: vùng chạm nới rộng quanh thân để bé dễ chạm trúng.
+    {
+      let hitA: Animal | null = null
+      let hitB: Bird | null = null
+      let bestA = Infinity
+      const center = new THREE.Vector3()
+      for (const a of animals) {
+        if (!a.group.visible) continue
+        center.set(a.x, a.group.position.y + 0.5 * a.size, a.z)
+        const d = raycaster.ray.distanceToPoint(center)
+        if (d < 0.45 * a.size + 0.3 && d < bestA) {
+          bestA = d
+          hitA = a
+        }
+      }
+      for (const b of birds) {
+        const d = raycaster.ray.distanceToPoint(b.group.position)
+        if (d < 0.7 && d < bestA) {
+          bestA = d
+          hitB = b
+          hitA = null
+        }
+      }
+      if (hitA || hitB) {
+        tried.add('animal')
+        sfxPop()
+        if (hitA) {
+          hitA.jump = 0.6
+          showRipple(hitA.group.position, 0.9 * hitA.size)
+          say(hitA.kind, 0)
+        } else if (hitB) {
+          hitB.jump = 0.6
+          showRipple(hitB.group.position, 0.7)
+          say('bird', 0)
+        }
+        return
+      }
+      const bear = animals.find((a) => a.kind === 'bear')
+      if (bear?.mode === 'inCave' && raycaster.ray.distanceToPoint(CAVE) < 1) {
+        showRipple(CAVE, 1)
+        sfxPop()
+        say('bearCave', 0)
+        return
+      }
     }
     // Mặt trời cũng có vùng chạm nới rộng.
     if (raycaster.ray.distanceToPoint(sunGroup.position) < 3.2) {
@@ -1618,6 +1894,119 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       w.group.rotation.y = w.dir === 1 ? 0 : Math.PI
       w.umbrella.scale.set(Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount))
     })
+
+    // Thú rừng: mưa / tuyết thì vào trú, lạnh có tuyết thì gấu về hang, tạnh thì ra chơi.
+    const shelterNow = rainingNow || fallingSnow
+    const bearSleeps = state.cold && (fallingSnow || snowCover > 0.15)
+    const shelterTrees = trees.filter((t) => t.group.position.x < CITY.x0 - 0.5)
+    if (wasSheltering && !shelterNow) {
+      hideAnnounced = false
+      say('animalsOut', 30)
+    }
+    wasSheltering = shelterNow
+    for (const a of animals) {
+      if (a.kind === 'bear' && bearSleeps && a.mode !== 'cave' && a.mode !== 'inCave') {
+        a.mode = 'cave'
+        a.tx = CAVE_MOUTH.x
+        a.tz = CAVE_MOUTH.z
+        a.arrived = false
+      } else if (a.kind === 'bear' && !state.cold && (a.mode === 'cave' || a.mode === 'inCave')) {
+        a.mode = 'wander'
+        a.group.visible = true
+        a.x = CAVE_MOUTH.x
+        a.z = CAVE_MOUTH.z
+        wanderTarget(a)
+        a.arrived = false
+      } else if (shelterNow && a.mode === 'wander') {
+        a.mode = 'shelter'
+        let best = shelterTrees[0]
+        for (const t of shelterTrees) if (Math.hypot(t.group.position.x - a.x, t.group.position.z - a.z) < Math.hypot(best.group.position.x - a.x, best.group.position.z - a.z)) best = t
+        const ang = rand(-0.9, 0.9) + Math.PI / 2
+        a.tx = best.group.position.x + Math.cos(ang) * 0.75
+        a.tz = best.group.position.z + Math.sin(ang) * 0.75
+        a.arrived = false
+      } else if (!shelterNow && a.mode === 'shelter') {
+        a.mode = 'wander'
+        wanderTarget(a)
+        a.arrived = false
+      }
+      if (a.mode === 'inCave') continue
+
+      // Đi tới đích; đi lang thang thì tới nơi đứng nghỉ một lúc rồi đi tiếp.
+      const dx = a.tx - a.x
+      const dz = a.tz - a.z
+      const dd = Math.hypot(dx, dz)
+      let moving = false
+      if (dd > 0.06) {
+        const step = Math.min(dd, a.speed * (a.mode === 'wander' ? 1 : 2.2) * dt)
+        a.x += (dx / dd) * step
+        a.z += (dz / dd) * step
+        let turn = Math.atan2(-dz, dx) - a.heading
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+        a.heading += turn * Math.min(1, dt * 6)
+        moving = true
+      } else if (!a.arrived) {
+        a.arrived = true
+        a.pause = rand(1, 3)
+        if (a.mode === 'cave') {
+          a.mode = 'inCave'
+          a.group.visible = false
+          say('bearCave', 30)
+          continue
+        }
+        if (a.mode === 'shelter' && !hideAnnounced) {
+          hideAnnounced = true
+          say('animalsHide', 30)
+        }
+      } else if (a.mode === 'wander') {
+        a.pause -= dt
+        if (a.pause <= 0) {
+          wanderTarget(a)
+          a.arrived = false
+        }
+      }
+      a.phase += dt * (moving ? 1 : 0.15)
+      a.jump = Math.max(0, a.jump - dt)
+      const leap = a.jump > 0 ? Math.sin(Math.PI * (1 - a.jump / 0.6)) * 0.55 * a.size : 0
+      const hop = a.kind === 'rabbit' && moving ? Math.abs(Math.sin(a.phase * 9)) * 0.22 : 0
+      a.group.position.set(a.x, groundHeight(a.x, a.z) - 0.02 + leap + hop, a.z)
+      a.group.rotation.y = a.heading
+      a.legs.forEach((leg, i) => {
+        if (a.kind !== 'rabbit') leg.rotation.z = moving ? Math.sin(a.phase * 10 + (i % 2 ? Math.PI : 0)) * 0.5 : 0
+      })
+      const crouch = a.mode === 'shelter' && a.arrived ? 0.85 : 1
+      const breathe = 1 + Math.sin(clock * 2 + a.phase) * 0.015
+      a.group.scale.set(a.size, a.size * crouch * breathe, a.size)
+    }
+    for (const b of birds) {
+      const target = new THREE.Vector3()
+      let perched = false
+      if (shelterNow) {
+        const t = shelterTrees[birds.indexOf(b) * 3 % shelterTrees.length]
+        target.copy(t.group.position).add(new THREE.Vector3(0, 3.35 * t.group.scale.y, 0))
+        perched = b.pos.distanceTo(target) < 0.08
+      } else {
+        b.angle += dt * 0.55 * b.dir
+        target.set(b.cx + Math.cos(b.angle) * b.radius, b.h + Math.sin(clock * 1.3 + b.cx) * 0.3, b.cz + Math.sin(b.angle) * b.radius)
+      }
+      const before = b.pos.clone()
+      const gap = b.pos.distanceTo(target)
+      if (gap > 0.001) b.pos.lerp(target, Math.min(1, (4.5 * dt) / gap))
+      const vx = b.pos.x - before.x
+      const vz = b.pos.z - before.z
+      if (Math.hypot(vx, vz) > 1e-4) {
+        let turn = Math.atan2(-vz, vx) - b.heading
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+        b.heading += turn * Math.min(1, dt * 8)
+      }
+      b.jump = Math.max(0, b.jump - dt)
+      const leap = b.jump > 0 ? Math.sin(Math.PI * (1 - b.jump / 0.6)) * 0.5 : 0
+      b.group.position.copy(b.pos).add(new THREE.Vector3(0, leap, 0))
+      b.group.rotation.y = b.heading
+      const flap = perched && b.jump <= 0 ? 0.05 : Math.sin(clock * 16 + b.cx) * 0.75
+      b.wings[0].rotation.x = -flap
+      b.wings[1].rotation.x = flap
+    }
 
     // Vệt gió: có gió thì liên tục thổi ra vệt mới; tắt gió thì các vệt đang bay mờ dần.
     windShown += ((state.wind ? 1 : 0) - windShown) * Math.min(1, dt * 2)
