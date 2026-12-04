@@ -278,6 +278,26 @@ const MOODS: Record<string, Mood> = {
     hat: '..x...x...x...x.',
     amb: ['birds'],
   },
+  // Trái Đất trong Hệ Mặt Trời: bay giữa các hành tinh, nhẹ nhàng, lấp lánh, tò mò.
+  cosmos: {
+    gain: 1.2,
+    bpm: 84,
+    root: 50,
+    scale: LYDIAN,
+    chords: [0, 1, 5, 4],
+    padCut: 1800,
+    padVol: 0.36,
+    arp: '0.1.2.3.2.1.2.3.',
+    arpInst: 'bell',
+    arpVol: 0.16,
+    melody: '4.......5...4.2.3.......2...0...',
+    melInst: 'bell',
+    melVol: 0.12,
+    bass: 'x.......o.......',
+    bassVol: 0.34,
+    sparkle: 0.2,
+    amb: ['space'],
+  },
 }
 
 const LOOKAHEAD = 0.25

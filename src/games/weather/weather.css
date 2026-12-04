@@ -33,13 +33,18 @@
   text-align: left;
 }
 
-/* Màn rộng (iPad ngang, máy tính): câu giải thích là thẻ nhỏ ở góc trên bên trái. */
+/* Màn rộng (iPad ngang, máy tính): câu giải thích nằm giữa thanh trên, giữa tên trò và nút chia sẻ / nhạc,
+   để chừa bầu trời và mây phía dưới. */
 @media (min-width: 900px) {
   .wt-prompt {
+    top: max(14px, env(safe-area-inset-top));
+    left: 50%;
     right: auto;
-    max-width: 440px;
-    min-height: 88px;
-    padding: 14px 22px;
-    font-size: 1.45rem;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 2 * 280px);
+    min-height: 64px;
+    padding: 10px 22px;
+    font-size: 1.3rem;
   }
 }

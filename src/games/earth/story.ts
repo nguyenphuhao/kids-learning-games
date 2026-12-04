@@ -1,4 +1,4 @@
-// Kịch bản của trò "Trái Đất ra đời": 12 thời kỳ, mỗi thời kỳ vài bước. Mỗi bước có một câu kể (chữ trong
+// Kịch bản của trò "Trái Đất ra đời": 12 thời kỳ và chương Trái Đất trong Hệ Mặt Trời, mỗi thời kỳ vài bước. Mỗi bước có một câu kể (chữ trong
 // i18n/strings.ts, khoá earth.lines.<id>), một góc nhìn và trạng thái hành tinh.
 //
 // Góc nhìn:
@@ -7,13 +7,16 @@
 //   inside  — cắt một góc Trái Đất để xem bên trong (lõi, lớp phủ, vỏ)
 //   surface — sát bề mặt để thấy sinh vật
 //   space   — lùi xa ra vũ trụ thấy cả quả cầu
+//   ground  — đứng trên mặt đất của thời kỳ đó, như đang sống ở đấy (GroundScene.ts, cấu hình ở groundEras.ts)
+//   cosmos  — Trái Đất trong Hệ Mặt Trời (CosmosScene.ts): `cosmos` chọn bước spin / year / planets / sizes
 //
 // `look` chỉ ghi những gì thay đổi so với bước trước (cộng dồn từ LOOK_START).
 // Mốc thời gian là số tròn, gần đúng theo hiểu biết phổ biến về lịch sử Trái Đất.
 
+import type { CosmosStage } from './CosmosScene'
 import { PLATE } from './planetData'
 
-export type View = 'nebula' | 'forming' | 'space' | 'inside' | 'surface'
+export type View = 'nebula' | 'forming' | 'space' | 'inside' | 'surface' | 'ground' | 'cosmos'
 
 export type Look = {
   /** Đám mây bụi khí (0…1). */
@@ -112,6 +115,8 @@ export type StepDef = {
   labels?: boolean
   /** Lệch góc nhìn sang ngang (độ), để thấy phần đêm. */
   camAz?: number
+  /** Bước của cảnh Hệ Mặt Trời (view 'cosmos'). */
+  cosmos?: CosmosStage
 }
 
 export type ChapterDef = { id: string; icon: string; steps: StepDef[] }
@@ -125,6 +130,7 @@ export const CHAPTERS: ChapterDef[] = [
     steps: [
       { id: 'cloud', view: 'nebula' },
       { id: 'sun', view: 'nebula', action: 'sunIgnite', look: { sun: 1 } },
+      { id: 'nebulaGround', view: 'ground' },
     ],
   },
   {
@@ -134,6 +140,7 @@ export const CHAPTERS: ChapterDef[] = [
       { id: 'accrete', view: 'forming', action: 'accrete', look: { nebula: 0.25, size: 1 } },
       { id: 'molten', view: 'inside', look: { nebula: 0 } },
       { id: 'meteors', view: 'space', action: 'meteors' },
+      { id: 'fireGround', view: 'ground' },
     ],
   },
   {
@@ -142,6 +149,7 @@ export const CHAPTERS: ChapterDef[] = [
     steps: [
       { id: 'impact', view: 'space', action: 'theia' },
       { id: 'moonBorn', view: 'space', action: 'moonForm', look: { moon: 1 } },
+      { id: 'moonGround', view: 'ground' },
     ],
   },
   {
@@ -151,6 +159,7 @@ export const CHAPTERS: ChapterDef[] = [
       { id: 'sink', view: 'inside', action: 'sink', look: { layers: 1 } },
       { id: 'layers', view: 'inside', labels: true, look: { crust: 1 } },
       { id: 'crust', view: 'space', look: { molten: 0, glow: 1, cloud: 0.15, cloudGray: 0.5 } },
+      { id: 'crustGround', view: 'ground' },
     ],
   },
   {
@@ -159,6 +168,7 @@ export const CHAPTERS: ChapterDef[] = [
     steps: [
       { id: 'rain', view: 'space', action: 'storm', look: { cloud: 0.95, cloudGray: 0.65, glow: 0.6 } },
       { id: 'sea', view: 'space', action: 'fillSea', look: { sea: 1, cloud: 0.45, cloudGray: 0.2, glow: 0.15 } },
+      { id: 'seaGround', view: 'ground' },
     ],
   },
   {
@@ -178,6 +188,7 @@ export const CHAPTERS: ChapterDef[] = [
         ],
       },
       { id: 'oxygen', view: 'space', look: { oxygen: 1, glow: 0 } },
+      { id: 'lifeGround', view: 'ground' },
     ],
   },
   {
@@ -185,6 +196,7 @@ export const CHAPTERS: ChapterDef[] = [
     icon: '❄️',
     steps: [
       { id: 'snowball', view: 'space', look: { cont: 1, drift: 0, iceLat: 12, cloud: 0.3 } },
+      { id: 'snowGround', view: 'ground' },
       { id: 'thaw', view: 'space', look: { iceLat: 72, cloud: 0.45 } },
     ],
   },
@@ -204,6 +216,7 @@ export const CHAPTERS: ChapterDef[] = [
           { emoji: '🐠', lon: -10, lat: 6, plate: AF, swim: true, size: 0.9 },
         ],
       },
+      { id: 'sealifeGround', view: 'ground' },
       {
         id: 'land',
         view: 'surface',
@@ -225,6 +238,7 @@ export const CHAPTERS: ChapterDef[] = [
     steps: [
       { id: 'convection', view: 'inside', action: 'convection' },
       { id: 'pangaea', view: 'space', action: 'drift', driftFrom: 0, look: { drift: 1, arid: 0.6, veg: 0.85 }, focus: { lon: 10, lat: 5, plate: AF } },
+      { id: 'pangaeaGround', view: 'ground' },
     ],
   },
   {
@@ -246,6 +260,7 @@ export const CHAPTERS: ChapterDef[] = [
           { emoji: '🥚', lon: 2, lat: 18, plate: AF, size: 0.6 },
         ],
       },
+      { id: 'dinosGround', view: 'ground' },
       { id: 'breakup', view: 'space', action: 'drift', driftFrom: 1.2, look: { drift: 1.72 }, focus: { lon: -10, lat: 5, plate: AF } },
       { id: 'asteroid', view: 'space', action: 'asteroid', focus: { lon: -89.5, lat: 21.3, plate: NA } },
     ],
@@ -267,6 +282,7 @@ export const CHAPTERS: ChapterDef[] = [
           { emoji: '🌲', lon: 88, lat: 48, plate: EU, size: 0.8 },
         ],
       },
+      { id: 'iceageGround', view: 'ground' },
     ],
   },
   {
@@ -287,8 +303,19 @@ export const CHAPTERS: ChapterDef[] = [
           { emoji: '🛕', lon: 96, lat: 20, plate: EU, size: 0.9 },
         ],
       },
+      { id: 'todayGround', view: 'ground' },
       { id: 'today', view: 'space', look: { city: 1 }, camAz: 32, focus: { lon: 70, lat: 28, plate: EU } },
       { id: 'end', view: 'space' },
+    ],
+  },
+  {
+    id: 'cosmos',
+    icon: '🪐',
+    steps: [
+      { id: 'spin', view: 'cosmos', cosmos: 'spin' },
+      { id: 'year', view: 'cosmos', cosmos: 'year' },
+      { id: 'planets', view: 'cosmos', cosmos: 'planets' },
+      { id: 'sizes', view: 'cosmos', cosmos: 'sizes' },
     ],
   },
 ]
