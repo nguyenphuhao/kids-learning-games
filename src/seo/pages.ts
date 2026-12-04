@@ -48,6 +48,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé bật nắng, đổi nóng lạnh, thổi gió để xem nước bốc hơi, mây hình thành, mưa, tuyết, cầu vồng và sấm chớp trong cảnh 3D.',
     en: 'Turn on the sun, make it cold or windy, and watch vapor rise, clouds form, rain, snow, rainbows and lightning in 3D.',
   },
+  space: {
+    vi: 'Bé lái phi thuyền ngoài vũ trụ qua 5 màn 3D: bắn vỡ thiên thạch, nhặt vật phẩm để đổi đạn (ba tia, cầu lửa, tia sét) và bắn hạ trùm cuối mỗi màn.',
+    en: 'Fly a spaceship through 5 stages in 3D: blast space rocks, grab power-ups that change your shots (triple, fireball, lightning) and beat the boss of each stage.',
+  },
   bricks: {
     vi: 'Bé lắp gạch có núm trên bàn nền 3D như chơi gạch thật: chọn gạch, chọn màu, xếp chồng, xoay xem và lưu ảnh công trình.',
     en: 'Build with studded bricks on a 3D baseplate like real toy bricks: pick bricks and colors, stack them, look around and save a picture.',

@@ -1,0 +1,276 @@
+/* Trò "Phi thuyền bắn thiên thạch". Cảnh 3D (Babylon.js) phủ kín màn hình; thẻ màn chơi, thanh tiến độ / máu trùm
+   và biểu tượng đạn là thẻ kính nổi lên trên (biến kính mờ trong src/games/shared/glass.css, theo AGENTS.md).
+   Không có chữ: chỉ có hình. */
+
+/* .game-body, .sp-game: thắng luật chia cột của glass.css, để cảnh phủ cả khung chứ không nằm trong một cột. */
+.game-screen.immersive .game-body .g-game.sp-game {
+  display: block;
+}
+
+.game-screen.immersive .game-body .g-game.sp-game > .sp-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 0;
+  background: #05061a;
+  pointer-events: auto;
+}
+
+.sp-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* Thẻ trên cùng, dưới thanh nút của màn chơi: giữa màn hình. Chỗ trống không chặn ngón tay. */
+.game-screen.immersive .game-body .g-game.sp-game > .sp-hud {
+  position: absolute;
+  z-index: 2;
+  top: var(--imm-top);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.sp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 22px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* 5 màn: hành tinh nhỏ. Màn đang chơi sáng lên, màn đã qua có dấu sáng vàng. */
+.sp-stages {
+  display: flex;
+  gap: 10px;
+}
+
+.sp-stages span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 70%);
+  background: rgb(255 255 255 / 12%);
+  box-shadow: inset -3px -3px 0 rgb(0 0 0 / 20%);
+}
+
+.sp-stages span.now {
+  transform: scale(1.25);
+  border-color: #fff;
+  animation: sp-now 1.2s ease-in-out infinite;
+}
+
+.sp-stages span.done {
+  border-color: #ffc107;
+}
+
+.sp-stages.big span {
+  width: 34px;
+  height: 34px;
+  border-width: 3px;
+}
+
+@keyframes sp-now {
+  50% {
+    box-shadow:
+      inset -3px -3px 0 rgb(0 0 0 / 20%),
+      0 0 0 5px rgb(255 255 255 / 30%);
+  }
+}
+
+/* Thanh tiến độ (thiên thạch, xanh) hoặc máu trùm (đỏ). Còi báo trùm: thanh đỏ nhấp nháy. */
+.sp-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sp-bar-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+}
+
+.sp-bar-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.sp-bar-track {
+  position: relative;
+  width: clamp(140px, 40vw, 260px);
+  height: 14px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 35%);
+  border: 1px solid rgb(255 255 255 / 50%);
+  overflow: hidden;
+}
+
+.sp-bar-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #4dd0e1, #80deea);
+  transition: transform 0.25s ease;
+}
+
+.sp-bar.boss .sp-bar-fill,
+.sp-bar.warning .sp-bar-fill {
+  background: linear-gradient(90deg, #e53935, #ff8a65);
+}
+
+.sp-bar.warning {
+  animation: sp-warn 0.5s steps(2) infinite;
+}
+
+@keyframes sp-warn {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Loại đạn đang dùng: nút tròn màu của đạn, vòng trắng ngắn dần tới lúc hết. */
+.sp-weapon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.sp-weapon.timed {
+  animation: g-bounce 0.6s ease;
+}
+
+.sp-weapon > svg:first-child {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
+}
+
+.sp-weapon-ring {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  transform: rotate(-90deg);
+}
+
+.sp-weapon-ring circle {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: sp-ring var(--sp-time) linear forwards;
+}
+
+@keyframes sp-ring {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
+/* Qua màn: hành tinh có dấu tích nảy lên giữa màn hình. */
+.sp-clear {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.sp-clear-planet {
+  display: grid;
+  place-items: center;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 5px solid #fff;
+  box-shadow:
+    inset -14px -14px 0 rgb(0 0 0 / 18%),
+    0 0 50px rgb(255 255 255 / 60%);
+  animation: sp-clear 2.6s ease forwards;
+}
+
+.sp-clear-planet svg {
+  width: 70%;
+  height: 70%;
+}
+
+@keyframes sp-clear {
+  0% {
+    transform: scale(0) rotate(-30deg);
+    opacity: 0;
+  }
+  20% {
+    transform: scale(1.15) rotate(0);
+    opacity: 1;
+  }
+  30%,
+  80% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* Màn hình hoàn thành: nền vũ trụ tối, chỉ có cúp, 5 hành tinh và nút biểu tượng. */
+.g-finish.sp-finish {
+  background: radial-gradient(circle at 50% 40%, rgb(60 40 140 / 96%), rgb(5 6 26 / 97%));
+}
+
+.sp-finish .g-finish-buttons button {
+  width: 80px;
+  min-height: 80px;
+  font-size: 2.2rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-stages span.now,
+  .sp-bar.warning,
+  .sp-weapon.timed {
+    animation: none;
+  }
+}
+
+/* Điện thoại xoay ngang: thẻ gọn hơn. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .sp-card {
+    flex-direction: row;
+    padding: 6px 12px;
+    gap: 12px;
+  }
+
+  .sp-stages span {
+    width: 14px;
+    height: 14px;
+  }
+
+  .sp-weapon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .sp-weapon > svg:first-child {
+    width: 28px;
+    height: 28px;
+  }
+}

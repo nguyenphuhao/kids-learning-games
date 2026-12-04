@@ -34,6 +34,7 @@ export const strings = {
       weather: 'Thời tiết vui',
       earth: 'Trái Đất ra đời',
       bricks: 'Lắp gạch 3D',
+      space: 'Phi thuyền bắn thiên thạch',
     },
     tabs: {
       stories: 'Truyện',
@@ -387,6 +388,7 @@ export const strings = {
       weather: 'Weather play',
       earth: 'How Earth began',
       bricks: '3D brick builder',
+      space: 'Space rock blaster',
     },
     tabs: {
       stories: 'Stories',

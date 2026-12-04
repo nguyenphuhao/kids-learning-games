@@ -14,11 +14,12 @@ import { ForestGame } from './forest/ForestGame'
 import { GlobeGame } from './globe/GlobeGame'
 import type { GameProps } from './shared/session'
 import { ShapesGame } from './shapes/ShapesGame'
+import { SpaceGame } from './space/SpaceGame'
 import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'space'
 
 export type GameDef = {
   id: GameId
@@ -229,7 +230,27 @@ const earthIcon = (
   </svg>
 )
 
+// Biểu tượng trò phi thuyền bắn thiên thạch: nền vũ trụ, thiên thạch đỏ, tia laser, phi thuyền.
+const spaceIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="46" fill="#14104a" />
+    <circle cx="20" cy="22" r="1.6" fill="#fff" />
+    <circle cx="82" cy="60" r="1.4" fill="#fff" />
+    <circle cx="14" cy="64" r="1.2" fill="#fff" />
+    <circle cx="60" cy="12" r="1.2" fill="#fff" />
+    <path d="M58 14 Q70 10 80 18 Q88 28 80 38 Q70 44 60 38 Q50 30 58 14 Z" fill="#e53935" stroke="#fff" strokeWidth="2" />
+    <circle cx="66" cy="24" r="3.5" fill="#00000033" />
+    <circle cx="76" cy="31" r="2.5" fill="#00000033" />
+    <path d="M44 56 L62 36" stroke="#6ff" strokeWidth="4" strokeLinecap="round" />
+    <path d="M30 88 Q32 80 36 78 L44 78 Q48 80 50 88 Z" fill="#ffb300" />
+    <path d="M40 46 C48 54 48 68 46 80 L34 80 C32 68 32 54 40 46 Z" fill="#eceff1" stroke="#455a64" strokeWidth="2" />
+    <path d="M34 66 L22 80 L34 78 Z M46 66 L58 80 L46 78 Z" fill="#1e88e5" stroke="#0d47a1" strokeWidth="2" strokeLinejoin="round" />
+    <circle cx="40" cy="62" r="4.5" fill="#4fc3f7" stroke="#455a64" strokeWidth="2" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
+  { id: 'space', color: '#d1c4e9', icon: spaceIcon, component: SpaceGame, immersive: true },
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
   { id: 'bricks', color: '#bbdefb', icon: bricksIcon, component: BrickGame, immersive: true },
