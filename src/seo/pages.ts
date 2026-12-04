@@ -44,9 +44,9 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé bật nắng, đổi nóng lạnh, thổi gió để xem nước bốc hơi, mây hình thành, mưa, tuyết, cầu vồng và sấm chớp trong cảnh 3D.',
     en: 'Turn on the sun, make it cold or windy, and watch vapor rise, clouds form, rain, snow, rainbows and lightning in 3D.',
   },
-  logo: {
-    vi: 'Bé ghép các mảnh 3D thành logo theo mẫu, hoặc tự sáng tạo logo của riêng mình với hình, chữ, màu và chất liệu, rồi lưu thành ảnh.',
-    en: 'Put 3D pieces together to copy a logo, or create your own logo with shapes, letters, colors and finishes, then save it as a picture.',
+  bricks: {
+    vi: 'Bé lắp gạch có núm trên bàn nền 3D như chơi gạch thật: chọn gạch, chọn màu, xếp chồng, xoay xem và lưu ảnh công trình.',
+    en: 'Build with studded bricks on a 3D baseplate like real toy bricks: pick bricks and colors, stack them, look around and save a picture.',
   },
   adding: {
     vi: 'Bé đếm táo trên hai đĩa rồi chọn kết quả, làm quen phép cộng trong phạm vi 10.',

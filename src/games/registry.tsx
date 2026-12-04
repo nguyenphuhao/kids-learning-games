@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { AddingGame } from './adding/AddingGame'
 import { ColorsGame } from './colors/ColorsGame'
+import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
 import { FlagBuilderGame } from './flag-builder/FlagBuilderGame'
@@ -10,14 +11,13 @@ import { MemoryGame } from './memory/MemoryGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
 import { ForestGame } from './forest/ForestGame'
 import { GlobeGame } from './globe/GlobeGame'
-import { LogoGame } from './logo/LogoGame'
 import type { GameProps } from './shared/session'
 import { ShapesGame } from './shapes/ShapesGame'
 import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'logo'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'bricks'
 
 export type GameDef = {
   id: GameId
@@ -191,21 +191,27 @@ const weatherIcon = (
   </svg>
 )
 
-// Biểu tượng trò ghép logo 3D: tấm nền tròn xanh có trái tim đỏ, ngôi sao vàng đang được ghép vào.
-const logoIcon = (
+// Biểu tượng trò lắp gạch 3D: hai viên gạch có núm chồng lên nhau.
+const bricksIcon = (
   <svg viewBox="0 0 100 100" aria-hidden="true">
-    <circle cx="44" cy="54" r="34" fill="#0d47a1" />
-    <circle cx="44" cy="50" r="34" fill="#1e88e5" />
-    <path d="M44 72 C20 56 22 38 33 36 C39 35 43 39 44 43 C45 39 49 35 55 36 C66 38 68 56 44 72 Z" fill="#b71c1c" transform="translate(0 3)" />
-    <path d="M44 72 C20 56 22 38 33 36 C39 35 43 39 44 43 C45 39 49 35 55 36 C66 38 68 56 44 72 Z" fill="#e53935" />
-    <path d="M80 8 L84.5 19 L96 19 L87 26 L90 37 L80 30.5 L70 37 L73 26 L64 19 L75.5 19 Z" fill="#f9a825" transform="translate(1 3)" />
-    <path d="M80 8 L84.5 19 L96 19 L87 26 L90 37 L80 30.5 L70 37 L73 26 L64 19 L75.5 19 Z" fill="#fdd835" stroke="#fff" strokeWidth="2" />
+    <polygon points="14,62 50,80 86,62 86,78 50,96 14,78" fill="#0040a0" />
+    <polygon points="14,62 50,44 86,62 50,80" fill="#1e88e5" />
+    <polygon points="50,80 86,62 86,78 50,96" fill="#1565c0" />
+    <g fill="#64b5f6" stroke="#0d47a1" strokeWidth="1.5">
+      <ellipse cx="32" cy="62" rx="7" ry="4" /><ellipse cx="50" cy="71" rx="7" ry="4" /><ellipse cx="68" cy="62" rx="7" ry="4" />
+    </g>
+    <polygon points="30,30 56,17 74,26 48,39" fill="#ef5350" />
+    <polygon points="30,30 48,39 48,56 30,47" fill="#c62828" />
+    <polygon points="48,39 74,26 74,43 48,56" fill="#e53935" />
+    <g fill="#ff8a80" stroke="#b71c1c" strokeWidth="1.5">
+      <ellipse cx="44" cy="27" rx="6" ry="3.5" /><ellipse cx="60" cy="28" rx="6" ry="3.5" />
+    </g>
   </svg>
 )
 
 export const GAMES: GameDef[] = [
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
-  { id: 'logo', color: '#c5cae9', icon: logoIcon, component: LogoGame, immersive: true },
+  { id: 'bricks', color: '#bbdefb', icon: bricksIcon, component: BrickGame, immersive: true },
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },
   { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame },
