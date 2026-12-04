@@ -40,6 +40,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé kéo hình tròn, vuông, tam giác, ngôi sao vào đúng chỗ.',
     en: 'Drag circles, squares, triangles and stars to their places.',
   },
+  weather: {
+    vi: 'Bé bật nắng, đổi nóng lạnh, thổi gió để xem nước bốc hơi, mây hình thành, mưa, tuyết, cầu vồng và sấm chớp trong cảnh 3D.',
+    en: 'Turn on the sun, make it cold or windy, and watch vapor rise, clouds form, rain, snow, rainbows and lightning in 3D.',
+  },
   adding: {
     vi: 'Bé đếm táo trên hai đĩa rồi chọn kết quả, làm quen phép cộng trong phạm vi 10.',
     en: 'Count the apples on two plates and pick the answer to learn adding up to 10.',

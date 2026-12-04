@@ -7,6 +7,7 @@ import { endingsBadge } from '../stories/endings'
 import { HenryCarCover } from '../stories/henry-car/Cover'
 import { StoryCover } from '../stories/StoryCover'
 import { LanguageToggle } from './LanguageToggle'
+import { PullToRefresh } from './PullToRefresh'
 
 export type HomeTab = 'stories' | 'games'
 
@@ -24,6 +25,7 @@ export function HomeScreen({
   const { lang, t } = useLanguage()
   return (
     <main className="home">
+      <PullToRefresh />
       <header className="home-header">
         <h1 className="home-title">
           <img src="/logo.svg" alt="" width="48" height="48" />

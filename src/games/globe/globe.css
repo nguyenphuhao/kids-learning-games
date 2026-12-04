@@ -103,16 +103,12 @@
 .globe-game .gl-close {
   /* Kính mờ: nền trong suốt nhẹ, làm mờ và tăng màu phần phía sau, viền sáng và vệt sáng phía trên. */
   /* Lớp tối nhẹ bên dưới để chữ trắng vẫn đọc được khi kính nằm trên vùng đất màu sáng. */
-  background:
-    linear-gradient(160deg, rgb(255 255 255 / 30%) 0%, rgb(255 255 255 / 8%) 55%, rgb(255 255 255 / 16%) 100%),
-    rgb(20 30 75 / 38%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
-  backdrop-filter: blur(18px) saturate(170%);
-  border: 1px solid rgb(255 255 255 / 45%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 70%),
-    inset 0 -1px 0 rgb(255 255 255 / 15%),
-    0 8px 24px rgb(0 0 0 / 25%);
+  /* Công thức kính mờ dùng chung: src/games/shared/glass.css. */
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
   color: #fff;
 }
 
@@ -122,7 +118,7 @@
 }
 
 .globe-game .g-prompt {
-  text-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  text-shadow: var(--glass-text-shadow);
 }
 
 .globe-game .g-levels button {
@@ -131,8 +127,8 @@
 }
 
 .globe-game .g-levels button.active {
-  background: rgb(255 179 0 / 85%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
 }
 
 .globe-game .gl-status .g-stars {

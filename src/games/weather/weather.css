@@ -1,0 +1,45 @@
+/* Trò "Thời tiết vui": cảnh phủ kín màn hình (khung .game-screen.immersive), câu giải thích ở trên dạng kính mờ
+   (.glass trong src/games/shared/glass.css, theo AGENTS.md). Không có nút điều khiển: bé chạm thẳng vào vật. */
+.wt-game {
+  position: absolute;
+  inset: 0;
+  background: #8fd3ff;
+}
+
+.wt-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.wt-canvas canvas {
+  display: block;
+}
+
+/* Câu giải thích: dưới thanh trên (← tên trò, chia sẻ, nhạc). */
+.wt-prompt {
+  position: absolute;
+  z-index: 4;
+  top: calc(max(14px, env(safe-area-inset-top)) + 64px + 12px);
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 10px 18px;
+  border-radius: 24px;
+  font-size: clamp(1.05rem, 4.2vw, 1.45rem);
+  font-weight: 700;
+  text-align: left;
+}
+
+/* Màn rộng (iPad ngang, máy tính): câu giải thích là thẻ nhỏ ở góc trên bên trái. */
+@media (min-width: 900px) {
+  .wt-prompt {
+    right: auto;
+    max-width: 440px;
+    min-height: 88px;
+    padding: 14px 22px;
+    font-size: 1.45rem;
+  }
+}

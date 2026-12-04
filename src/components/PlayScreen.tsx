@@ -4,12 +4,16 @@ import { useLanguage } from '../i18n/useLanguage'
 import type { Page } from '../seo/pages'
 import { ShareButton } from './ShareButton'
 
-/** Khung màn chơi / màn đọc truyện: nút quay lại, tên, nút chia sẻ, nút nhạc nền. */
+/**
+ * Khung màn chơi / màn đọc truyện: nút quay lại, tên, nút chia sẻ, nút nhạc nền.
+ * `immersive`: phần chơi phủ kín màn hình, thanh trên nổi trên cảnh dạng kính mờ (liquid glass).
+ */
 export function PlayScreen({
   title,
   color,
   page,
   onBack,
+  immersive = false,
   children,
 }: {
   title: string
@@ -17,6 +21,7 @@ export function PlayScreen({
   /** Trang đang mở, để nút chia sẻ gửi đúng link. */
   page: Page
   onBack: () => void
+  immersive?: boolean
   children: ReactNode
 }) {
   const { t } = useLanguage()
@@ -34,7 +39,7 @@ export function PlayScreen({
   }
 
   return (
-    <main className="game-screen" style={{ background: color }}>
+    <main className={immersive ? 'game-screen immersive' : 'game-screen'} style={{ background: color }}>
       <header className="game-header">
         <button type="button" className="back-button" onClick={onBack} aria-label={t.back}>
           ←
