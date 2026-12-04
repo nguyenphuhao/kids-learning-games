@@ -141,9 +141,13 @@
   pointer-events: none;
 }
 
-.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) > * {
+/* Trừ màn hình hoàn thành và thẻ cờ của trò Quả địa cầu: hai thứ này tự đặt vị trí (position: fixed). */
+.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) > :not(.g-finish, .gl-card) {
   position: relative;
   z-index: 1;
+}
+
+.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) > * {
   pointer-events: auto;
 }
 

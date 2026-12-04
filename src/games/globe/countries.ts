@@ -8,9 +8,7 @@
 // Mauritanie → Mauritania, Cộng hòa Dân chủ Nhân dân Triều Tiên → Triều Tiên).
 // Hình cờ: bộ flag-icons (MIT), public/assets/flags/<MÃ>.svg.
 
-import type { Lang } from '../../i18n/strings'
-import type { Level } from '../shared/useLevel'
-import { clash, COUNTRIES, GROUP_A, type Country } from '../flag-drive/countries'
+import { clash, COUNTRIES, type Country } from '../flag-drive/countries'
 import labels from './labels.json'
 
 const c = (code: string, vi: string, en: string): Country => ({ code, name: { vi, en } })
@@ -131,14 +129,6 @@ export const placeOf = (code: string): Place => {
   return { lon, lat }
 }
 
-/** Góc (độ) giữa hai điểm trên mặt cầu. */
-export function arcDegrees(a: Place, b: Place): number {
-  const r = Math.PI / 180
-  const cos =
-    Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((a.lon - b.lon) * r)
-  return Math.acos(Math.max(-1, Math.min(1, cos))) / r
-}
-
 function shuffle<T>(list: T[]): T[] {
   const a = [...list]
   for (let i = a.length - 1; i > 0; i--) {
@@ -148,34 +138,32 @@ function shuffle<T>(list: T[]): T[] {
   return a
 }
 
+const CHOICES = 3
+
+// Cặp cờ dễ nhầm có thêm một nước trong 95 nước mới (các cặp của 100 nước cũ nằm trong flag-drive/countries.ts).
+const MORE_LOOKALIKES: [string, string][] = [
+  ['ID', 'MC'], ['PL', 'MC'], ['RO', 'TD'], ['RO', 'AD'], ['RO', 'MD'], ['TD', 'AD'], ['TD', 'MD'], ['AD', 'MD'],
+  ['SN', 'ML'], ['ML', 'GN'], ['SN', 'GN'], ['IN', 'NE'], ['SV', 'NI'], ['QA', 'BH'], ['HT', 'LI'],
+  ['EG', 'YE'], ['EG', 'SY'], ['EG', 'IQ'], ['YE', 'SY'], ['YE', 'IQ'], ['SY', 'IQ'],
+  ['JO', 'PS'], ['KW', 'PS'], ['SD', 'PS'], ['JO', 'SD'], ['KW', 'AE'], ['AE', 'PS'],
+]
+const lookalike = (a: string, b: string) =>
+  clash(a, b) || MORE_LOOKALIKES.some(([x, y]) => (a === x && b === y) || (a === y && b === x))
+
 /**
- * Mức chơi:
- *   Dễ: 2 lá cờ cắm trên quả cầu, 20 nước quen thuộc (nhóm A của trò Lái xe tìm cờ).
- *   Vừa: 3 lá cờ, cả 195 nước.
- *   Khó: không cắm cờ; game cho xem lá cờ, bé chạm vào đúng nước trên quả cầu. Cả 195 nước.
+ * Ba lá cờ cho câu hỏi "Cờ của nước này là lá nào?": cờ đúng và 2 cờ của nước khác, không lấy cặp
+ * cờ dễ nhầm (Indonesia / Monaco…) để bé nhỏ phân biệt được.
  */
-export type Mode = 'flags' | 'place'
-export const modeOf = (level: Level): Mode => (level === 'hard' ? 'place' : 'flags')
-const FLAG_COUNT: Record<Level, number> = { easy: 2, medium: 3, hard: 1 }
-// Các lá cờ cách nhau ít nhất chừng này độ để không đè lên nhau.
-const MIN_APART = 18
-
-export type Question = { target: Country; options: Country[] }
-
-/** Một câu hỏi; không hỏi lại các nước trong `asked` (hết nước thì cho hỏi lại). */
-export function makeQuestion(level: Level, asked: string[] = []): Question {
-  const pool = level === 'easy' ? ALL_COUNTRIES.filter((x) => GROUP_A.includes(x.code)) : ALL_COUNTRIES
-  const fresh = pool.filter((x) => !asked.includes(x.code))
-  const target = shuffle(fresh.length ? fresh : pool)[0]
+export function makeChoices(code: string): Country[] {
+  const target = ALL_COUNTRIES.find((x) => x.code === code)!
   const options: Country[] = [target]
-  for (const x of shuffle(pool)) {
-    if (options.length === FLAG_COUNT[level]) break
+  for (const x of shuffle(ALL_COUNTRIES)) {
+    if (options.length === CHOICES) break
     if (options.includes(x)) continue
-    if (options.some((o) => clash(o.code, x.code))) continue
-    if (options.some((o) => arcDegrees(placeOf(o.code), placeOf(x.code)) < MIN_APART)) continue
+    if (options.some((o) => lookalike(o.code, x.code))) continue
     options.push(x)
   }
-  return { target, options: shuffle(options) }
+  return shuffle(options)
 }
 
-export const nameOf = (country: Country, lang: Lang) => country.name[lang]
+export const countryOf = (code: string) => ALL_COUNTRIES.find((x) => x.code === code)
