@@ -15,9 +15,8 @@
 }
 
 .gl-stage {
-  /* Toàn màn hình: quả cầu nằm dưới cùng, các nút và thẻ nổi lên trên (kiểu kính mờ, xem
-     src/games/shared/glass.css). */
-  position: absolute;
+  /* Toàn màn hình: quả cầu nằm dưới cùng, các nút và thẻ nổi lên trên (kiểu kính mờ). */
+  position: fixed;
   inset: 0;
   z-index: 0;
   overflow: hidden;
@@ -57,16 +56,92 @@
   }
 }
 
-/* Thẻ 3 lá cờ, thẻ xem cờ và các nút trên thẻ: kính mờ. Khung toàn màn hình, thanh trên, câu nhắc dùng
-   chung ở src/games/shared/glass.css. */
-.globe-game :is(.gl-card, .gl-next, .gl-close) {
+/* ---------- Toàn màn hình + kính mờ (liquid glass) ----------
+   Chỉ áp dụng cho màn chơi có trò quả địa cầu. Khung PlayScreen (nút ←, tên, chia sẻ, nhạc) và
+   thanh câu hỏi, mức chơi, sao nổi trên quả cầu; chỗ trống giữa các nút để ngón tay xoay quả cầu. */
+.game-screen:has(.globe-game) {
+  position: relative;
+}
+
+.game-screen:has(.globe-game) .game-header,
+.globe-game .g-top,
+.globe-game .gl-status {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.game-screen:has(.globe-game) .game-header > *,
+.globe-game .g-top > *,
+.globe-game .gl-status > * {
+  pointer-events: auto;
+}
+
+.game-screen:has(.globe-game) .game-header h2 {
+  color: #fff;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 45%);
+  pointer-events: none;
+}
+
+.globe-game {
+  pointer-events: none;
+}
+
+.globe-game .gl-stage,
+.globe-game .g-finish {
+  pointer-events: auto;
+}
+
+.game-screen:has(.globe-game) .back-button,
+.game-screen:has(.globe-game) .share-button,
+.game-screen:has(.globe-game) .music-button,
+.globe-game .g-prompt,
+.globe-game .g-levels,
+.globe-game .gl-status .g-stars,
+.globe-game .gl-card,
+.globe-game .gl-next,
+.globe-game .gl-close {
+  /* Kính mờ: nền trong suốt nhẹ, làm mờ và tăng màu phần phía sau, viền sáng và vệt sáng phía trên. */
+  /* Lớp tối nhẹ bên dưới để chữ trắng vẫn đọc được khi kính nằm trên vùng đất màu sáng. */
+  /* Công thức kính mờ dùng chung: src/games/shared/glass.css. */
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   border: var(--glass-border);
   box-shadow: var(--glass-shadow);
   color: #fff;
+}
+
+.game-screen:has(.globe-game) .share-button svg {
+  fill: #fff;
+  stroke: #fff;
+}
+
+.globe-game .g-prompt {
   text-shadow: var(--glass-text-shadow);
+}
+
+.globe-game .g-levels button {
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+}
+
+.globe-game .g-levels button.active {
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+}
+
+.globe-game .gl-status .g-stars {
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+
+.globe-game .gl-status .g-stars span {
+  color: rgb(255 255 255 / 35%);
+}
+
+.globe-game .gl-status .g-stars span.on {
+  color: #ffc107;
 }
 
 /* Thanh câu hỏi và mức chơi luôn nằm cùng một hàng, gọn ở phía trên (không chia hai cột như các

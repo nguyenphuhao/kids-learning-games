@@ -1,0 +1,6 @@
+Ảnh trong thư mục này lấy từ Poly Haven (https://polyhaven.com), giấy phép CC0 (public domain).
+Đã thu nhỏ và nén lại.
+
+sky.hdr, sky.jpg   kloofendal_48d_partly_cloudy_puresky   https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+grass-*.jpg        leafy_grass                            https://polyhaven.com/a/leafy_grass
+wood-*.jpg         white_maple_veneer                     https://polyhaven.com/a/white_maple_veneer

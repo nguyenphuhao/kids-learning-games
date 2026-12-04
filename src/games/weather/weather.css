@@ -19,7 +19,7 @@
 .wt-prompt {
   position: absolute;
   z-index: 4;
-  top: var(--imm-top);
+  top: calc(max(14px, env(safe-area-inset-top)) + 64px + 12px);
   left: max(14px, env(safe-area-inset-left));
   right: max(14px, env(safe-area-inset-right));
   display: flex;

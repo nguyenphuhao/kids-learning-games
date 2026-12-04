@@ -98,38 +98,39 @@
   }
 }
 
-/* Điện thoại xoay ngang (màn thấp): thanh trên gọn lại để vùng chơi cao hơn. */
+/* Điện thoại xoay ngang (màn thấp): thanh trên gọn lại để vùng chơi cao hơn (chỉ các trò dùng .g-game, .flag-drive). */
 @media (orientation: landscape) and (max-height: 560px) {
-  .game-screen.immersive {
+  .game-screen.immersive:has(.g-game, .flag-drive) {
     --imm-btn: 44px;
     --imm-pad-top: max(8px, env(safe-area-inset-top));
   }
 
-  .game-screen.immersive .back-button,
-  .game-screen.immersive .share-button,
-  .game-screen.immersive .music-button {
+  .game-screen.immersive:has(.g-game, .flag-drive) .back-button,
+  .game-screen.immersive:has(.g-game, .flag-drive) .share-button,
+  .game-screen.immersive:has(.g-game, .flag-drive) .music-button {
     width: 44px;
     height: 44px;
     font-size: 1.4rem;
   }
 
-  .game-screen.immersive .share-button svg {
+  .game-screen.immersive:has(.g-game, .flag-drive) .share-button svg {
     width: 22px;
     height: 22px;
   }
 
-  .game-screen.immersive .game-header h2 {
+  .game-screen.immersive:has(.g-game, .flag-drive) .game-header h2 {
     padding: 6px 14px;
     font-size: 1.1rem;
   }
 }
 
-/* ---------- Các trò có câu hỏi, mức chơi, sao (.g-game, .flag-drive, .globe-game) ----------
+/* ---------- Các trò có câu hỏi, mức chơi, sao (.g-game, .flag-drive) ----------
    Khung trò phủ kín màn hình. Câu hỏi, mức chơi, sao, nút trả lời là thẻ kính nổi trên vùng chơi.
    Vùng chơi SVG vẫn nằm đúng chỗ trống còn lại (để hình không bị thẻ che), nhưng nền của nó tràn ra
    cả màn hình (overflow: visible, mỗi cảnh vẽ hình nền thật rộng) và nằm dưới các thẻ.
-   Cảnh vẽ bằng canvas (quả địa cầu, khu rừng) thì phủ kín màn hình, các thẻ nổi lên trên. */
-.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) {
+   Cảnh vẽ bằng canvas (khu rừng) thì phủ kín màn hình, các thẻ nổi lên trên.
+   Các trò three.js (Quả địa cầu, Thời tiết vui, Lắp gạch 3D…) có kiểu riêng, không dùng phần này. */
+.game-screen.immersive :is(.g-game, .flag-drive) {
   position: absolute;
   inset: 0;
   max-width: none;
@@ -141,18 +142,18 @@
   pointer-events: none;
 }
 
-/* Trừ màn hình hoàn thành và thẻ cờ của trò Quả địa cầu: hai thứ này tự đặt vị trí (position: fixed). */
-.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) > :not(.g-finish, .gl-card) {
+/* Trừ màn hình hoàn thành: nó tự đặt vị trí (position: fixed). */
+.game-screen.immersive :is(.g-game, .flag-drive) > :not(.g-finish) {
   position: relative;
   z-index: 1;
 }
 
-.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) > * {
+.game-screen.immersive :is(.g-game, .flag-drive) > * {
   pointer-events: auto;
 }
 
 /* Khung chứa nút, thẻ: chỉ nút và thẻ bấm được mới nhận ngón tay. */
-.game-screen.immersive :is(.g-game, .flag-drive, .globe-game) > :is(.g-top, .g-stars, .g-answers, .fd-status, .fd-collected, .w-main, .w-tabs, .fr-hud, .gl-status) {
+.game-screen.immersive :is(.g-game, .flag-drive) > :is(.g-top, .g-stars, .g-answers, .fd-status, .fd-collected, .w-main, .w-tabs, .fr-hud) {
   pointer-events: none;
 }
 
@@ -169,7 +170,7 @@
 
 /* Cảnh canvas: phủ kín màn hình, nằm dưới các thẻ. grid-area: auto để không bị nhốt trong một cột
    khi khung trò chia hai cột. */
-.game-screen.immersive :is(.g-game, .globe-game) > :is(.fr-scene, .gl-stage) {
+.game-screen.immersive .g-game > .fr-scene {
   position: absolute;
   inset: 0;
   z-index: 0;
