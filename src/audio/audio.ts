@@ -1,6 +1,6 @@
 // Âm thanh tạo sẵn bằng ElevenLabs, phát từ file trong public/audio/.
 //   Câu thoại: public/audio/<lang>/<key>.mp3, ví dụ public/audio/vi/flags-great.mp3
-//   Nhạc nền:  public/audio/music/background.mp3 (phát lặp trong màn chơi)
+//   Nhạc nền:  public/audio/music/background.mp3 (phát lặp trong màn chơi; trò có nhạc riêng thì dùng setMusicProvider)
 // Web không gọi ElevenLabs khi bé chơi.
 //
 // Phát bằng Web Audio API vì:
@@ -198,10 +198,37 @@ function stopVoice() {
   duck(false)
 }
 
+/**
+ * Nhạc nền riêng của một trò (tổng hợp bằng Web Audio), thay cho file nhạc nền chung khi trò đang mở.
+ * Bật / tắt theo nút nhạc như nhạc nền chung; câu thoại vẫn làm nhạc nhỏ lại.
+ */
+export type MusicProvider = { start: (ctx: AudioContext, out: AudioNode) => void; stop: () => void }
+let musicProvider: MusicProvider | null = null
+let providerOn = false
+
+/** Trò đặt nhạc riêng khi mở (null khi rời trò). Trình duyệt không có Web Audio thì vẫn dùng nhạc nền chung. */
+export function setMusicProvider(provider: MusicProvider | null): void {
+  if (musicProvider && providerOn) musicProvider.stop()
+  providerOn = false
+  musicProvider = provider
+  if (musicWanted && musicOn) {
+    musicSource?.stop()
+    musicSource = null
+    startMusic()
+  }
+}
+
 export function startMusic(): void {
   musicWanted = true
   if (!musicOn) return
   const a = getAudio()
+  if (a && musicProvider) {
+    if (!providerOn) {
+      musicProvider.start(a.ctx, a.musicGain)
+      providerOn = true
+    }
+    return
+  }
   if (!a) {
     fallbackMusic ??= Object.assign(new Audio(MUSIC_URL), { loop: true, volume: 0.5 })
     fallbackMusic.play().catch(() => {})
@@ -221,6 +248,8 @@ export function startMusic(): void {
 
 export function stopMusic(): void {
   musicWanted = false
+  if (musicProvider && providerOn) musicProvider.stop()
+  providerOn = false
   musicSource?.stop()
   musicSource = null
   fallbackMusic?.pause()

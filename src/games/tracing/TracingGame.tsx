@@ -165,7 +165,7 @@ export function TracingGame({ id, onExit }: GameProps) {
         onPointerCancel={up}
         aria-label={t.tracing.intro}
       >
-        <rect x="-300" y="-300" width="900" height="900" fill="#fffde7" />
+        <rect x="-2000" y="-2000" width="4300" height="4300" fill="#fffde7" />
         {/* Lề rộng dọc theo đường: cho bé thấy vùng được phép tô. */}
         <path d={toD(pts)} fill="none" stroke="#fff3c4" strokeWidth={tol * 2} strokeLinecap="round" strokeLinejoin="round" />
         {/* Đường chấm. */}

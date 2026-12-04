@@ -52,20 +52,9 @@
 }
 
 /* Màn chơi trên máy tính: vẫn hai cột như iPad xoay ngang, nhưng
-   - thanh trên (←, tên trò, ♫) canh theo bề ngang của phần chơi, không dạt ra hai mép màn hình;
    - cột trái (câu yêu cầu, mức chơi, sao, nút trả lời) to hơn cho màn lớn;
    - bảng chữ / số của trò tập viết lấp đầy cột phải. */
 @media (hover: hover) and (pointer: fine) and (min-width: 900px) and (min-aspect-ratio: 5/4) {
-  .game-screen:has(.g-game, .flag-drive) .game-header {
-    width: 100%;
-    max-width: 1400px;
-    margin: 0 auto 12px;
-  }
-
-  .game-screen:has(.g-game, .flag-drive) .game-header h2 {
-    font-size: 1.8rem;
-  }
-
   .game-body .g-game,
   .game-body .flag-drive {
     grid-template-columns: minmax(340px, 32%) 1fr;

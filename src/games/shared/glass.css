@@ -31,6 +31,10 @@
 /* Màn chơi toàn màn hình (PlayScreen immersive, bật trong games/registry.tsx): phần chơi phủ kín màn hình,
    thanh trên (←, tên trò, chia sẻ, nhạc) nổi trên phần chơi; chỗ trống giữa các nút không chặn ngón tay. */
 .game-screen.immersive {
+  /* Cỡ nút trên thanh trên và chỗ các thẻ của trò bắt đầu (ngay dưới thanh trên). */
+  --imm-btn: 64px;
+  --imm-pad-top: max(14px, env(safe-area-inset-top));
+  --imm-top: calc(var(--imm-pad-top) + var(--imm-btn) + 12px);
   position: relative;
   overflow: hidden;
   padding: 0;
@@ -48,7 +52,7 @@
   left: 0;
   right: 0;
   z-index: 5;
-  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  padding: var(--imm-pad-top) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
   pointer-events: none;
 }
 
@@ -91,5 +95,189 @@
   .game-screen.immersive .game-header h2 {
     padding: 10px 14px;
     font-size: 1rem;
+  }
+}
+
+/* Điện thoại xoay ngang (màn thấp): thanh trên gọn lại để vùng chơi cao hơn (chỉ các trò dùng .g-game, .flag-drive). */
+@media (orientation: landscape) and (max-height: 560px) {
+  .game-screen.immersive:has(.g-game, .flag-drive) {
+    --imm-btn: 44px;
+    --imm-pad-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .game-screen.immersive:has(.g-game, .flag-drive) .back-button,
+  .game-screen.immersive:has(.g-game, .flag-drive) .share-button,
+  .game-screen.immersive:has(.g-game, .flag-drive) .music-button {
+    width: 44px;
+    height: 44px;
+    font-size: 1.4rem;
+  }
+
+  .game-screen.immersive:has(.g-game, .flag-drive) .share-button svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .game-screen.immersive:has(.g-game, .flag-drive) .game-header h2 {
+    padding: 6px 14px;
+    font-size: 1.1rem;
+  }
+}
+
+/* ---------- Các trò có câu hỏi, mức chơi, sao (.g-game, .flag-drive) ----------
+   Khung trò phủ kín màn hình. Câu hỏi, mức chơi, sao, nút trả lời là thẻ kính nổi trên vùng chơi.
+   Vùng chơi SVG vẫn nằm đúng chỗ trống còn lại (để hình không bị thẻ che), nhưng nền của nó tràn ra
+   cả màn hình (overflow: visible, mỗi cảnh vẽ hình nền thật rộng) và nằm dưới các thẻ.
+   Cảnh vẽ bằng canvas (khu rừng) thì phủ kín màn hình, các thẻ nổi lên trên.
+   Các trò three.js (Quả địa cầu, Thời tiết vui, Lắp gạch 3D…) có kiểu riêng, không dùng phần này. */
+.game-screen.immersive :is(.g-game, .flag-drive) {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  height: auto;
+  margin: 0;
+  padding: var(--imm-top) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  /* Chỗ trống giữa các thẻ không chặn ngón tay. */
+  pointer-events: none;
+}
+
+/* Trừ màn hình hoàn thành: nó tự đặt vị trí (position: fixed). */
+.game-screen.immersive :is(.g-game, .flag-drive) > :not(.g-finish) {
+  position: relative;
+  z-index: 1;
+}
+
+.game-screen.immersive :is(.g-game, .flag-drive) > * {
+  pointer-events: auto;
+}
+
+/* Khung chứa nút, thẻ: chỉ nút và thẻ bấm được mới nhận ngón tay. */
+.game-screen.immersive :is(.g-game, .flag-drive) > :is(.g-top, .g-stars, .g-answers, .fd-status, .fd-collected, .w-main, .w-tabs, .fr-hud) {
+  pointer-events: none;
+}
+
+.game-screen.immersive :is(.g-prompt, .g-levels, .g-answer, .w-tabs button, .w-actions button, .w-board, .w-canvas) {
+  pointer-events: auto;
+}
+
+/* Vùng chơi SVG: nằm dưới các thẻ, không bo góc, nền tràn ra cả màn hình. */
+.game-screen.immersive :is(.g-game, .flag-drive) > :is(.g-scene, .fd-scene) {
+  z-index: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+/* Cảnh canvas: phủ kín màn hình, nằm dưới các thẻ. grid-area: auto để không bị nhốt trong một cột
+   khi khung trò chia hai cột. */
+.game-screen.immersive .g-game > .fr-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  grid-area: auto;
+  border-radius: 0;
+}
+
+/* Thẻ, nút kính mờ. */
+.game-screen.immersive :is(.g-prompt, .g-levels, .g-answer, .w-tabs button, .w-actions button, .fd-round, .fr-stage, .fr-found),
+.game-screen.immersive :not(.g-finish) > .g-stars {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  color: #fff;
+  text-shadow: var(--glass-text-shadow);
+}
+
+.game-screen.immersive .g-answer:active {
+  box-shadow: var(--glass-shadow);
+}
+
+.game-screen.immersive .g-levels button {
+  color: #fff;
+}
+
+.game-screen.immersive :is(.g-levels button.active, .w-tabs button.active, .w-actions button.w-next) {
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+}
+
+/* Thanh sao: thẻ kính nhỏ ở giữa. */
+.game-screen.immersive :not(.g-finish) > .g-stars {
+  align-self: center;
+  justify-self: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+
+.game-screen.immersive :not(.g-finish) > .g-stars span {
+  color: rgb(255 255 255 / 35%);
+}
+
+.game-screen.immersive :not(.g-finish) > .g-stars span.on {
+  color: #ffc107;
+}
+
+/* Điện thoại xoay ngang (màn thấp): chia hai cột. Câu hỏi, mức chơi, sao, nút trả lời là các thẻ ở cột trái;
+   vùng chơi ở cột phải, cao hết màn hình. Trò tập viết và trò rừng có bố cục riêng (writing.css, forest.css). */
+@media (orientation: landscape) and (max-height: 560px) {
+  .game-screen.immersive .game-body :is(.g-game, .flag-drive):not(.w-game, .fr-game) {
+    display: grid;
+    grid-template-columns: minmax(200px, 36%) 1fr;
+    grid-template-rows: auto auto auto 1fr;
+    gap: 8px 12px;
+    align-content: stretch;
+  }
+
+  .game-screen.immersive .game-body :is(.g-game, .flag-drive):not(.w-game, .fr-game) > * {
+    grid-column: 1;
+  }
+
+  .game-screen.immersive .game-body :is(.g-game, .flag-drive):not(.w-game, .fr-game) > :is(.g-scene, .fd-scene) {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-top {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-prompt {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 1rem;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-speaker {
+    font-size: 1.2rem;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-levels {
+    flex-direction: row;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-levels button {
+    min-height: 36px;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-stars {
+    font-size: 1.3rem;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-answers {
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .game-screen.immersive :is(.g-game, .flag-drive):not(.w-game, .fr-game) .g-answer {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    font-size: 2rem;
   }
 }
