@@ -5,7 +5,7 @@
 //   3. Chọn đúng: lá cờ in lên vùng đất của nước đó trên quả cầu, hiện thẻ có lá cờ, tên nước và
 //      biểu tượng của nước (symbols.ts; nước chưa có biểu tượng thì chỉ có cờ và tên).
 //   Chạm lại nước đã in cờ thì mở thẳng thẻ đó, không hỏi lại.
-// Mỗi lần chọn đúng một nước mới được một sao; đủ 5 sao được một cúp. Cờ đã in giữ nguyên khi chơi lượt mới.
+// Không giới hạn lượt chơi (không có sao, không có màn hình hoàn thành): bé chơi thoả thích.
 //
 // Âm thanh: flags-great, flags-retry. Câu hỏi chưa có giọng đọc (chỉ hiện chữ).
 // three.js và hình các nước chỉ được tải khi mở trò (GlobeScene.ts).
@@ -15,8 +15,7 @@ import { playLine } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import { flagSrc, type Country } from '../flag-drive/countries'
 import { GameTop } from '../shared/GameTop'
-import { FinishScreen, StarBar } from '../shared/Rewards'
-import { useSession, type GameProps } from '../shared/session'
+import type { GameProps } from '../shared/session'
 import '../shared/game.css'
 import { countryOf, makeChoices, placeOf } from './countries'
 import type { GlobeHandle, TapInfo } from './GlobeScene'
@@ -30,14 +29,12 @@ type Phase =
 
 const fill = (template: string, name: string) => template.split('{name}').join(name)
 
-export function GlobeGame({ id, onExit }: GameProps) {
-  const session = useSession(id)
+export function GlobeGame(_props: GameProps) {
   const { lang, t } = useLanguage()
   const [phase, setPhase] = useState<Phase>({ kind: 'explore' })
   const [painted, setPainted] = useState<string[]>([])
   const [retry, setRetry] = useState(false)
   const [ready, setReady] = useState(false)
-  const pendingFinish = useRef(false)
   const hostRef = useRef<HTMLDivElement>(null)
   const globeRef = useRef<GlobeHandle | null>(null)
 
@@ -67,7 +64,7 @@ export function GlobeGame({ id, onExit }: GameProps) {
 
   const handleTap = (tap: TapInfo) => {
     const globe = globeRef.current
-    if (!globe || phase.kind !== 'explore' || session.finished) return
+    if (!globe || phase.kind !== 'explore') return
     const code = globe.pick(tap)
     const country = code ? countryOf(code) : undefined
     if (!country) return
@@ -94,16 +91,11 @@ export function GlobeGame({ id, onExit }: GameProps) {
     setRetry(false)
     setPhase({ kind: 'reveal', country })
     playLine(lang, 'flags-great')
-    if (session.win()) pendingFinish.current = true
   }
 
   const close = () => {
     setRetry(false)
     setPhase({ kind: 'explore' })
-    if (pendingFinish.current) {
-      pendingFinish.current = false
-      session.finish()
-    }
   }
 
   // Bản dev: script kiểm thử đọc trạng thái và vị trí các nước trên màn hình.
@@ -129,9 +121,6 @@ export function GlobeGame({ id, onExit }: GameProps) {
   return (
     <div className="globe-game">
       <GameTop text={prompt} onReplay={() => {}} levels={[]} />
-      <div className="gl-status">
-        <StarBar stars={session.stars} />
-      </div>
       <div className="gl-stage">
         <div ref={hostRef} className="gl-host" />
         {!ready && (
@@ -182,7 +171,6 @@ export function GlobeGame({ id, onExit }: GameProps) {
         </div>
       )}
 
-      {session.finished && <FinishScreen onReplay={session.restart} onExit={onExit} />}
     </div>
   )
 }
