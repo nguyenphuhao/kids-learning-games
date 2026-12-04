@@ -17,6 +17,8 @@
 //   - Mưa làm hồ dâng lên, hoa lớn lên, nước theo sông chảy ra biển. Mưa có nắng thì có cầu vồng.
 // Vật nào chạm vào cũng có vòng sáng lan ra và nảy nhẹ. Bàn tay nhỏ gợi ý vật nên chạm tiếp khi bé chờ lâu.
 // Vuốt trên cảnh để xoay máy quay quanh cảnh (trái/phải tới 75°, lên/xuống 3°–45°); chạm nhẹ là chạm vật.
+// Chụm / mở hai ngón tay (máy tính: lăn chuột) để zoom: phóng tới tầm mắt người đứng trên đồi cỏ, nhìn ngang ra
+// biển, núi, thành phố; ở tầm mắt vuốt để quay đầu nhìn quanh (cả phía sau) và ngước lên thấy mây, mưa quanh mình.
 // Cảnh báo sự kiện cho React (onEvent) để hiện chữ và đọc lời giải thích.
 
 import * as THREE from 'three'
@@ -1151,23 +1153,57 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
   const DRAG_PX = 10
   let drag: { id: number; x: number; y: number; lastX: number; lastY: number; moved: boolean } | null = null
+  // Các ngón tay đang chạm, để nhận chụm / mở hai ngón (zoom).
+  const pointers = new Map<number, { x: number; y: number }>()
+  let pinch: { d0: number; z0: number } | null = null
+  const pinchDist = () => {
+    const [a, b] = [...pointers.values()]
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
   const onPointerDown = (ev: PointerEvent) => {
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+    renderer.domElement.setPointerCapture(ev.pointerId)
+    if (pointers.size === 2) {
+      pinch = { d0: Math.max(1, pinchDist()), z0: zoomGoal }
+      if (drag) drag.moved = true // đang chụm thì không tính là chạm vật
+      return
+    }
     if (drag) return
     drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lastX: ev.clientX, lastY: ev.clientY, moved: false }
-    renderer.domElement.setPointerCapture(ev.pointerId)
   }
   const onPointerMove = (ev: PointerEvent) => {
+    const pt = pointers.get(ev.pointerId)
+    if (pt) {
+      pt.x = ev.clientX
+      pt.y = ev.clientY
+    }
+    if (pinch && pointers.size >= 2) {
+      idle = 0
+      zoomGoal = clamp01(pinch.z0 + (pinchDist() - pinch.d0) / 260)
+      return
+    }
     if (!drag || ev.pointerId !== drag.id) return
     if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_PX) return
     drag.moved = true
     idle = 0
     const k = Math.PI / Math.max(300, renderer.domElement.clientWidth)
-    yawGoal = THREE.MathUtils.clamp(yawGoal - (ev.clientX - drag.lastX) * k, -YAW_MAX, YAW_MAX)
-    pitchGoal = THREE.MathUtils.clamp(pitchGoal + (ev.clientY - drag.lastY) * k, PITCH_MIN, PITCH_MAX)
+    yawGoal -= (ev.clientX - drag.lastX) * k
+    pitchGoal += (ev.clientY - drag.lastY) * k
+    clampView()
     drag.lastX = ev.clientX
     drag.lastY = ev.clientY
   }
   const onPointerUp = (ev: PointerEvent) => {
+    pointers.delete(ev.pointerId)
+    if (pointers.size < 2 && pinch) {
+      pinch = null
+      // Ngón còn lại tiếp tục vuốt xoay từ chỗ nó đang đứng, không giật.
+      const rest = drag && pointers.get(drag.id)
+      if (drag && rest) {
+        drag.lastX = rest.x
+        drag.lastY = rest.y
+      }
+    }
     if (!drag || ev.pointerId !== drag.id) return
     const tapped = !drag.moved && ev.type === 'pointerup'
     drag = null
@@ -1177,23 +1213,63 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   renderer.domElement.addEventListener('pointermove', onPointerMove)
   renderer.domElement.addEventListener('pointerup', onPointerUp)
   renderer.domElement.addEventListener('pointercancel', onPointerUp)
+  const onWheel = (ev: WheelEvent) => {
+    ev.preventDefault()
+    idle = 0
+    zoomGoal = clamp01(zoomGoal - ev.deltaY * 0.0012)
+  }
+  renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
 
   // ---------- Máy quay ----------
 
-  const TARGET = new THREE.Vector3(7, 3.4, 1.5)
+  // Toàn cảnh: máy quay quay quanh BASE_TARGET ở khoảng cách baseDist. Zoom hết cỡ: đứng ở EYE (tầm mắt người,
+  // trên đồi cỏ giữa hồ và thành phố), máy quay gần như trùng mắt nên vuốt là quay đầu nhìn quanh.
+  const BASE_TARGET = new THREE.Vector3(7, 3.4, 1.5)
+  const TARGET = new THREE.Vector3()
+  const EYE = new THREE.Vector3(8.4, groundHeight(8.4, 6.2) + 1.6, 6.2) // chỗ trống gần đường, thấy biển, núi, phố
+  const EYE_DIST = 0.6
   const YAW_MAX = THREE.MathUtils.degToRad(75)
   const PITCH_MIN = THREE.MathUtils.degToRad(3)
   const PITCH_MAX = THREE.MathUtils.degToRad(45)
+  const EYE_PITCH_MIN = THREE.MathUtils.degToRad(-40) // ngước lên nhìn mây
+  const EYE_PITCH_MAX = THREE.MathUtils.degToRad(35)
   const PITCH_START = THREE.MathUtils.degToRad(13)
-  let dist = 22
+  let baseDist = 22
   let yaw = 0
   let pitch = PITCH_START
   let yawGoal = 0
   let pitchGoal = PITCH_START
+  let zoom = 0 // 0: toàn cảnh, 1: tầm mắt
+  let zoomGoal = 0
+
+  /** Khoảng cách máy quay theo zoom (đổi theo cấp số nhân cho cảm giác phóng đều) và mức "đã vào tầm mắt" 0…1. */
+  const zoomDist = () => baseDist * Math.pow(EYE_DIST / baseDist, zoom)
+  const eyeness = () => clamp01((baseDist - zoomDist()) / (baseDist - EYE_DIST))
+
+  /** Giới hạn góc nhìn theo mức zoom: ở tầm mắt được quay đầu cả vòng và ngước lên trời. */
+  function clampView() {
+    const t = eyeness()
+    pitchGoal = THREE.MathUtils.clamp(pitchGoal, THREE.MathUtils.lerp(PITCH_MIN, EYE_PITCH_MIN, t), THREE.MathUtils.lerp(PITCH_MAX, EYE_PITCH_MAX, t))
+    if (t < 0.9) {
+      const lim = THREE.MathUtils.lerp(YAW_MAX, Math.PI, t / 0.9)
+      // Lùi ra khi đang quay ngoảnh sau: đưa góc về khoảng -π…π trước khi kẹp để máy quay quay về đường ngắn nhất.
+      if (Math.abs(yawGoal) > Math.PI) {
+        const wrap = Math.round(yawGoal / (Math.PI * 2)) * Math.PI * 2
+        yawGoal -= wrap
+        yaw -= wrap
+      }
+      yawGoal = THREE.MathUtils.clamp(yawGoal, -lim, lim)
+    }
+  }
 
   function placeCamera() {
-    const flat = dist * Math.cos(pitch)
-    camera.position.set(TARGET.x + flat * Math.sin(yaw), TARGET.y + dist * Math.sin(pitch), TARGET.z + flat * Math.cos(yaw))
+    const d = zoomDist()
+    TARGET.lerpVectors(BASE_TARGET, EYE, eyeness())
+    const flat = d * Math.cos(pitch)
+    camera.position.set(TARGET.x + flat * Math.sin(yaw), TARGET.y + d * Math.sin(pitch), TARGET.z + flat * Math.cos(yaw))
+    // Không để máy quay chui xuống đất hay xuống biển khi zoom và ngước lên.
+    const floor = Math.max(0, groundHeight(camera.position.x, camera.position.z)) + 0.45
+    if (camera.position.y < floor) camera.position.y = floor
     camera.lookAt(TARGET)
   }
 
@@ -1205,11 +1281,11 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     renderer.domElement.style.height = '100%'
     camera.aspect = w / h
     // Màn dọc thì lùi máy quay xa hơn để vẫn thấy biển, đồng cỏ và núi.
-    if (camera.aspect < 1) TARGET.set(6.5, 4.2, 2.5)
-    else TARGET.set(7, 3.4, 1.5)
+    if (camera.aspect < 1) BASE_TARGET.set(6.5, 4.2, 2.5)
+    else BASE_TARGET.set(7, 3.4, 1.5)
     const needHalfWidth = camera.aspect < 1 ? 9.5 : 15.5
     const vFov = THREE.MathUtils.degToRad(camera.fov)
-    dist = Math.min(60, Math.max(20, needHalfWidth / (Math.tan(vFov / 2) * camera.aspect)))
+    baseDist = Math.min(60, Math.max(20, needHalfWidth / (Math.tan(vFov / 2) * camera.aspect)))
     // Màn dọc: lần đầu nhìn từ cao hơn để mặt đất trải dài kín màn, không chừa khoảng cỏ trống lớn ở dưới.
     if (!pitchSet) {
       pitchSet = true
@@ -1258,7 +1334,14 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     idle += dt
 
     const ease = Math.min(1, dt * 8)
-    if (Math.abs(yawGoal - yaw) > 1e-4 || Math.abs(pitchGoal - pitch) > 1e-4) {
+    if (Math.abs(zoomGoal - zoom) > 1e-4) {
+      zoom += (zoomGoal - zoom) * Math.min(1, dt * 6)
+      // Đang zoom thì góc nhìn dần về tư thế tự nhiên: toàn cảnh nhìn chếch xuống, tầm mắt nhìn ngang.
+      const natural = THREE.MathUtils.lerp(PITCH_START, THREE.MathUtils.degToRad(3), eyeness())
+      pitchGoal += (natural - pitchGoal) * Math.min(1, dt * 4)
+      clampView()
+    }
+    if (Math.abs(yawGoal - yaw) > 1e-4 || Math.abs(pitchGoal - pitch) > 1e-4 || Math.abs(zoomGoal - zoom) > 1e-4) {
       yaw += (yawGoal - yaw) * ease
       pitch += (pitchGoal - pitch) * ease
       placeCamera()
@@ -1620,6 +1703,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       renderer.domElement.removeEventListener('pointermove', onPointerMove)
       renderer.domElement.removeEventListener('pointerup', onPointerUp)
       renderer.domElement.removeEventListener('pointercancel', onPointerUp)
+      renderer.domElement.removeEventListener('wheel', onWheel)
       ;[...clouds].forEach(removeCloud)
       grassMesh.dispose()
       disposables.forEach((d) => d.dispose())
