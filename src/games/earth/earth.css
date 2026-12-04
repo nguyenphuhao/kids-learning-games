@@ -225,3 +225,47 @@
     height: 60px;
   }
 }
+
+/* Nút Play lớn khi mới vào trò: bấm để bắt đầu lời kể. */
+.ea-start {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 25%);
+  pointer-events: auto;
+}
+
+.ea-play {
+  width: min(38vmin, 200px);
+  height: min(38vmin, 200px);
+  border-radius: 50%;
+  font-size: min(16vmin, 84px);
+  padding-left: 0.12em;
+  cursor: pointer;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow), 0 12px 40px rgb(0 0 0 / 35%);
+  animation: ea-play-pulse 2s ease-in-out infinite;
+  transition: transform 0.15s, opacity 0.2s;
+}
+
+.ea-play:active {
+  transform: scale(0.92);
+}
+
+.ea-play:disabled {
+  opacity: 0.5;
+  animation: none;
+  cursor: default;
+}
+
+@keyframes ea-play-pulse {
+  0%,
+  100% {
+    box-shadow: var(--glass-active-shadow), 0 0 0 0 rgb(255 193 7 / 60%);
+  }
+  50% {
+    box-shadow: var(--glass-active-shadow), 0 0 0 24px rgb(255 193 7 / 0%);
+  }
+}
