@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+// Kính mờ dùng chung và khung màn chơi toàn màn hình (xem AGENTS.md).
+import './games/shared/glass.css'
 import App from './App.tsx'
 // Sau App để bố cục máy tính đè lên CSS của từng trò.
 import './desktop.css'

@@ -26,7 +26,7 @@ src/
   seo/pages.ts             Link, tiêu đề, mô tả từng trang (dùng cho nút chia sẻ và SEO)
   games/registry.tsx       Danh sách trò chơi (thêm trò mới ở đây)
   stories/                 Truyện tương tác: data.ts (nội dung), StoryPlayer, art/ (hình vẽ)
-  games/shared/            Thanh câu hỏi, mức Dễ/Khó, hàm dùng chung
+  games/shared/            Thanh câu hỏi, mức Dễ/Khó, hàm dùng chung; glass.css: kính mờ dùng chung (biến --glass-*, lớp .glass) và khung màn chơi toàn màn hình (PlayScreen immersive), theo AGENTS.md
   games/counting, colors, shapes, compare   4 trò học số, màu, hình
   games/flag-builder/      Trò "Ghép quốc kỳ" (cắt mảnh và mức chơi trong puzzle.ts, vẽ mảnh trong FlagPiece.tsx)
   games/writing/           Trò "Tập viết chữ" và "Tập viết số" (nét chữ trong glyphs.ts, khung tô trong Writer.tsx)
