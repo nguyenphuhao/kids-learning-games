@@ -21,6 +21,14 @@
   inset: 0;
 }
 
+/* Trò không có chữ: ẩn tên trò ở thanh trên (vẫn để cho trình đọc màn hình; nút chia sẻ, nhạc vẫn nằm bên phải). */
+.game-screen.immersive:has(.sp-game) .game-header.game-header h2 {
+  width: 1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}
+
 /* Thẻ trên cùng, dưới thanh nút của màn chơi: giữa màn hình. Chỗ trống không chặn ngón tay. */
 .game-screen.immersive .game-body .g-game.sp-game > .sp-hud {
   position: absolute;
