@@ -35,6 +35,8 @@ export const strings = {
       earth: 'Trái Đất ra đời',
       bricks: 'Lắp gạch 3D',
       space: 'Phi thuyền bắn thiên thạch',
+      bowling: 'Lăn bóng bowling',
+      jigsaw: 'Ghép tranh',
     },
     tabs: {
       stories: 'Truyện',
@@ -173,6 +175,14 @@ export const strings = {
       bricks: 'Khay gạch',
       rotate: 'Xoay viên gạch',
     },
+    bowling: {
+      loading: 'Đang dọn đường lăn…',
+      intro: 'Bé vuốt lên để lăn bóng nhé! Chạm nhẹ thì bóng lăn thẳng.',
+      rolling: 'Bóng đang lăn…',
+      down: 'Đổ {n} ki!',
+      strike: 'Đổ hết 10 ki! Giỏi quá!',
+      miss: 'Chưa đổ ki nào. Thử lại nhé!',
+    },
     weather: {
       lines: {
         intro: 'Bé chạm vào tàu, mây, cây, thú, nhà, mặt trời… xem điều gì xảy ra nhé!',
@@ -242,6 +252,10 @@ export const strings = {
     tracing: {
       intro: 'Bé đặt ngón tay lên chú ong, rồi đi theo đường chấm tới bông hoa nhé!',
       start: 'Bé bắt đầu từ chú ong nhé!',
+    },
+    jigsaw: {
+      intro: 'Bé kéo các mảnh ghép vào khung để ghép thành bức tranh nhé!',
+      piece: 'Mảnh ghép',
     },
     memory: {
       intro: 'Bé lật thẻ, tìm hai bạn giống nhau nhé!',
@@ -389,6 +403,8 @@ export const strings = {
       earth: 'How Earth began',
       bricks: '3D brick builder',
       space: 'Space rock blaster',
+      bowling: 'Bowling',
+      jigsaw: 'Jigsaw puzzle',
     },
     tabs: {
       stories: 'Stories',
@@ -527,6 +543,14 @@ export const strings = {
       bricks: 'Bricks',
       rotate: 'Turn the brick',
     },
+    bowling: {
+      loading: 'Getting the lane ready…',
+      intro: 'Swipe up to roll the ball! Tap to roll it straight.',
+      rolling: 'Rolling…',
+      down: '{n} pins down!',
+      strike: 'All 10 pins down! Great job!',
+      miss: 'No pins this time. Try again!',
+    },
     weather: {
       lines: {
         intro: 'Tap the boats, clouds, trees, animals, houses or the sun and see what happens!',
@@ -596,6 +620,10 @@ export const strings = {
     tracing: {
       intro: 'Put your finger on the bee and follow the dots to the flower!',
       start: 'Start from the bee!',
+    },
+    jigsaw: {
+      intro: 'Drag the pieces into the frame to finish the picture!',
+      piece: 'Puzzle piece',
     },
     memory: {
       intro: 'Flip the cards and find two that match!',

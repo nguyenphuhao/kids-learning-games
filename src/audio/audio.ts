@@ -150,6 +150,7 @@ let fallbackMusic: HTMLAudioElement | null = null
 
 /** Phát một câu thoại. `onEnd` được gọi khi câu đọc xong (không gọi nếu bị câu khác chen ngang). */
 export function playLine(lang: Lang, key: string, onEnd?: () => void): void {
+  cancelSpeech()
   const a = getAudio()
   if (!a) {
     fallbackVoice?.pause()
@@ -204,7 +205,52 @@ export function playLines(lang: Lang, keys: string[], onEnd?: () => void): void 
   playLine(lang, first, () => playLines(lang, rest, onEnd))
 }
 
+// --- Giọng đọc của trình duyệt (Web Speech API), cho câu chưa có file mp3 ---
+const SPEECH_LANG: Record<Lang, string> = { vi: 'vi-VN', en: 'en-US' }
+let speechRequest = 0
+
+function cancelSpeech() {
+  speechRequest++
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
+}
+
+/**
+ * Đọc `text` bằng giọng có sẵn của trình duyệt. Máy không có giọng của ngôn ngữ đó (danh sách giọng đã tải
+ * mà không có giọng nào khớp) thì không đọc, để khỏi đọc tiếng Việt bằng giọng tiếng Anh. Như playLine, câu
+ * này dừng câu đang đọc và làm nhạc nền nhỏ lại; `onEnd` được gọi khi đọc xong (không gọi nếu bị chen ngang).
+ */
+export function speakText(lang: Lang, text: string, onEnd?: () => void): void {
+  stopVoice()
+  const request = speechRequest
+  const done = () => {
+    if (request !== speechRequest) return
+    duck(false)
+    onEnd?.()
+  }
+  if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
+    if (onEnd) window.setTimeout(done, 1500)
+    return
+  }
+  const code = SPEECH_LANG[lang]
+  const voices = speechSynthesis.getVoices()
+  const voice =
+    voices.find((v) => v.lang.replace('_', '-') === code) ?? voices.find((v) => v.lang.toLowerCase().startsWith(lang))
+  if (voices.length > 0 && !voice) {
+    if (onEnd) window.setTimeout(done, 1500)
+    return
+  }
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = code
+  if (voice) u.voice = voice
+  u.rate = 0.95
+  u.onend = done
+  u.onerror = done
+  duck(true)
+  speechSynthesis.speak(u)
+}
+
 function stopVoice() {
+  cancelSpeech()
   voiceRequest++
   voiceSource?.stop()
   voiceSource = null
