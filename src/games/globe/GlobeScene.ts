@@ -5,8 +5,9 @@
 //   mỗi nước một màu nhạt, đường biên trắng. Nước quá nhỏ (không còn hình sau khi rút gọn) vẽ thành chấm.
 // - Kéo một ngón để xoay quả cầu tự do theo mọi hướng (có quán tính). Chụm / mở hai ngón (hoặc con lăn
 //   chuột) để phóng to, thu nhỏ.
-// - Cờ cắm trên quả cầu là sprite (luôn quay mặt về phía bé), cắm ở điểm đặt nhãn của nước.
-// - Chạm (không kéo) thì báo cho React: lá cờ được chạm (nếu có) và điểm trên quả cầu.
+// - Chạm (không kéo) thì báo cho React chỗ chạm; React hỏi `pick` xem chạm vào nước nào.
+// - `paint` in lá cờ phủ kín hình nước đó ngay trên ảnh bản đồ. Nước quá nhỏ (không còn hình) thì
+//   in cờ vào chấm tròn và cắm thêm một lá cờ trên cán (sprite, luôn quay mặt về phía bé).
 
 import * as THREE from 'three'
 import type { Place } from './countries'
@@ -36,10 +37,13 @@ export type GlobeHandle = {
   shake: (code: string) => void
   /** Lá cờ nảy lên (chọn đúng). */
   bounce: (code: string) => void
-  /** Vòng sáng nhấp nháy ở một điểm (gợi ý). */
-  pulse: (place: Place | null) => void
-  /** Chỗ chạm có trúng nước `code` không: nằm trong hình nước đó, hoặc đủ gần điểm nhãn trên màn hình. */
-  hits: (code: string, label: Place, tap: TapInfo) => boolean
+  /**
+   * Nước được chạm (null nếu chạm biển hoặc vùng không thuộc 195 nước). Ưu tiên nước rất nhỏ ở gần
+   * chỗ chạm (như Vatican giữa nước Ý), rồi tới nước có hình chứa chỗ chạm, rồi tới điểm nhãn gần nhất.
+   */
+  pick: (tap: TapInfo) => string | null
+  /** In lá cờ lên vùng đất của nước `code`. */
+  paint: (code: string, src: string) => void
   /** Vị trí trên khung (điểm ảnh CSS) của một điểm trên quả cầu; null nếu đang ở mặt sau. */
   screenOf: (place: Place) => { x: number; y: number } | null
   /** Có cho phép tự xoay chậm khi bé không chạm không. */
@@ -106,7 +110,7 @@ function inCountry(code: string, place: Place): boolean {
 }
 
 /** Vẽ bản đồ lên canvas theo phép chiếu trụ đều (kinh độ -180…180, vĩ độ 90…-90). */
-function drawMap(width: number, labels: Record<string, number[]>): HTMLCanvasElement {
+function drawMap(width: number, labels: Record<string, number[]>): { canvas: HTMLCanvasElement; drawn: Set<string> } {
   const height = width / 2
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -173,7 +177,41 @@ function drawMap(width: number, labels: Record<string, number[]>): HTMLCanvasEle
     ctx.lineWidth = Math.max(1, width / 1400)
     ctx.stroke()
   }
-  return canvas
+  return { canvas, drawn }
+}
+
+type Box = { minX: number; maxX: number; minY: number; maxY: number }
+function boxOf(ring: Ring): Box {
+  const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+  for (let i = 0; i < ring.length; i += 2) {
+    b.minX = Math.min(b.minX, ring[i])
+    b.maxX = Math.max(b.maxX, ring[i])
+    b.minY = Math.min(b.minY, ring[i + 1])
+    b.maxY = Math.max(b.maxY, ring[i + 1])
+  }
+  return b
+}
+
+/**
+ * Vẽ ảnh lá cờ phủ kín khung (lon/lat) `box` trên bản đồ, giữ tỉ lệ cờ khi nhìn trên quả cầu: ảnh trụ
+ * đều bị kéo giãn theo chiều ngang 1/cos(vĩ độ), nên bề ngang cờ trên ảnh cũng giãn theo.
+ */
+function drawFlagIn(ctx: CanvasRenderingContext2D, img: HTMLImageElement, box: Box, sx: number, sy: number) {
+  const cos = Math.max(0.2, Math.cos((((box.minY + box.maxY) / 2) * Math.PI) / 180))
+  const x0 = (box.minX + 180) * sx
+  const y0 = (90 - box.maxY) * sy
+  const w = (box.maxX - box.minX) * sx
+  const h = (box.maxY - box.minY) * sy
+  const ratio = (img.naturalWidth || 4) / (img.naturalHeight || 3)
+  // Kích thước cờ "thật" (đã bỏ phần giãn) phủ kín khung, rồi giãn lại theo chiều ngang.
+  let fw = w * cos
+  let fh = fw / ratio
+  if (fh < h) {
+    fh = h
+    fw = fh * ratio
+  }
+  const dw = fw / cos
+  ctx.drawImage(img, x0 + (w - dw) / 2, y0 + (h - fh) / 2, dw, fh)
 }
 
 /** Ảnh lá cờ cắm trên cán: khung trắng bo góc, cán gỗ phía dưới. Vẽ xong mới gọi `done`. */
@@ -235,7 +273,9 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
 
   const labels = labelData as Record<string, number[]>
   const maxTex = renderer.capabilities.maxTextureSize
-  const map = new THREE.CanvasTexture(drawMap(maxTex >= 4096 ? 4096 : 2048, labels))
+  const drawnMap = drawMap(maxTex >= 4096 ? 4096 : 2048, labels)
+  const mapCanvas = drawnMap.canvas
+  const map = new THREE.CanvasTexture(mapCanvas)
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
   const globe = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 96, 64), new THREE.MeshLambertMaterial({ map }))
@@ -248,14 +288,6 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
   )
   scene.add(halo)
 
-  // Vòng gợi ý (nằm sát mặt cầu).
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.06, 0.11, 48),
-    new THREE.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
-  )
-  ring.visible = false
-  group.add(ring)
-
   // Hướng quả cầu là một quaternion: xoay tự do theo mọi hướng (lật qua hai cực được).
   const orient = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, 0, 0, 'XYZ'))
   /** Vận tốc xoay (rad mỗi khung hình) quanh trục X, Y của camera, cho quán tính sau khi thả tay. */
@@ -264,7 +296,6 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
   let flags: FlagSprite[] = []
   let idleSpin = false
   let lastTouch = performance.now()
-  let pulseStart = 0
   /** Mức phóng to: 1 = cả quả cầu vừa khung, MAX_ZOOM = gần nhất. */
   let zoom = 1
   let fitDistance = CAMERA_Z
@@ -468,12 +499,6 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       }
     }
 
-    if (ring.visible) {
-      const t = ((now - pulseStart) / 900) % 1
-      ring.scale.setScalar((1 + t * 1.6) * zoomShrink())
-      ;(ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t)
-    }
-
     renderer.render(scene, camera)
   }
   frame = requestAnimationFrame(tick)
@@ -488,20 +513,22 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
     flags = []
   }
 
+  const addFlag = (item: { code: string; place: Place; src: string }) => {
+    const material = new THREE.SpriteMaterial({ transparent: true, opacity: 0 })
+    const sprite = new THREE.Sprite(material)
+    const entry: FlagSprite = { code: item.code, sprite, loaded: false, anim: null }
+    material.map = flagTexture(item.src, () => (entry.loaded = true))
+    sprite.center.set(0.5, 0) // gốc cán cờ chạm mặt cầu
+    sprite.position.copy(toVector(item.place, RADIUS * 1.005))
+    sprite.scale.copy(flagScale(1))
+    group.add(sprite)
+    flags.push(entry)
+  }
+
   const handle: GlobeHandle = {
     setFlags(list) {
       clearFlags()
-      for (const item of list) {
-        const material = new THREE.SpriteMaterial({ transparent: true, opacity: 0 })
-        const sprite = new THREE.Sprite(material)
-        const entry: FlagSprite = { code: item.code, sprite, loaded: false, anim: null }
-        material.map = flagTexture(item.src, () => (entry.loaded = true))
-        sprite.center.set(0.5, 0) // gốc cán cờ chạm mặt cầu
-        sprite.position.copy(toVector(item.place, RADIUS * 1.005))
-        sprite.scale.copy(flagScale(1))
-        group.add(sprite)
-        flags.push(entry)
-      }
+      list.forEach(addFlag)
     },
     focus(place, ms = 900) {
       // Hướng đích: điểm này ở giữa, cực Bắc hướng lên trên.
@@ -519,21 +546,89 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       const f = flags.find((x) => x.code === code)
       if (f) f.anim = { kind: 'bounce', start: performance.now() }
     },
-    pulse(place) {
-      if (!place) {
-        ring.visible = false
-        return
+    pick(tap) {
+      const near = (codes: Iterable<string>, limit: number) => {
+        let best: string | null = null
+        let bestD = limit
+        for (const code of codes) {
+          const [lon, lat] = labels[code]
+          const at = handle.screenOf({ lon, lat })
+          if (!at) continue
+          const d = Math.hypot(at.x - tap.x, at.y - tap.y)
+          if (d <= bestD) {
+            bestD = d
+            best = code
+          }
+        }
+        return best
       }
-      const v = toVector(place, RADIUS * 1.003)
-      ring.position.copy(v)
-      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v.clone().normalize())
-      ring.visible = true
-      pulseStart = performance.now()
+      const all = Object.keys(labels)
+      const tiny = near(
+        all.filter((c) => !drawnMap.drawn.has(c)),
+        NEAR_PX,
+      )
+      if (tiny) return tiny
+      if (tap.place) {
+        const place = tap.place
+        const hit = SHAPES.find(([code, polys]) => code && polys.some((rings) => inRing(place.lon, place.lat, rings[0])))
+        if (hit && inCountry(hit[0], place)) return hit[0]
+      }
+      return near(all, NEAR_PX)
     },
-    hits(code, label, tap) {
-      if (tap.place && inCountry(code, tap.place)) return true
-      const at = handle.screenOf(label)
-      return !!at && Math.hypot(at.x - tap.x, at.y - tap.y) <= NEAR_PX
+    paint(code, src) {
+      const img = new Image()
+      img.onload = () => {
+        const ctx = mapCanvas.getContext('2d')!
+        const sx = mapCanvas.width / 360
+        const sy = mapCanvas.height / 180
+        const shape = SHAPES.find(([c]) => c === code)
+        if (shape) {
+          for (const rings of shape[1]) {
+            ctx.save()
+            ctx.beginPath()
+            for (const ring of rings) {
+              for (let i = 0; i < ring.length; i += 2) {
+                const x = (ring[i] + 180) * sx
+                const y = (90 - ring[i + 1]) * sy
+                if (i === 0) ctx.moveTo(x, y)
+                else ctx.lineTo(x, y)
+              }
+              ctx.closePath()
+            }
+            ctx.clip('evenodd')
+            const box = boxOf(rings[0])
+            // Đảo rất nhỏ (đã vẽ chấm): cờ phủ cả chấm.
+            const pad = Math.max(0, ISLAND_DEG - (box.maxX - box.minX), ISLAND_DEG - (box.maxY - box.minY)) / 2
+            if (pad > 0) {
+              ctx.restore()
+              ctx.save()
+              const r = mapCanvas.width / 1600
+              ctx.beginPath()
+              ctx.arc(((box.minX + box.maxX) / 2 + 180) * sx, (90 - (box.minY + box.maxY) / 2) * sy, r, 0, Math.PI * 2)
+              ctx.clip()
+            }
+            drawFlagIn(ctx, img, box, sx, sy)
+            ctx.restore()
+            ctx.stroke()
+          }
+        } else {
+          // Nước rất nhỏ: in cờ vào chấm tròn và cắm cờ trên cán để nhìn thấy.
+          const [lon, lat] = labels[code]
+          const r = mapCanvas.width / 700
+          const cx = (lon + 180) * sx
+          const cy = (90 - lat) * sy
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(cx, cy, r, 0, Math.PI * 2)
+          ctx.clip()
+          const d = r / sx
+          drawFlagIn(ctx, img, { minX: lon - d, maxX: lon + d, minY: lat - r / sy, maxY: lat + r / sy }, sx, sy)
+          ctx.restore()
+          addFlag({ code, place: { lon, lat }, src })
+        }
+        map.needsUpdate = true
+      }
+      img.src = src
     },
     screenOf(place) {
       group.updateMatrixWorld()
@@ -560,8 +655,6 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       ;(globe.material as THREE.Material).dispose()
       halo.geometry.dispose()
       ;(halo.material as THREE.Material).dispose()
-      ring.geometry.dispose()
-      ;(ring.material as THREE.Material).dispose()
       renderer.dispose()
       canvas.remove()
     },

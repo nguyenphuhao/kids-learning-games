@@ -1,65 +1,45 @@
-// Trò "Quả địa cầu tìm cờ": quả địa cầu 3D (three.js) xoay được bằng một ngón tay.
-//   Dễ, Vừa: cắm 2 / 3 lá cờ đúng vị trí các nước; game đọc (và hiện chữ) "Lấy cờ …", bé xoay quả cầu
-//            tìm rồi chạm vào lá cờ đúng. Sai thì lá cờ lắc, game nhắc "Thử lại nhé!".
-//   Khó:      không cắm cờ; game cho xem lá cờ và tên nước, bé chạm vào đúng nước trên quả cầu.
-//            Sai 2 lần thì quả cầu tự xoay tới nước đó và có vòng sáng chỉ chỗ.
-// Mỗi lượt 5 câu, đủ 5 sao được một cúp. Không hỏi lặp lại một nước trong lượt.
+// Trò "Quả địa cầu tìm cờ": quả địa cầu 3D (three.js), kéo để xoay tự do, chụm hai ngón để phóng to.
+// Không chia mức Dễ / Vừa / Khó: bé được chạm vào mọi nước trong 195 nước.
+//   1. Bé chạm vào một nước → hiện câu hỏi "Đây là … Lá cờ nào là cờ …?" với 3 lá cờ.
+//   2. Chọn sai: lá cờ lắc, game nhắc "Thử lại nhé!", bé chọn lại.
+//   3. Chọn đúng: lá cờ in lên vùng đất của nước đó trên quả cầu, hiện thẻ có lá cờ, tên nước và
+//      biểu tượng của nước (symbols.ts; nước chưa có biểu tượng thì chỉ có cờ và tên).
+//   Chạm lại nước đã in cờ thì mở thẳng thẻ đó, không hỏi lại.
+// Mỗi lần chọn đúng một nước mới được một sao; đủ 5 sao được một cúp. Cờ đã in giữ nguyên khi chơi lượt mới.
 //
-// Âm thanh: flags-find-<MÃ> chỉ có cho 100 nước của trò Lái xe tìm cờ (95 nước thêm chỉ hiện chữ);
-// flags-great, flags-retry. Ở mức Khó chưa có câu đọc đề bài.
+// Âm thanh: flags-great, flags-retry. Câu hỏi chưa có giọng đọc (chỉ hiện chữ).
 // three.js và hình các nước chỉ được tải khi mở trò (GlobeScene.ts).
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { playLine, preloadLines } from '../../audio/audio'
+import { playLine } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import { flagSrc, type Country } from '../flag-drive/countries'
 import { GameTop } from '../shared/GameTop'
 import { FinishScreen, StarBar } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
-import { useLevel, type Level } from '../shared/useLevel'
 import '../shared/game.css'
-import { ALL_COUNTRIES, hasVoice, makeQuestion, modeOf, placeOf, type Question } from './countries'
+import { countryOf, makeChoices, placeOf } from './countries'
 import type { GlobeHandle, TapInfo } from './GlobeScene'
+import { symbolsOf } from './symbols'
 import './globe.css'
 
-type Message = 'find' | 'retry' | 'great' | 'hint'
+type Phase =
+  | { kind: 'explore' }
+  | { kind: 'ask'; country: Country; options: Country[]; wrong: string | null; tries: number }
+  | { kind: 'reveal'; country: Country }
 
-const CELEBRATE_MS = 1800
-const HINT_AFTER = 2 // số lần chạm sai ở mức Khó trước khi chỉ chỗ
-
-const fill = (template: string, name: string) => template.replace('{name}', name)
+const fill = (template: string, name: string) => template.split('{name}').join(name)
 
 export function GlobeGame({ id, onExit }: GameProps) {
   const session = useSession(id)
   const { lang, t } = useLanguage()
-  const [level, setLevel] = useLevel(id)
-  const [question, setQuestion] = useState<Question>(() => makeQuestion(level))
-  const [asked, setAsked] = useState<string[]>(() => [question.target.code])
-  const [message, setMessage] = useState<Message>('find')
-  const [busy, setBusy] = useState(false)
+  const [phase, setPhase] = useState<Phase>({ kind: 'explore' })
+  const [painted, setPainted] = useState<string[]>([])
+  const [retry, setRetry] = useState(false)
   const [ready, setReady] = useState(false)
-  const misses = useRef(0)
+  const pendingFinish = useRef(false)
   const hostRef = useRef<HTMLDivElement>(null)
   const globeRef = useRef<GlobeHandle | null>(null)
-  const timer = useRef<number | null>(null)
-
-  const mode = modeOf(level)
-  const target = question.target
-
-  // Tải trước câu "Lấy cờ …" của các nước có giọng đọc.
-  useEffect(() => {
-    preloadLines(lang, ALL_COUNTRIES.filter((c) => hasVoice(c.code)).map((c) => `flags-find-${c.code}`))
-  }, [lang])
-
-  const sayFind = () => {
-    setMessage('find')
-    if (mode === 'flags' && hasVoice(target.code)) playLine(lang, `flags-find-${target.code}`)
-  }
-
-  // Câu mới: đọc đề bài.
-  useEffect(() => {
-    if (mode === 'flags' && hasVoice(target.code)) playLine(lang, `flags-find-${target.code}`)
-  }, [target, mode, lang])
 
   // Dựng quả cầu một lần (tải three.js khi mở trò), huỷ khi rời trò.
   const onTap = useRef<(tap: TapInfo) => void>(() => {})
@@ -69,6 +49,7 @@ export function GlobeGame({ id, onExit }: GameProps) {
     import('./GlobeScene').then(({ createGlobe }) => {
       if (cancelled || !hostRef.current) return
       handle = createGlobe(hostRef.current, (tap) => onTap.current(tap))
+      handle.setIdleSpin(true)
       globeRef.current = handle
       setReady(true)
     })
@@ -76,119 +57,78 @@ export function GlobeGame({ id, onExit }: GameProps) {
       cancelled = true
       handle?.destroy()
       globeRef.current = null
-      if (timer.current) window.clearTimeout(timer.current)
     }
   }, [])
 
-  // Cắm cờ theo câu hỏi (mức Khó: không cắm cờ nào).
+  // Đang hỏi hoặc đang xem thẻ thì quả cầu không tự xoay.
   useEffect(() => {
-    const globe = globeRef.current
-    if (!ready || !globe) return
-    globe.pulse(null)
-    globe.setIdleSpin(mode === 'flags')
-    globe.setFlags(
-      mode === 'flags' ? question.options.map((c) => ({ code: c.code, place: placeOf(c.code), src: flagSrc(c.code) })) : [],
-    )
-  }, [ready, question, mode])
-
-  const newQuestion = (lv: Level, seen: string[]) => {
-    const q = makeQuestion(lv, seen)
-    setQuestion(q)
-    setAsked([...seen, q.target.code])
-    setMessage('find')
-    setBusy(false)
-    misses.current = 0
-  }
-
-  const correct = (country: Country) => {
-    const globe = globeRef.current
-    setBusy(true)
-    setMessage('great')
-    playLine(lang, 'flags-great')
-    if (globe) {
-      const place = placeOf(country.code)
-      globe.pulse(null)
-      globe.setIdleSpin(false)
-      if (mode === 'place') globe.setFlags([{ code: country.code, place, src: flagSrc(country.code) }])
-      globe.focus(place, 700)
-      globe.bounce(country.code)
-    }
-    const done = session.win()
-    timer.current = window.setTimeout(() => (done ? session.finish() : newQuestion(level, asked)), CELEBRATE_MS)
-  }
-
-  const wrong = () => {
-    setMessage('retry')
-    playLine(lang, 'flags-retry')
-  }
+    globeRef.current?.setIdleSpin(phase.kind === 'explore')
+  }, [phase.kind, ready])
 
   const handleTap = (tap: TapInfo) => {
     const globe = globeRef.current
-    if (busy || session.finished || !globe) return
-    if (mode === 'flags') {
-      if (!tap.flag) return
-      if (tap.flag === target.code) correct(target)
-      else {
-        globe.shake(tap.flag)
-        wrong()
-      }
-      return
-    }
-    if (!tap.place) return
-    if (globe.hits(target.code, placeOf(target.code), tap)) {
-      correct(target)
-      return
-    }
-    misses.current += 1
-    if (misses.current >= HINT_AFTER) {
-      const place = placeOf(target.code)
-      globe.focus(place)
-      globe.pulse(place)
-      setMessage('hint')
-      playLine(lang, 'flags-retry')
-    } else wrong()
+    if (!globe || phase.kind !== 'explore' || session.finished) return
+    const code = globe.pick(tap)
+    const country = code ? countryOf(code) : undefined
+    if (!country) return
+    globe.focus(placeOf(country.code), 700)
+    setRetry(false)
+    if (painted.includes(country.code)) setPhase({ kind: 'reveal', country })
+    else setPhase({ kind: 'ask', country, options: makeChoices(country.code), wrong: null, tries: 0 })
   }
   useLayoutEffect(() => {
     onTap.current = handleTap
   })
 
-  // Bản dev: script kiểm thử đọc câu hỏi hiện tại và vị trí các nước trên màn hình.
+  const choose = (pick: Country) => {
+    if (phase.kind !== 'ask') return
+    if (pick.code !== phase.country.code) {
+      setRetry(true)
+      setPhase({ ...phase, wrong: pick.code, tries: phase.tries + 1 })
+      playLine(lang, 'flags-retry')
+      return
+    }
+    const country = phase.country
+    globeRef.current?.paint(country.code, flagSrc(country.code))
+    setPainted((list) => [...list, country.code])
+    setRetry(false)
+    setPhase({ kind: 'reveal', country })
+    playLine(lang, 'flags-great')
+    if (session.win()) pendingFinish.current = true
+  }
+
+  const close = () => {
+    setRetry(false)
+    setPhase({ kind: 'explore' })
+    if (pendingFinish.current) {
+      pendingFinish.current = false
+      session.finish()
+    }
+  }
+
+  // Bản dev: script kiểm thử đọc trạng thái và vị trí các nước trên màn hình.
   useEffect(() => {
     if (!import.meta.env.DEV) return
     ;(window as unknown as { __globe?: unknown }).__globe = {
-      target: target.code,
-      options: question.options.map((c) => c.code),
+      phase: phase.kind,
+      answer: phase.kind === 'ask' ? phase.country.code : null,
       screenOf: (code: string) => globeRef.current?.screenOf(placeOf(code)) ?? null,
       focus: (code: string) => globeRef.current?.focus(placeOf(code), 1),
     }
   })
 
-  const changeLevel = (lv: Level) => {
-    if (lv === level || busy) return
-    setLevel(lv)
-    session.restart()
-    newQuestion(lv, [])
-  }
-
-  const replay = () => {
-    session.restart()
-    newQuestion(level, [])
-  }
-
-  const name = target.name[lang]
-  const ask = mode === 'flags' ? fill(t.flagDrive.find, name) : fill(t.globe.where, name)
   const prompt =
-    message === 'great'
-      ? t.flagDrive.great
-      : message === 'retry'
-        ? `${t.flagDrive.retry} ${ask}`
-        : message === 'hint'
-          ? fill(t.globe.hint, name)
-          : ask
+    phase.kind === 'ask'
+      ? `${retry ? `${t.flagDrive.retry} ` : ''}${fill(t.globe.ask, phase.country.name[lang])}`
+      : phase.kind === 'reveal'
+        ? fill(t.globe.great, phase.country.name[lang])
+        : t.globe.tap
+
+  const symbols = phase.kind === 'reveal' ? symbolsOf(phase.country.code) : []
 
   return (
     <div className="globe-game">
-      <GameTop text={prompt} onReplay={sayFind} level={level} onLevel={changeLevel} />
+      <GameTop text={prompt} onReplay={() => {}} levels={[]} />
       <div className="gl-status">
         <StarBar stars={session.stars} />
       </div>
@@ -199,13 +139,50 @@ export function GlobeGame({ id, onExit }: GameProps) {
             🌍
           </div>
         )}
-        {mode === 'place' && (
-          <figure className="gl-target" aria-label={t.globe.flag}>
-            <img src={flagSrc(target.code)} alt={name} />
-          </figure>
-        )}
       </div>
-      {session.finished && <FinishScreen onReplay={replay} onExit={onExit} />}
+
+      {phase.kind === 'ask' && (
+        <div className="gl-card gl-ask" role="dialog" aria-label={prompt}>
+          <button type="button" className="gl-close" onClick={close} aria-label={t.globe.close}>
+            ×
+          </button>
+          <div className="gl-choices">
+            {phase.options.map((c) => (
+              <button
+                key={`${c.code}-${phase.wrong === c.code ? phase.tries : 0}`}
+                type="button"
+                className={`gl-choice${phase.wrong === c.code ? ' shake' : ''}`}
+                onClick={() => choose(c)}
+                aria-label={c.name[lang]}
+              >
+                <img src={flagSrc(c.code)} alt="" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {phase.kind === 'reveal' && (
+        <div className="gl-card gl-reveal" role="dialog" aria-label={phase.country.name[lang]}>
+          <img className="gl-reveal-flag" src={flagSrc(phase.country.code)} alt="" />
+          <p className="gl-reveal-name">{phase.country.name[lang]}</p>
+          {symbols.length > 0 && (
+            <section className="gl-symbols" aria-label={fill(t.globe.symbols, phase.country.name[lang])}>
+              {symbols.map((sym) => (
+                <figure key={sym.image} className="gl-symbol">
+                  <img src={sym.image} alt="" />
+                  <figcaption>{sym.name[lang]}</figcaption>
+                </figure>
+              ))}
+            </section>
+          )}
+          <button type="button" className="gl-next" onClick={close}>
+            {t.globe.next}
+          </button>
+        </div>
+      )}
+
+      {session.finished && <FinishScreen onReplay={session.restart} onExit={onExit} />}
     </div>
   )
 }
