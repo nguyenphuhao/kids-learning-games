@@ -28,6 +28,7 @@ export const strings = {
       numbers: 'Tập viết số',
       tracing: 'Tô theo nét',
       forest: 'Vào rừng tìm chữ',
+      globe: 'Quả địa cầu tìm cờ',
       memory: 'Lật thẻ tìm cặp',
       adding: 'Phép cộng',
       weather: 'Thời tiết vui',
@@ -35,6 +36,11 @@ export const strings = {
     tabs: {
       stories: 'Truyện',
       games: 'Trò chơi',
+    },
+    globe: {
+      where: '{name} ở đâu? Bé chạm vào nhé!',
+      hint: 'Đây nè! {name} ở đây.',
+      flag: 'Lá cờ cần tìm',
     },
     flagDrive: {
       find: 'Lấy cờ {name}!',
@@ -195,6 +201,7 @@ export const strings = {
       numbers: 'Write numbers',
       tracing: 'Trace the dots',
       forest: 'Forest letter hunt',
+      globe: 'Flag globe',
       memory: 'Memory match',
       adding: 'Adding',
       weather: 'Weather play',
@@ -202,6 +209,11 @@ export const strings = {
     tabs: {
       stories: 'Stories',
       games: 'Games',
+    },
+    globe: {
+      where: 'Where is {name}? Tap it!',
+      hint: 'Here it is! This is {name}.',
+      flag: 'Flag to find',
     },
     flagDrive: {
       find: 'Find the flag of {name}!',

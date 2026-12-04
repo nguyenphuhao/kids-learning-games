@@ -34,6 +34,7 @@ src/
   games/memory/            Trò "Lật thẻ tìm cặp" (danh sách con vật trong animals.ts)
   games/adding/            Trò "Phép cộng" (hai đĩa táo, phép tính trong phạm vi 10)
   games/weather/           Trò "Thời tiết vui" (cảnh 3D three.js trong WeatherScene.ts, chỉ tải khi mở trò)
+  games/globe/             Trò "Quả địa cầu tìm cờ" (3D, three.js): 95 nước thêm trong countries.ts, cảnh 3D trong GlobeScene.ts, hình các nước trong world.json / labels.json (tạo bằng scripts/build-globe-data.mjs)
   games/flag-drive/        Trò "Lái xe tìm cờ" (100 nước và các vòng trong countries.ts, cảnh nền trong themes.ts + Scenery.tsx)
   i18n/strings.ts          Chữ giao diện VI/EN
   i18n/                   Ngôn ngữ hiện tại (LanguageProvider, useLanguage)
@@ -44,7 +45,7 @@ public/
   audio/music              Nhạc nền phát lặp trong màn chơi (có nút bật/tắt)
   assets/kenney            Hình tải từ Kenney, mỗi bộ kèm License.txt (CC0)
     flag-pack/             Cờ Việt Nam trên ô trò chơi (SVG)
-  assets/flags             100 lá cờ cho trò lái xe, từ bộ flag-icons (MIT, kèm LICENSE.txt)
+  assets/flags             195 lá cờ (trò lái xe, ghép cờ, quả địa cầu), từ bộ flag-icons (MIT, kèm LICENSE.txt)
   assets/forest            Hình trò Vào rừng tìm chữ (WebP), tạo bằng ChatGPT theo prompt của dự án
     racing-pack/           Xe ô tô
     animal-pack/           12 con vật trên thẻ của trò Lật thẻ tìm cặp (Animal Pack Redux)
@@ -67,6 +68,7 @@ Mỗi lượt chơi gồm 5 câu; mỗi câu đúng thêm một ngôi sao trên 
 |---|---|---|---|---|
 | Lật thẻ tìm cặp / Memory match | Các thẻ úp; bé chạm lật hai thẻ, giọng đọc tên con vật trên thẻ (VI/EN). Hai thẻ cùng con vật thì giữ ngửa (viền xanh, tiếng chuông); khác nhau thì để ngửa 1,2 giây rồi úp lại, không nhắc "Thử lại nhé!" vì lật sai là một phần của trò. Tìm hết các cặp được một sao, sang bàn mới với con vật khác. Thẻ tự xếp lại số cột khi màn hình dọc/ngang | 3 cặp (6 thẻ) | 4 cặp (8 thẻ) | 6 cặp (12 thẻ) |
 | Lái xe tìm cờ / Flag drive | Kéo xe theo đường tới lá cờ đúng, hoặc chạm thẳng vào lá cờ | Bắt đầu từ vòng 1 | Bắt đầu từ vòng 3 | Bắt đầu từ vòng 5 (xem mục bên dưới) |
+| Quả địa cầu tìm cờ / Flag globe | Quả địa cầu 3D, bé kéo một ngón để xoay. Dễ, Vừa: các lá cờ cắm đúng vị trí nước, game đọc "Lấy cờ …", bé xoay tìm rồi chạm vào cờ đúng (sai thì cờ lắc). Khó: game cho xem lá cờ và tên nước, bé chạm vào đúng nước trên quả cầu; sai 2 lần thì quả cầu tự xoay tới nước đó, có vòng sáng chỉ chỗ (xem mục bên dưới) | 2 lá cờ, 20 nước quen thuộc | 3 lá cờ, cả 195 nước | Chạm vào nước, cả 195 nước |
 | Ghép quốc kỳ / Build a flag | Hình cờ thật được cắt thành các mảnh như tranh xếp hình; kéo từng mảnh từ khay vào đúng ô trong khung | Có cờ mẫu; 2 mảnh (trái/phải) + 1 mảnh nhiễu; 20 nước quen thuộc | Có cờ mẫu; 4 mảnh (2×2) + 2 mảnh nhiễu; 50 nước | Không có mẫu; 6 mảnh (3×2) + 2 mảnh nhiễu; cả 100 nước |
 | Đếm đồ vật / Counting | Chạm từng quả táo (giọng đọc đếm theo), rồi chọn đúng số | 1–3 quả | 1–6 quả | 1–10 quả |
 | Tìm màu / Find the color | Chạm quả bóng đúng màu, bóng bay lên | 2 bóng, đỏ/xanh dương/vàng | 3 bóng, 6 màu | 5 bóng, 6 màu |
@@ -96,6 +98,17 @@ Trong trò ghép cờ, mảnh nhiễu cắt từ cờ nước khác (cùng nhóm
 - Dùng được trên điện thoại và iPad, dọc hoặc ngang. Điện thoại xoay ngang: khung viết bên trái, sao và các nút xếp dọc bên phải; iPad: ô chữ và nút to hơn.
 - Chữ đã viết xong có dấu ★ trên bảng (lưu trên máy). Mỗi chữ viết xong được một sao, đủ 5 sao được một cúp.
 - Bản dev có trang xem trước nét của mọi chữ và số: mở `/#glyphs` (mỗi nét một màu, số thứ tự ở điểm đặt bút; số chỉ có ở trang này, không hiện cho bé).
+
+### Quả địa cầu tìm cờ
+
+- 195 nước: 193 nước thành viên Liên Hợp Quốc và 2 quan sát viên (Vatican, Palestine). Danh sách thành viên đối chiếu với Wikidata. Gồm 100 nước của trò Lái xe tìm cờ và 95 nước thêm trong `src/games/globe/countries.ts`.
+- Giọng đọc: chỉ 100 nước cũ có câu "Lấy cờ …" (`flags-find-<MÃ>`); 95 nước thêm chưa có giọng đọc, chỉ hiện chữ. Mức Khó chưa có câu đọc đề bài. Dùng lại `flags-great`, `flags-retry`.
+- Bản đồ: Natural Earth (public domain), bản theo quan điểm Việt Nam (`ne_10m_admin_0_countries_vnm.geojson`), rút gọn bằng mapshaper. Đảo nhỏ dưới 300 km² bị bỏ khi rút gọn, trừ đảo của Việt Nam: giữ đủ (Hoàng Sa, Trường Sa, Phú Quốc, Côn Đảo…), lấy từ dữ liệu gốc. Đảo và nước quá nhỏ (Vatican, Tuvalu…) vẽ thêm chấm tròn để nhìn thấy. Cách tạo lại dữ liệu ghi ở đầu `scripts/build-globe-data.mjs`.
+- Cờ cắm ở điểm đặt nhãn của nước (LABEL_X, LABEL_Y của Natural Earth). Các lá cờ trong một câu cách nhau ít nhất 18° và không có cặp cờ dễ nhầm.
+- Mức Khó: chạm trong hình nước đó, hoặc cách điểm đặt nhãn không quá 30 điểm ảnh trên màn hình (để chạm được nước nhỏ), là đúng.
+- Kéo một ngón để xoay tự do theo mọi hướng (lật qua hai cực được); chụm / mở hai ngón (máy tính: con lăn chuột) để phóng to tới 4 lần. Ở mức Dễ, Vừa, bé không chạm 5 giây thì quả cầu tự xoay chậm quanh trục Bắc–Nam. Cờ ở mặt sau quả cầu mờ dần và không chạm được.
+- Màn chơi toàn màn hình: quả cầu phủ cả màn, các nút (←, chia sẻ, nhạc), câu hỏi, mức chơi, sao và lá cờ cần tìm (mức Khó) nổi lên trên dạng kính mờ (liquid glass). Kiểu này chỉ áp dụng cho trò quả địa cầu (`globe.css`).
+- three.js và hình các nước chỉ tải khi mở trò.
 
 ### Lái xe tìm cờ
 

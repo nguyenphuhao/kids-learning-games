@@ -137,7 +137,7 @@ const LOOKALIKES: [string, string][] = [
   ['FR', 'NL'], ['TH', 'CR'], ['AR', 'UY'], ['PY', 'NL'], ['BO', 'GH'],
 ]
 
-function clash(a: string, b: string): boolean {
+export function clash(a: string, b: string): boolean {
   return LOOKALIKES.some(([x, y]) => (a === x && b === y) || (a === y && b === x))
 }
 
