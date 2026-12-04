@@ -197,7 +197,7 @@ Hình vẽ bằng SVG (`src/stories/art/`): `kit.tsx` chứa dải màu dùng ch
 
 Tạo bằng ElevenLabs, đưa vào repo dưới dạng mp3:
 
-- Giọng tiếng Việt: "Han Nguyen - Warm Southern Storyteller" cho trò chơi, "Phú Hảo" cho truyện, model `eleven_v4`
+- Giọng tiếng Việt: "Han Nguyen - Warm Southern Storyteller" cho trò chơi, "Quang Toan - Deep Vietnamese Storyteller" cho lời kể trò Trái Đất ra đời (`earth-*`, chưa có bản tiếng Anh, tải khi mở trò), "Phú Hảo" cho truyện, model `eleven_v4`
 - Giọng tiếng Anh: "Lila – Upbeat Kids Learning Voice", model `eleven_v4`
 - Nhạc nền: model `eleven_music_v2_5`, không lời, 60 giây, thêm fade 0,4 s / 0,6 s ở hai đầu để lặp lại êm hơn
 

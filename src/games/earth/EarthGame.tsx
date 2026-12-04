@@ -13,7 +13,7 @@
 // three.js chỉ được tải khi mở trò này (EarthScene.ts).
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { playLine, setMusicProvider } from '../../audio/audio'
+import { playLine, preloadLines, setMusicProvider } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import type { GameProps } from '../shared/session'
 import type { EarthHandle } from './EarthScene'
@@ -79,6 +79,11 @@ export function EarthGame(_props: GameProps) {
   useEffect(() => {
     playLine(lang, `earth-${step.id}`)
   }, [lang, step])
+
+  // Tải trước mọi câu kể (hiện chỉ có tiếng Việt) khi mở trò.
+  useEffect(() => {
+    if (lang === 'vi') preloadLines(lang, STEPS.map((s) => `earth-${s.id}`))
+  }, [lang])
 
   // Tên các lớp bên trong theo ngôn ngữ.
   useEffect(() => {
