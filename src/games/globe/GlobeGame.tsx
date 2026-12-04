@@ -9,11 +9,12 @@
 //   Chỗ chạm có vòng sáng lan ra; nước đang được chọn sáng viền nhấp nháy cho tới khi đóng thẻ.
 // Không giới hạn lượt chơi (không có sao, không có màn hình hoàn thành): bé chơi thoả thích.
 //
-// Âm thanh: flags-great, flags-retry. Câu hỏi chưa có giọng đọc (chỉ hiện chữ).
+// Âm thanh: câu hỏi ghép từ globe-this + country-<MÃ> + globe-which + country-<MÃ> (195 nước),
+// flags-great, flags-retry.
 // three.js và hình các nước chỉ được tải khi mở trò (GlobeScene.ts).
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { playLine } from '../../audio/audio'
+import { playLine, playLines, preloadLines } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import { flagSrc, type Country } from '../flag-drive/countries'
 import { GameTop } from '../shared/GameTop'
@@ -59,6 +60,11 @@ export function GlobeGame(_props: GameProps) {
     }
   }, [])
 
+  // Tải sẵn hai đoạn câu hỏi dùng chung; tên nước được tải khi bé chạm vào nước đó.
+  useEffect(() => {
+    void preloadLines(lang, ['globe-this', 'globe-which'])
+  }, [lang])
+
   // Đang hỏi hoặc đang xem thẻ thì quả cầu không tự xoay.
   useEffect(() => {
     globeRef.current?.setIdleSpin(phase.kind === 'explore')
@@ -84,7 +90,11 @@ export function GlobeGame(_props: GameProps) {
     globe.focus(placeOf(country.code), 700)
     setRetry(false)
     if (painted.includes(country.code)) setPhase({ kind: 'reveal', country })
-    else setPhase({ kind: 'ask', country, options: makeChoices(country.code), wrong: null, tries: 0 })
+    else {
+      setPhase({ kind: 'ask', country, options: makeChoices(country.code), wrong: null, tries: 0 })
+      const name = `country-${country.code}`
+      playLines(lang, ['globe-this', name, 'globe-which', name])
+    }
   }
   useLayoutEffect(() => {
     onTap.current = handleTap
