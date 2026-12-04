@@ -1,0 +1,18 @@
+------------------------------------------------------
+LowPoly Models by @Quaternius
+Consider supporting me on Patreon, even $1 helps me a lot!
+
+https://www.patreon.com/quaternius
+-------------------------------------------------------
+
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+
+Các mô hình trong thư mục này lấy từ quaternius.com (CC0), đã chuyển FBX sang GLB, bớt các chuyển động không dùng:
+- Animated Dinosaur Pack: trex, triceratops, stegosaurus, apatosaurus, velociraptor, parasaurolophus
+- Ultimate Animated Animal Pack: cow, deer, fox, horse, stag, wolf
+- Animated Fish Pack: fish1, fish2, fish3
+- Simple Nature Pack: tree1-4, bush1-2, rock1-3

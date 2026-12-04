@@ -9,10 +9,12 @@
 // - Đám mây bụi khí quanh Mặt Trời non, bụi đá gom lại thành Trái Đất, thiên thạch, hành tinh Theia va chạm,
 //   mảnh vỡ gom thành Mặt Trăng, thiên thạch lớn thời khủng long.
 // - Sinh vật (emoji) đứng trên bề mặt, đi theo mảng lục địa khi lục địa trôi.
-// Bé kéo một ngón để xoay Trái Đất, chụm / mở hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ.
+// - Bước 'ground': đứng trên mặt đất của thời kỳ đó (GroundScene.ts), dùng chung bộ vẽ; chuyển cảnh bằng màn tối.
+// Bé kéo một ngón để xoay Trái Đất (ở mặt đất: nhìn quanh), chụm / mở hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ.
 
 import * as THREE from 'three'
 import { sfxOutput } from '../../audio/audio'
+import { createGround, type GroundHandle } from './GroundScene'
 import { buildPlanetData, dirOf, PLATE_COUNT, Plates } from './planetData'
 import {
   ATMO_FRAG,
@@ -28,13 +30,13 @@ import {
   STAR_FRAG,
   STAR_VERT,
 } from './shaders'
-import type { Critter, Look, Spot, StepDef, View } from './story'
+import { CHAPTERS, type Critter, type Look, type Spot, type StepDef, type View } from './story'
 
 export type LayerLabels = { core: string; mantle: string; crust: string }
 
 export type EarthHandle = {
   /** Chuyển sang một bước của câu chuyện (instant: không chuyển cảnh, dùng lúc mở trò). */
-  setStep: (step: StepDef & { look: Look }, instant?: boolean) => void
+  setStep: (step: StepDef & { look: Look; chapter?: number }, instant?: boolean) => void
   /** Chạy lại hoạt cảnh của bước hiện tại. */
   replay: () => void
   setLabels: (labels: LayerLabels) => void
@@ -595,6 +597,23 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   let stepTime = 0 // giây từ đầu bước
   let view: View = 'nebula'
 
+  // Cảnh mặt đất (tạo khi cần) và màn tối để chuyển cảnh.
+  let ground: GroundHandle | null = null
+  let groundOn = false
+  let groundEra = ''
+  let fadeTimer = 0
+  const getGround = () => {
+    if (!ground) {
+      ground = createGround(renderer)
+      ground.resize(width, height)
+      ground.setInsets(insetTop, insetBottom)
+    }
+    return ground
+  }
+  const veil = document.createElement('div')
+  Object.assign(veil.style, { position: 'absolute', inset: '0', background: '#000', opacity: '0', transition: 'opacity 0.35s ease', pointerEvents: 'none' })
+  host.appendChild(veil)
+
   // Máy quay: nhìn về `camLook`, theo hướng `camDir`, cách `camDist` (nội suy theo log để bay mượt).
   const camLook = new THREE.Vector3().copy(SUN_POS)
   const camDir = new THREE.Vector3(0, 0.62, 0.78).normalize()
@@ -686,8 +705,30 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     if (a === 'moonForm') look.moon = 0
   }
 
-  const setStep = (s: StepDef & { look: Look }, instant = false) => {
+  const setStep = (s: StepDef & { look: Look; chapter?: number }, instant = false) => {
     const prevView = view
+    // Mặt đất: tải trước mô hình của thời kỳ này; vào / ra cảnh mặt đất qua màn tối.
+    const chapterId = s.chapter !== undefined ? CHAPTERS[s.chapter]?.id : undefined
+    if (chapterId && CHAPTERS[s.chapter!].steps.some((x) => x.view === 'ground')) getGround().preload(chapterId)
+    const wantGround = s.view === 'ground' && !!chapterId
+    if (wantGround !== groundOn || (wantGround && chapterId !== groundEra)) {
+      const apply = () => {
+        groundOn = wantGround
+        if (wantGround && chapterId) {
+          groundEra = chapterId
+          getGround().setEra(chapterId)
+        }
+      }
+      clearTimeout(fadeTimer)
+      if (instant) apply()
+      else {
+        veil.style.opacity = '1'
+        fadeTimer = window.setTimeout(() => {
+          apply()
+          veil.style.opacity = '0'
+        }, 380)
+      }
+    }
     step = s
     view = s.view
     target = { ...s.look }
@@ -763,6 +804,12 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     pt.x = ev.clientX
     pt.y = ev.clientY
     if (pinch && pointers.size >= 2) {
+      if (groundOn) {
+        const d = pinchDist()
+        ground?.zoom(pinch.d / Math.max(10, d))
+        pinch.d = d
+        return
+      }
       zoom = THREE.MathUtils.clamp((pinch.zoom * pinch.d) / Math.max(10, pinchDist()), 0.45, 2.4)
       return
     }
@@ -771,6 +818,10 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     const dy = ev.clientY - drag.y
     drag.x = ev.clientX
     drag.y = ev.clientY
+    if (groundOn) {
+      ground?.look(dx, dy)
+      return
+    }
     rotateBy(dx, dy)
     vel.set(dx, dy)
     userUntil = performance.now() + USER_HOLD_MS
@@ -782,6 +833,10 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   }
   const onWheel = (ev: WheelEvent) => {
     ev.preventDefault()
+    if (groundOn) {
+      ground?.zoom(Math.exp(ev.deltaY * 0.001))
+      return
+    }
     zoom = THREE.MathUtils.clamp(zoom * Math.exp(ev.deltaY * 0.001), 0.45, 2.4)
   }
   renderer.domElement.addEventListener('pointerdown', onPointerDown)
@@ -804,6 +859,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     applyOffset()
+    ground?.resize(width, height)
     nebulaMat.uniforms.uScale.value = renderer.getPixelRatio() * (height / 800) * 10
   }
   const ro = new ResizeObserver(resize)
@@ -821,6 +877,10 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     timer.update(now)
     const dt = Math.min(0.1, timer.getDelta())
     const time = timer.getElapsed()
+    if (groundOn && ground) {
+      ground.render(dt)
+      return
+    }
     stepTime += dt
     const k = 1 - Math.exp(-dt * LOOK_RATE)
     const action = step?.action
@@ -1155,9 +1215,13 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
       insetTop = top
       insetBottom = bottom
       applyOffset()
+      ground?.setInsets(top, bottom)
     },
     destroy() {
       cancelAnimationFrame(raf)
+      clearTimeout(fadeTimer)
+      ground?.dispose()
+      veil.remove()
       ro.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       renderer.domElement.removeEventListener('pointermove', onPointerMove)
