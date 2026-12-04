@@ -16,6 +16,9 @@ if (location.hash === '#demo-r3f') {
 } else if (location.hash === '#demo-babylon') {
   // /#demo-babylon: màn demo Babylon.js (khu vườn, vật lý Havok); cũng có trên bản build, không có trong danh sách trò.
   import('./demos/babylon/BabylonDemo').then(({ BabylonDemo }) => root.render(<BabylonDemo />))
+} else if (location.hash === '#demo-playcanvas') {
+  // /#demo-playcanvas: màn demo PlayCanvas (thị trấn đồ chơi, lái xe); cũng có trên bản build, không có trong danh sách trò.
+  import('./demos/playcanvas/PlayCanvasDemo').then(({ PlayCanvasDemo }) => root.render(<PlayCanvasDemo />))
 } else if (import.meta.env.DEV && location.hash === '#glyphs') {
   // Bản dev: /#glyphs xem trước nét viết của mọi chữ và số.
   import('./games/writing/GlyphPreview').then(({ GlyphPreview }) => root.render(<GlyphPreview />))
