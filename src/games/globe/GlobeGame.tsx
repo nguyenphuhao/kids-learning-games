@@ -4,6 +4,7 @@
 //   2. Chọn sai: lá cờ lắc, game nhắc "Thử lại nhé!", bé chọn lại.
 //   3. Chọn đúng: lá cờ in lên vùng đất của nước đó trên quả cầu, hiện thẻ có lá cờ, tên nước và
 //      biểu tượng của nước (symbols.ts; nước chưa có biểu tượng thì chỉ có cờ và tên).
+//   Đang xem thẻ thì chạm bất kỳ đâu (quả cầu hay chính thẻ) là đóng thẻ, chơi tiếp.
 //   Chạm lại nước đã in cờ thì mở thẳng thẻ đó, không hỏi lại.
 //   Chỗ chạm có vòng sáng lan ra; nước đang được chọn sáng viền nhấp nháy cho tới khi đóng thẻ.
 // Không giới hạn lượt chơi (không có sao, không có màn hình hoàn thành): bé chơi thoả thích.
@@ -71,6 +72,11 @@ export function GlobeGame(_props: GameProps) {
 
   const handleTap = (tap: TapInfo) => {
     const globe = globeRef.current
+    // Đang xem thẻ: chạm bất kỳ đâu trên quả cầu là đóng thẻ, chơi tiếp.
+    if (phase.kind === 'reveal') {
+      close()
+      return
+    }
     if (!globe || phase.kind !== 'explore') return
     const code = globe.pick(tap)
     const country = code ? countryOf(code) : undefined
@@ -159,7 +165,7 @@ export function GlobeGame(_props: GameProps) {
       )}
 
       {phase.kind === 'reveal' && (
-        <div className="gl-card gl-reveal" role="dialog" aria-label={phase.country.name[lang]}>
+        <div className="gl-card gl-reveal" role="dialog" aria-label={phase.country.name[lang]} onClick={close}>
           <img className="gl-reveal-flag" src={flagSrc(phase.country.code)} alt="" />
           <p className="gl-reveal-name">{phase.country.name[lang]}</p>
           {symbols.length > 0 && (

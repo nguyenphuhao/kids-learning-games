@@ -129,7 +129,7 @@
    Vùng chơi SVG vẫn nằm đúng chỗ trống còn lại (để hình không bị thẻ che), nhưng nền của nó tràn ra
    cả màn hình (overflow: visible, mỗi cảnh vẽ hình nền thật rộng) và nằm dưới các thẻ.
    Cảnh vẽ bằng canvas (khu rừng) thì phủ kín màn hình, các thẻ nổi lên trên.
-   Các trò three.js (Quả địa cầu, Thời tiết vui, Lắp gạch 3D…) có kiểu riêng, không dùng phần này. */
+   Các trò 3D (Quả địa cầu, Thời tiết vui, Lắp gạch 3D…) có kiểu riêng, không dùng phần này. */
 .game-screen.immersive :is(.g-game, .flag-drive) {
   position: absolute;
   inset: 0;

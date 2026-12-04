@@ -1,8 +1,8 @@
-// Trò "Thời tiết vui": sân chơi tự do, không có câu hỏi, sao hay cúp. Cảnh 3D (three.js) phong cảnh tự nhiên
+// Trò "Thời tiết vui": sân chơi tự do, không có câu hỏi, sao hay cúp. Cảnh 3D (Babylon.js) phong cảnh tự nhiên
 // phủ kín màn hình: biển, đồi cỏ, hồ, sông, cây, hoa, núi, mặt trời, mây. Không có nút điều khiển: bé chạm
 // thẳng vào mặt trời, biển, mây, cây, núi, hoa, hồ để thấy nước bốc hơi, mây hình thành, mưa, tuyết, cầu vồng,
 // sấm chớp, gió (xem WeatherScene.ts). Mỗi hiện tượng có một câu giải thích ngắn trên thẻ kính mờ.
-// three.js chỉ được tải khi mở trò này.
+// Babylon.js chỉ được tải khi mở trò này.
 //
 // Âm thanh: weather-<sự kiện> (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ).
 // Tiếng sấm tổng hợp bằng Web Audio.
@@ -31,7 +31,7 @@ export function WeatherGame(_props: GameProps) {
     sayRef.current = say
   })
 
-  // Tạo cảnh 3D một lần (tải three.js khi mở trò), huỷ khi rời trò.
+  // Tạo cảnh 3D một lần (tải Babylon.js khi mở trò), huỷ khi rời trò.
   useEffect(() => {
     let cancelled = false
     let handle: WeatherHandle | null = null
