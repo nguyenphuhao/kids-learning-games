@@ -1,4 +1,5 @@
-// Trò "Thời tiết vui": sân chơi tự do, không có câu hỏi, sao hay cúp. Cảnh 3D (three.js) có biển,
+// Trò "Thời tiết vui": sân chơi tự do, không có câu hỏi, sao hay cúp. Cảnh 3D (three.js, kiểu gạch lắp ghép)
+// phủ kín màn hình; câu giải thích và các nút nổi trên cảnh dạng kính mờ (liquid glass). Cảnh có biển,
 // đồng cỏ, núi; bé chạm mặt trời, biển, mây và bật/tắt nắng, nóng/lạnh, gió để xem nước bốc hơi,
 // mây hình thành, mưa, tuyết, cầu vồng, sấm chớp. Mỗi hiện tượng có một câu giải thích ngắn.
 // three.js chỉ được tải khi mở trò này (xem WeatherScene.ts).
@@ -10,7 +11,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine } from '../../audio/audio'
 import { sfxPop } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
-import { GameTop } from '../shared/GameTop'
 import type { GameProps } from '../shared/session'
 import type { WeatherEvent, WeatherHandle, WeatherState } from './WeatherScene'
 import './weather.css'
@@ -89,25 +89,27 @@ export function WeatherGame(_props: GameProps) {
   const text = t.weather.lines[line]
 
   return (
-    <div className="g-game wt-game">
-      <GameTop text={text} onReplay={() => playLine(lang, `weather-${line}`)} level="easy" onLevel={() => {}} levels={[]} />
+    <div className="wt-game">
+      <div ref={hostRef} className="wt-canvas" />
 
-      <div className="g-scene wt-scene">
-        <div ref={hostRef} className="wt-canvas" />
-        <div className="wt-tools" role="group">
-          <button type="button" className={state.sun ? 'on' : ''} aria-pressed={state.sun} onClick={toggleSun}>
-            <span aria-hidden="true">{state.sun ? '☀️' : '🌥️'}</span>
-            <small>{state.sun ? t.weather.sunOn : t.weather.sunOff}</small>
-          </button>
-          <button type="button" className={state.cold ? 'on cold' : ''} aria-pressed={state.cold} onClick={toggleCold}>
-            <span aria-hidden="true">{state.cold ? '❄️' : '🌡️'}</span>
-            <small>{state.cold ? t.weather.cold : t.weather.warm}</small>
-          </button>
-          <button type="button" className={state.wind ? 'on' : ''} aria-pressed={state.wind} onClick={toggleWind}>
-            <span aria-hidden="true">💨</span>
-            <small>{state.wind ? t.weather.windOn : t.weather.windOff}</small>
-          </button>
-        </div>
+      <button type="button" className="glass wt-prompt" onClick={() => playLine(lang, `weather-${line}`)} aria-label={t.common.replay} aria-live="polite">
+        <span className="wt-speaker" aria-hidden="true">🔊</span>
+        <span>{text}</span>
+      </button>
+
+      <div className="glass wt-tools" role="group">
+        <button type="button" className={state.sun ? 'on' : ''} aria-pressed={state.sun} onClick={toggleSun}>
+          <span aria-hidden="true">{state.sun ? '☀️' : '🌥️'}</span>
+          <small>{state.sun ? t.weather.sunOn : t.weather.sunOff}</small>
+        </button>
+        <button type="button" className={state.cold ? 'on cold' : ''} aria-pressed={state.cold} onClick={toggleCold}>
+          <span aria-hidden="true">{state.cold ? '❄️' : '🌡️'}</span>
+          <small>{state.cold ? t.weather.cold : t.weather.warm}</small>
+        </button>
+        <button type="button" className={state.wind ? 'on' : ''} aria-pressed={state.wind} onClick={toggleWind}>
+          <span aria-hidden="true">💨</span>
+          <small>{state.wind ? t.weather.windOn : t.weather.windOff}</small>
+        </button>
       </div>
     </div>
   )

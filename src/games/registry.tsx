@@ -22,6 +22,8 @@ export type GameDef = {
   color: string
   icon: ReactNode
   component: ComponentType<GameProps>
+  /** Phần chơi phủ kín màn hình, các nút nổi trên cảnh (xem PlayScreen). */
+  immersive?: boolean
 }
 
 // Biểu tượng vẽ bằng SVG.
@@ -175,7 +177,7 @@ const weatherIcon = (
 )
 
 export const GAMES: GameDef[] = [
-  { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame },
+  { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },
   { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame },
