@@ -37,12 +37,34 @@ const full = JSON.parse(await readFile(fullPath, 'utf8'))
 
 const round = (n) => Math.round(n * 100) / 100
 
+const flat = (ring) => {
+  const out = []
+  for (const [x, y] of ring) {
+    const rx = round(x)
+    const ry = round(y)
+    if (out.length && out[out.length - 2] === rx && out[out.length - 1] === ry) continue
+    out.push(rx, ry)
+  }
+  return out
+}
+const polysOf = (geometry) => (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)
+
+// Nước giữ lại mọi đảo (kể cả đảo rất nhỏ bị mất khi rút gọn): lấy thêm các đảo từ dữ liệu gốc.
+// Việt Nam: giữ quần đảo Hoàng Sa, Trường Sa, đảo Phú Quốc, Côn Đảo…
+const KEEP_ALL_ISLANDS = ['VN']
+
 const shapes = []
 for (const f of simplified.features) {
   if (!f.geometry) continue
   const code = f.properties.ISO_A2_EH
-  const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
-  shapes.push([codes.has(code) ? code : '', polys.map((rings) => rings.map((ring) => ring.flatMap(([x, y]) => [round(x), round(y)])))])
+  const polys = polysOf(f.geometry).map((rings) => rings.map(flat))
+  if (KEEP_ALL_ISLANDS.includes(code)) {
+    const source = full.features.find((g) => g.properties.ISO_A2_EH === code)
+    // Phần lớn nhất của dữ liệu gốc là đất liền (đã có bản rút gọn); các phần còn lại là đảo.
+    const parts = polysOf(source.geometry).sort((a, b) => b[0].length - a[0].length).slice(1)
+    for (const rings of parts) polys.push([flat(rings[0])])
+  }
+  shapes.push([codes.has(code) ? code : '', polys])
 }
 
 const labels = {}

@@ -101,10 +101,11 @@ Trong trò ghép cờ, mảnh nhiễu cắt từ cờ nước khác (cùng nhóm
 
 - 195 nước: 193 nước thành viên Liên Hợp Quốc và 2 quan sát viên (Vatican, Palestine). Danh sách thành viên đối chiếu với Wikidata. Gồm 100 nước của trò Lái xe tìm cờ và 95 nước thêm trong `src/games/globe/countries.ts`.
 - Giọng đọc: chỉ 100 nước cũ có câu "Lấy cờ …" (`flags-find-<MÃ>`); 95 nước thêm chưa có giọng đọc, chỉ hiện chữ. Mức Khó chưa có câu đọc đề bài. Dùng lại `flags-great`, `flags-retry`.
-- Bản đồ: Natural Earth (public domain), bản theo quan điểm Việt Nam (`ne_10m_admin_0_countries_vnm.geojson`), rút gọn bằng mapshaper. Đảo nhỏ dưới 300 km² bị bỏ khi rút gọn; nước quá nhỏ (Vatican, Tuvalu…) vẽ thành chấm tròn. Cách tạo lại dữ liệu ghi ở đầu `scripts/build-globe-data.mjs`.
+- Bản đồ: Natural Earth (public domain), bản theo quan điểm Việt Nam (`ne_10m_admin_0_countries_vnm.geojson`), rút gọn bằng mapshaper. Đảo nhỏ dưới 300 km² bị bỏ khi rút gọn, trừ đảo của Việt Nam: giữ đủ (Hoàng Sa, Trường Sa, Phú Quốc, Côn Đảo…), lấy từ dữ liệu gốc. Đảo và nước quá nhỏ (Vatican, Tuvalu…) vẽ thêm chấm tròn để nhìn thấy. Cách tạo lại dữ liệu ghi ở đầu `scripts/build-globe-data.mjs`.
 - Cờ cắm ở điểm đặt nhãn của nước (LABEL_X, LABEL_Y của Natural Earth). Các lá cờ trong một câu cách nhau ít nhất 18° và không có cặp cờ dễ nhầm.
 - Mức Khó: chạm trong hình nước đó, hoặc cách điểm đặt nhãn không quá 30 điểm ảnh trên màn hình (để chạm được nước nhỏ), là đúng.
-- Không phóng to; trục nghiêng giới hạn khoảng 66° để quả cầu không lật ngược. Ở mức Dễ, Vừa, bé không chạm 5 giây thì quả cầu tự xoay chậm. Cờ ở mặt sau quả cầu mờ dần và không chạm được.
+- Kéo một ngón để xoay tự do theo mọi hướng (lật qua hai cực được); chụm / mở hai ngón (máy tính: con lăn chuột) để phóng to tới 4 lần. Ở mức Dễ, Vừa, bé không chạm 5 giây thì quả cầu tự xoay chậm quanh trục Bắc–Nam. Cờ ở mặt sau quả cầu mờ dần và không chạm được.
+- Màn chơi toàn màn hình: quả cầu phủ cả màn, các nút (←, chia sẻ, nhạc), câu hỏi, mức chơi, sao và lá cờ cần tìm (mức Khó) nổi lên trên dạng kính mờ (liquid glass). Kiểu này chỉ áp dụng cho trò quả địa cầu (`globe.css`).
 - three.js và hình các nước chỉ tải khi mở trò.
 
 ### Lái xe tìm cờ

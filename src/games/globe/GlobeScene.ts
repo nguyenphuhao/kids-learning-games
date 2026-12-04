@@ -3,8 +3,8 @@
 //
 // - Bề mặt quả cầu là một ảnh bản đồ (phép chiếu trụ đều) vẽ lên canvas từ world.json: biển xanh,
 //   mỗi nước một màu nhạt, đường biên trắng. Nước quá nhỏ (không còn hình sau khi rút gọn) vẽ thành chấm.
-// - Bé kéo một ngón để xoay quả cầu (có quán tính), không phóng to. Trục nghiêng bị giới hạn để
-//   quả cầu không bị lật ngược.
+// - Kéo một ngón để xoay quả cầu tự do theo mọi hướng (có quán tính). Chụm / mở hai ngón (hoặc con lăn
+//   chuột) để phóng to, thu nhỏ.
 // - Cờ cắm trên quả cầu là sprite (luôn quay mặt về phía bé), cắm ở điểm đặt nhãn của nước.
 // - Chạm (không kéo) thì báo cho React: lá cờ được chạm (nếu có) và điểm trên quả cầu.
 
@@ -50,7 +50,7 @@ export type GlobeHandle = {
 const RADIUS = 1
 const CAMERA_Z = 3.4
 const FIT_MARGIN = 1.16 // chừa chỗ quanh quả cầu cho cờ cắm ở mép
-const MAX_TILT = 1.15 // rad, khoảng 66°
+const MAX_ZOOM = 4 // phóng to gần nhất (ảnh bản đồ còn đủ nét)
 const TAP_MOVE = 10 // điểm ảnh: di chuyển ít hơn chừng này thì coi là chạm
 const NEAR_PX = 30 // chạm cách điểm nhãn chừng này điểm ảnh vẫn tính là trúng (nước nhỏ)
 const IDLE_MS = 5000
@@ -61,6 +61,7 @@ const BORDER = 'rgba(255,255,255,0.9)'
 const PALETTE = ['#ffd27f', '#a5d6a7', '#f8bbd0', '#ffe082', '#b39ddb', '#80cbc4', '#ffab91', '#c5e1a5', '#90caf9', '#fff59d']
 
 const DEG = Math.PI / 180
+const ISLAND_DEG = 0.25 // đảo nhỏ hơn chừng này độ thì vẽ thêm chấm
 
 /** Toạ độ (kinh độ, vĩ độ) → điểm trên mặt cầu, khớp cách three.js trải ảnh lên SphereGeometry. */
 function toVector(place: Place, r = RADIUS): THREE.Vector3 {
@@ -138,12 +139,28 @@ function drawMap(width: number, labels: Record<string, number[]>): HTMLCanvasEle
   ctx.lineWidth = Math.max(1, width / 2048)
   ctx.strokeStyle = BORDER
   const drawn = new Set<string>()
+  const islandDot = width / 1600
   for (const [code, polys] of SHAPES) {
     path(polys)
     ctx.fillStyle = code ? colorOf(code) : OTHER_LAND
     ctx.fill('evenodd')
     ctx.stroke()
     if (code) drawn.add(code)
+    // Đảo quá nhỏ so với ảnh (như quần đảo Hoàng Sa, Trường Sa): vẽ thêm chấm tròn để nhìn thấy.
+    if (!code) continue
+    for (const rings of polys) {
+      const ring = rings[0]
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+      for (let i = 0; i < ring.length; i += 2) {
+        minX = Math.min(minX, ring[i]); maxX = Math.max(maxX, ring[i])
+        minY = Math.min(minY, ring[i + 1]); maxY = Math.max(maxY, ring[i + 1])
+      }
+      if (maxX - minX > ISLAND_DEG || maxY - minY > ISLAND_DEG) continue
+      ctx.beginPath()
+      ctx.arc(((minX + maxX) / 2 + 180) * sx, (90 - (minY + maxY) / 2) * sy, islandDot, 0, Math.PI * 2)
+      ctx.fillStyle = colorOf(code)
+      ctx.fill()
+    }
   }
   // Nước quá nhỏ: vẽ một chấm để bé thấy và chạm được.
   const dot = width / 700
@@ -239,17 +256,32 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
   ring.visible = false
   group.add(ring)
 
-  let yaw = 0
-  let tilt = 0.25
-  let vYaw = 0
-  let vTilt = 0
-  let tween: null | { from: [number, number]; to: [number, number]; start: number; ms: number } = null
+  // Hướng quả cầu là một quaternion: xoay tự do theo mọi hướng (lật qua hai cực được).
+  const orient = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, 0, 0, 'XYZ'))
+  /** Vận tốc xoay (rad mỗi khung hình) quanh trục X, Y của camera, cho quán tính sau khi thả tay. */
+  const spin = new THREE.Vector2()
+  let tween: null | { from: THREE.Quaternion; to: THREE.Quaternion; start: number; ms: number } = null
   let flags: FlagSprite[] = []
   let idleSpin = false
   let lastTouch = performance.now()
   let pulseStart = 0
+  /** Mức phóng to: 1 = cả quả cầu vừa khung, MAX_ZOOM = gần nhất. */
+  let zoom = 1
+  let fitDistance = CAMERA_Z
 
-  const applyRotation = () => group.rotation.set(tilt, yaw, 0, 'XYZ')
+  const applyRotation = () => group.quaternion.copy(orient)
+
+  /** Xoay quả cầu theo trục (ax, ay, 0) của camera một góc `angle`. */
+  const rotateBy = (ax: number, ay: number, angle: number) => {
+    if (angle === 0) return
+    const axis = new THREE.Vector3(ax, ay, 0).normalize()
+    orient.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle)).normalize()
+  }
+
+  const applyZoom = () => {
+    zoom = Math.max(1, Math.min(MAX_ZOOM, zoom))
+    camera.position.z = RADIUS + (fitDistance - RADIUS) / zoom
+  }
 
   // ---------- Kích thước ----------
   let width = 1
@@ -262,7 +294,8 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
     // Lùi camera cho quả cầu (kể cả cờ cắm ở mép) vừa cả chiều cao lẫn chiều ngang của khung.
     const halfV = (camera.fov * DEG) / 2
     const halfH = Math.atan(Math.tan(halfV) * camera.aspect)
-    camera.position.z = (RADIUS * FIT_MARGIN) / Math.sin(Math.min(halfV, halfH))
+    fitDistance = (RADIUS * FIT_MARGIN) / Math.sin(Math.min(halfV, halfH))
+    applyZoom()
     camera.updateProjectionMatrix()
   }
   const observer = new ResizeObserver(resize)
@@ -279,6 +312,9 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
   let drag: null | { id: number; x: number; y: number; startX: number; startY: number; moved: boolean; t: number } = null
+  /** Các ngón đang chạm (để nhận biết chụm/mở hai ngón). */
+  const pointers = new Map<number, { x: number; y: number }>()
+  let pinch: null | { dist: number; zoom: number } = null
 
   const toNdc = (x: number, y: number) => ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1)
 
@@ -299,49 +335,78 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
     onTap({ flag, place, x, y })
   }
 
-  const onDown = (e: PointerEvent) => {
-    if (drag) return
-    canvas.setPointerCapture(e.pointerId)
+  const local = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect()
-    const x = e.clientX - r.left
-    const y = e.clientY - r.top
-    drag = { id: e.pointerId, x, y, startX: x, startY: y, moved: false, t: performance.now() }
-    vYaw = 0
-    vTilt = 0
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  const pinchDistance = () => {
+    const [a, b] = [...pointers.values()]
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
+
+  const onDown = (e: PointerEvent) => {
+    canvas.setPointerCapture(e.pointerId)
+    const { x, y } = local(e)
+    pointers.set(e.pointerId, { x, y })
+    spin.set(0, 0)
     tween = null
     lastTouch = performance.now()
+    if (pointers.size === 2) {
+      // Ngón thứ hai: chuyển sang phóng to / thu nhỏ, không tính là chạm.
+      pinch = { dist: Math.max(1, pinchDistance()), zoom }
+      if (drag) drag.moved = true
+      return
+    }
+    if (pointers.size === 1) drag = { id: e.pointerId, x, y, startX: x, startY: y, moved: false, t: performance.now() }
   }
 
   const onMove = (e: PointerEvent) => {
+    if (!pointers.has(e.pointerId)) return
+    const { x, y } = local(e)
+    pointers.set(e.pointerId, { x, y })
+    lastTouch = performance.now()
+    if (pinch && pointers.size >= 2) {
+      zoom = pinch.zoom * (pinchDistance() / pinch.dist)
+      applyZoom()
+      return
+    }
     if (!drag || e.pointerId !== drag.id) return
-    const r = canvas.getBoundingClientRect()
-    const x = e.clientX - r.left
-    const y = e.clientY - r.top
     if (!drag.moved && Math.hypot(x - drag.startX, y - drag.startY) < TAP_MOVE) return
     drag.moved = true
-    const k = radPerPixel()
-    const dYaw = (x - drag.x) * k
-    const dTilt = (y - drag.y) * k
+    const dx = x - drag.x
+    const dy = y - drag.y
+    const angle = Math.hypot(dx, dy) * radPerPixel()
+    rotateBy(dy, dx, angle)
     const now = performance.now()
-    const dt = Math.max(1, now - drag.t)
-    yaw += dYaw
-    tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, tilt + dTilt))
-    vYaw = (dYaw / dt) * 16
-    vTilt = (dTilt / dt) * 16
+    const scale = 16 / Math.max(1, now - drag.t)
+    spin.set(dy, dx).normalize().multiplyScalar(angle * scale)
     drag.x = x
     drag.y = y
     drag.t = now
-    lastTouch = now
   }
 
   const onUp = (e: PointerEvent) => {
+    if (!pointers.delete(e.pointerId)) return
+    lastTouch = performance.now()
+    if (pinch) {
+      if (pointers.size < 2) pinch = null
+      // Còn một ngón: kéo tiếp từ chỗ ngón đó, không tính là chạm.
+      const rest = [...pointers.entries()][0]
+      drag = rest ? { id: rest[0], x: rest[1].x, y: rest[1].y, startX: rest[1].x, startY: rest[1].y, moved: true, t: performance.now() } : null
+      spin.set(0, 0)
+      return
+    }
     if (!drag || e.pointerId !== drag.id) return
     if (!drag.moved) tapAt(drag.startX, drag.startY)
-    if (performance.now() - drag.t > 80) {
-      vYaw = 0
-      vTilt = 0
-    }
+    if (performance.now() - drag.t > 80) spin.set(0, 0)
     drag = null
+  }
+
+  // Con lăn chuột / bàn di chuột (máy tính): phóng to, thu nhỏ.
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault()
+    zoom *= Math.exp(-e.deltaY * 0.0015)
+    applyZoom()
     lastTouch = performance.now()
   }
 
@@ -349,10 +414,16 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onUp)
+  canvas.addEventListener('wheel', onWheel, { passive: false })
 
   // ---------- Vòng lặp vẽ ----------
   const FLAG_W = 0.3
-  const flagScale = (s: number) => new THREE.Vector3(FLAG_W * s, FLAG_W * (300 / 256) * s, 1)
+  // Phóng to thì cờ (tính theo kích thước thật trên quả cầu) nhỏ lại, để trên màn hình cờ gần như giữ cỡ.
+  const zoomShrink = () => Math.max(0.3, (camera.position.z - RADIUS) / (fitDistance - RADIUS))
+  const flagScale = (s: number) => {
+    const k = FLAG_W * s * zoomShrink()
+    return new THREE.Vector3(k, k * (300 / 256), 1)
+  }
   let frame = 0
   const tmp = new THREE.Vector3()
   const tick = (now: number) => {
@@ -360,17 +431,15 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
     if (tween) {
       const p = Math.min(1, (now - tween.start) / tween.ms)
       const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2
-      yaw = tween.from[0] + (tween.to[0] - tween.from[0]) * e
-      tilt = tween.from[1] + (tween.to[1] - tween.from[1]) * e
+      orient.slerpQuaternions(tween.from, tween.to, e)
       if (p >= 1) tween = null
-    } else if (!drag) {
-      yaw += vYaw
-      tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, tilt + vTilt))
-      vYaw *= 0.94
-      vTilt *= 0.94
-      if (Math.abs(vYaw) < 1e-5) vYaw = 0
-      if (Math.abs(vTilt) < 1e-5) vTilt = 0
-      if (idleSpin && now - lastTouch > IDLE_MS && vYaw === 0) yaw += 0.0025
+    } else if (!drag && !pinch) {
+      rotateBy(spin.x, spin.y, spin.length())
+      spin.multiplyScalar(0.94)
+      if (spin.length() < 1e-5) spin.set(0, 0)
+      // Tự xoay chậm quanh trục Bắc–Nam của quả cầu.
+      if (idleSpin && now - lastTouch > IDLE_MS && spin.x === 0 && spin.y === 0)
+        orient.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.0025))
     }
     applyRotation()
 
@@ -384,6 +453,7 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
 
     for (const f of flags) {
       const a = f.anim
+      if (!a || a.kind !== 'bounce') f.sprite.scale.copy(flagScale(1))
       if (!a) continue
       const t = (now - a.start) / 1000
       if (a.kind === 'shake') {
@@ -400,7 +470,7 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
 
     if (ring.visible) {
       const t = ((now - pulseStart) / 900) % 1
-      ring.scale.setScalar(1 + t * 1.6)
+      ring.scale.setScalar((1 + t * 1.6) * zoomShrink())
       ;(ring.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t)
     }
 
@@ -434,15 +504,11 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       }
     },
     focus(place, ms = 900) {
+      // Hướng đích: điểm này ở giữa, cực Bắc hướng lên trên.
       const v = toVector(place)
-      let to = -Math.atan2(v.x, v.z)
-      // Xoay theo đường ngắn nhất.
-      while (to - yaw > Math.PI) to -= Math.PI * 2
-      while (to - yaw < -Math.PI) to += Math.PI * 2
-      const toTilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, place.lat * DEG))
-      vYaw = 0
-      vTilt = 0
-      tween = { from: [yaw, tilt], to: [to, toTilt], start: performance.now(), ms }
+      const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(place.lat * DEG, -Math.atan2(v.x, v.z), 0, 'XYZ'))
+      spin.set(0, 0)
+      tween = { from: orient.clone(), to, start: performance.now(), ms }
       lastTouch = performance.now()
     },
     shake(code) {
@@ -460,7 +526,7 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       }
       const v = toVector(place, RADIUS * 1.003)
       ring.position.copy(v)
-      ring.lookAt(v.clone().multiplyScalar(2))
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v.clone().normalize())
       ring.visible = true
       pulseStart = performance.now()
     },
@@ -487,6 +553,7 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onUp)
+      canvas.removeEventListener('wheel', onWheel)
       clearFlags()
       map.dispose()
       globe.geometry.dispose()
