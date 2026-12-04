@@ -6,14 +6,15 @@
 //
 // Thẻ chữ ở trên: tên thời kỳ, mốc thời gian, câu kể (chạm vào thẻ để xem lại hoạt cảnh và nghe lại).
 // Thanh dưới: nút lùi / tiếp và dải các thời kỳ (chạm để nhảy tới). Phím ← → trên máy tính.
+// Sau khi bấm Play, đọc xong mỗi bước thì tự sang bước tiếp.
 // Kéo một ngón để xoay Trái Đất, chụm / mở hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ.
 //
-// Âm thanh: earth-<bước> (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ). Nhạc nền riêng cho từng thời kỳ,
-// tổng hợp bằng Web Audio (earthMusic.ts), bật / tắt bằng nút nhạc.
+// Âm thanh: earth-<bước> (tiếng Việt và tiếng Anh; thiếu file thì chỉ hiện chữ), bắt đầu khi bé bấm nút Play lớn giữa
+// màn hình. Nhạc nền: 5 bài theo nhóm thời kỳ (earthMusic.ts), bật / tắt bằng nút nhạc.
 // three.js chỉ được tải khi mở trò này (EarthScene.ts).
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { playLine, setMusicProvider } from '../../audio/audio'
+import { playLine, preloadLines, setMusicProvider } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import type { GameProps } from '../shared/session'
 import type { EarthHandle } from './EarthScene'
@@ -21,10 +22,17 @@ import { createEarthMusic } from './earthMusic'
 import { CHAPTERS, firstStepOf, STEPS } from './story'
 import './earth.css'
 
+/** Nghỉ sau khi đọc xong câu kể rồi mới tự sang bước tiếp. */
+const AUTO_PAUSE_MS = 2500
+/** Mỗi bước hiện ít nhất chừng này (cho hoạt cảnh chạy xong, và khi không có file giọng đọc). */
+const AUTO_MIN_MS = 7000
+
 export function EarthGame(_props: GameProps) {
   const { lang, t } = useLanguage()
   const [index, setIndex] = useState(0)
   const [ready, setReady] = useState(false)
+  // Lời kể chỉ bắt đầu khi bé bấm nút Play lớn giữa màn hình.
+  const [started, setStarted] = useState(false)
   const hostRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLButtonElement>(null)
@@ -76,9 +84,29 @@ export function EarthGame(_props: GameProps) {
     firstStep.current = false
   }, [ready, step])
 
+  // Đọc câu kể của bước; đọc xong thì nghỉ một chút rồi tự sang bước tiếp (bước cuối thì dừng).
+  // Chạm thẻ chữ (replay) đọc lại từ đầu và tính giờ lại.
+  const [playKey, setPlayKey] = useState(0)
   useEffect(() => {
-    playLine(lang, `earth-${step.id}`)
-  }, [lang, step])
+    if (!started) return
+    const t0 = performance.now()
+    let timer = 0
+    let alive = true
+    playLine(lang, `earth-${step.id}`, () => {
+      if (!alive || last) return
+      const wait = Math.max(AUTO_PAUSE_MS, t0 + AUTO_MIN_MS - performance.now())
+      timer = window.setTimeout(() => setIndex((i) => Math.min(STEPS.length - 1, i + 1)), wait)
+    })
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [lang, step, started, last, playKey])
+
+  // Tải trước mọi câu kể của ngôn ngữ đang chọn khi mở trò.
+  useEffect(() => {
+    preloadLines(lang, STEPS.map((s) => `earth-${s.id}`))
+  }, [lang])
 
   // Tên các lớp bên trong theo ngôn ngữ.
   useEffect(() => {
@@ -129,9 +157,16 @@ export function EarthGame(_props: GameProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Bấm Play: chạy lại hoạt cảnh của bước đầu cho khớp với lời kể.
+  const start = () => {
+    sceneRef.current?.replay()
+    setStarted(true)
+  }
+
   const replay = () => {
     sceneRef.current?.replay()
-    playLine(lang, `earth-${step.id}`)
+    if (started) setPlayKey((k) => k + 1)
+    else setStarted(true)
   }
 
   return (
@@ -189,6 +224,14 @@ export function EarthGame(_props: GameProps) {
           {last ? '↺' : '▶'}
         </button>
       </div>
+
+      {!started && (
+        <div className="ea-start">
+          <button type="button" className="glass ea-play" onClick={start} disabled={!ready} aria-label={t.earth.start}>
+            <span aria-hidden="true">▶</span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }

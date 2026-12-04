@@ -34,6 +34,8 @@ export type BrickHandle = {
   setGuides: (guides: Omit<Brick, 'id'>[], pulse: boolean) => void
   /** Ảnh PNG nhỏ (nền trong suốt) của một mô hình, dùng cho ảnh mẫu. */
   picture: (bricks: Omit<Brick, 'id'>[], grid: number, size?: number) => string
+  /** Hình từng viên gạch cho khay (mỗi viên một ảnh, nền trong suốt). */
+  icons: (list: Pick<Brick, 'type' | 'rot' | 'color'>[], size?: number) => string[]
   /** Công cụ đang dùng và viên gạch sẽ lắp (loại, hướng xoay, màu). */
   setTool: (tool: Tool, typeId: string, rot: number, color: string) => void
   setInsets: (insets: Insets) => void
@@ -84,38 +86,153 @@ function studsAt(cells: [number, number][], top: number): THREE.BufferGeometry[]
   })
 }
 
+/** Hộp bo góc, đáy đặt ở y0. */
+function box(w: number, h: number, d: number, x = 0, y0 = 0, z = 0): THREE.BufferGeometry {
+  const g = new RoundedBoxGeometry(w, h, d, 2, Math.min(0.04, w / 3, h / 3, d / 3))
+  g.translate(x, y0 + h / 2, z)
+  return clean(g)
+}
+
+/** Đùn một hình vẽ trong mặt phẳng (x, y) theo trục z, đặt giữa theo z. */
+function extrudeXY(shape: THREE.Shape, depth: number): THREE.BufferGeometry {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 20 })
+  g.translate(0, 0, -depth / 2)
+  g.computeVertexNormals()
+  return clean(g)
+}
+
+/**
+ * Đùn một mặt cắt dọc (trục z, y) theo trục x, đặt giữa theo x. Mặt cắt cho bằng toạ độ z thật:
+ * z âm là phía sau, z dương là phía trước.
+ */
+function extrudeZY(points: [number, number][], width: number): THREE.BufferGeometry {
+  // Vẽ trong mặt phẳng (−z, y) rồi xoay quanh trục y để đùn theo trục x.
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)))
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false })
+  g.rotateY(Math.PI / 2)
+  g.translate(-width / 2, 0, 0)
+  g.computeVertexNormals()
+  return clean(g)
+}
+
+/** Trụ tròn nằm ngang theo trục x, tâm ở độ cao y. */
+function cylinderX(r: number, length: number, y: number, segments = 28): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r, r, length, segments)
+  g.rotateZ(Math.PI / 2)
+  g.translate(0, y, 0)
+  return clean(g)
+}
+
 /** Hình một loại gạch (chưa xoay), gốc ở giữa đáy. */
 function brickGeometry(t: BrickType): THREE.BufferGeometry {
-  const hh = t.h * PLATE_H
+  const hh = t.h * PLATE_H - 0.02
+  const w = t.w - GAP
+  const d = t.d - GAP
   const cells: [number, number][] = []
   for (let i = 0; i < t.w; i++) for (let j = 0; j < t.d; j++) cells.push([i - t.w / 2 + 0.5, j - t.d / 2 + 0.5])
   const parts: THREE.BufferGeometry[] = []
-  if (t.kind === 'round') {
-    const c = new THREE.CylinderGeometry(0.47, 0.47, hh - 0.02, 28)
-    c.translate(0, hh / 2, 0)
-    parts.push(clean(c), ...studsAt(cells, hh - 0.02))
-  } else if (t.kind === 'slope') {
-    // Mặt dốc quay về phía +z; hàng núm phía sau (z âm) giữ nguyên chiều cao.
-    const d = t.d - GAP
-    const w = t.w - GAP
-    const low = PLATE_H
-    const shape = new THREE.Shape([
-      new THREE.Vector2(d / 2, 0),
-      new THREE.Vector2(-d / 2, 0),
-      new THREE.Vector2(-d / 2, low),
-      new THREE.Vector2(d / 2 - 1, hh - 0.02),
-      new THREE.Vector2(d / 2, hh - 0.02),
-    ])
-    const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false })
-    // Hình vẽ trong mặt phẳng (−z, y) rồi đùn theo trục x.
-    g.rotateY(Math.PI / 2)
-    g.translate(-w / 2, 0, 0)
-    g.computeVertexNormals()
-    parts.push(clean(g), ...studsAt(cells.filter(([, z]) => z < -t.d / 2 + 1), hh - 0.02))
-  } else {
-    const box = new RoundedBoxGeometry(t.w - GAP, hh - 0.02, t.d - GAP, 2, 0.04)
-    box.translate(0, (hh - 0.02) / 2, 0)
-    parts.push(clean(box), ...studsAt(cells, hh - 0.02))
+  switch (t.kind) {
+    case 'round': {
+      const c = new THREE.CylinderGeometry(Math.min(t.w, t.d) / 2 - 0.03, Math.min(t.w, t.d) / 2 - 0.03, hh, 36)
+      c.translate(0, hh / 2, 0)
+      parts.push(clean(c), ...studsAt(cells, hh))
+      break
+    }
+    case 'cone': {
+      const c = new THREE.CylinderGeometry(0.24, 0.47, hh, 28)
+      c.translate(0, hh / 2, 0)
+      const s = new THREE.CylinderGeometry(0.17, 0.17, STUD_H, 16)
+      s.translate(0, hh + STUD_H / 2, 0)
+      parts.push(clean(c), clean(s))
+      break
+    }
+    case 'slope': {
+      // Mặt dốc quay về phía +z; hàng núm phía sau (z âm) giữ nguyên chiều cao.
+      parts.push(
+        extrudeZY([[-d / 2, 0], [d / 2, 0], [d / 2, PLATE_H], [-d / 2 + 1, hh], [-d / 2, hh]], w),
+        ...studsAt(cells.filter(([, z]) => z < -t.d / 2 + 1), hh),
+      )
+      break
+    }
+    case 'slopeInv': {
+      // Dốc ngược: mặt trên phẳng đủ núm, mặt dốc ở dưới, chân chỉ chạm hàng sau.
+      parts.push(
+        extrudeZY([[-d / 2, 0], [-d / 2 + 1, 0], [d / 2, hh - PLATE_H], [d / 2, hh], [-d / 2, hh]], w),
+        ...studsAt(cells, hh),
+      )
+      break
+    }
+    case 'peak': {
+      // Mái nhọn: sống mái chạy theo trục x, hai mặt dốc xuống phía trước và phía sau.
+      parts.push(extrudeZY([[-d / 2, 0], [d / 2, 0], [d / 2, PLATE_H], [0, hh], [-d / 2, PLATE_H]], w))
+      break
+    }
+    case 'arch': {
+      // Vòm: chân rộng 1 núm ở hai đầu, lỗ vòm hình bầu dục ở giữa, phía trên dày 1 tấm.
+      const a = (t.w - 2) / 2 + GAP / 2
+      const ry = hh - PLATE_H
+      const shape = new THREE.Shape()
+      shape.moveTo(-w / 2, 0)
+      shape.lineTo(-a, 0)
+      for (let i = 0; i <= 24; i++) {
+        const th = Math.PI - (i / 24) * Math.PI
+        shape.lineTo(a * Math.cos(th), ry * Math.sin(th))
+      }
+      shape.lineTo(w / 2, 0)
+      shape.lineTo(w / 2, hh)
+      shape.lineTo(-w / 2, hh)
+      shape.closePath()
+      parts.push(extrudeXY(shape, d), ...studsAt(cells, hh))
+      break
+    }
+    case 'window': {
+      // Khung cửa sổ hai ô kính (để trống), song cửa ở giữa.
+      const f = 0.14
+      const shape = new THREE.Shape([
+        new THREE.Vector2(-w / 2, 0),
+        new THREE.Vector2(w / 2, 0),
+        new THREE.Vector2(w / 2, hh),
+        new THREE.Vector2(-w / 2, hh),
+      ])
+      for (const side of [-1, 1]) {
+        const x0 = side < 0 ? -w / 2 + f : 0.05
+        const x1 = side < 0 ? -0.05 : w / 2 - f
+        shape.holes.push(
+          new THREE.Path([new THREE.Vector2(x0, f), new THREE.Vector2(x1, f), new THREE.Vector2(x1, hh - f), new THREE.Vector2(x0, hh - f)]),
+        )
+      }
+      parts.push(extrudeXY(shape, d * 0.6), box(w, 0.06, d, 0, hh - 0.06), ...studsAt(cells, hh))
+      break
+    }
+    case 'fence': {
+      // Hàng rào: đế mỏng, cọc ở mỗi núm, hai thanh ngang. Không có núm trên đỉnh.
+      parts.push(box(w, PLATE_H - 0.02, d, 0, 0))
+      for (const [x] of cells) parts.push(box(0.18, hh - PLATE_H, 0.18, x, PLATE_H - 0.02))
+      parts.push(box(w, 0.14, 0.12, 0, PLATE_H + 0.35), box(w, 0.14, 0.12, 0, hh - 0.16))
+      break
+    }
+    case 'wheel': {
+      // Bánh xe dựng đứng, trục quay theo x; lốp to, moay-ơ nhô ra hai bên.
+      const r = t.d / 2 - 0.03
+      parts.push(cylinderX(r, w * 0.9, r + 0.01, 40), cylinderX(r * 0.45, w, r + 0.01, 24), cylinderX(0.12, w + 0.12, r + 0.01, 12))
+      break
+    }
+    case 'bar': {
+      parts.push(cylinderX(hh / 2 - 0.02, w, hh / 2), cylinderX(hh / 2 + 0.03, 0.2, hh / 2).translate(w / 2 - 0.1, 0, 0))
+      break
+    }
+    case 'rotor': {
+      // Cánh quạt chữ thập: trục ở giữa, hai cánh dài bắt chéo.
+      const hub = new THREE.CylinderGeometry(0.4, 0.45, hh, 24)
+      hub.translate(0, hh / 2, 0)
+      parts.push(clean(hub), box(w, 0.1, 0.5, 0, hh * 0.45), box(0.5, 0.1, d, 0, hh * 0.45 + 0.1), ...studsAt([[0, 0]], hh))
+      break
+    }
+    case 'tile':
+      parts.push(box(w, hh, d))
+      break
+    default:
+      parts.push(box(w, hh, d), ...studsAt(cells, hh))
   }
   const merged = mergeGeometries(parts)!
   parts.forEach((p) => p.dispose())
@@ -514,6 +631,43 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   resize()
   raf = requestAnimationFrame(frame)
 
+
+  /** Chụp riêng từng nhóm gạch (ẩn mọi thứ khác) từ góc chéo phía trên; trả về ảnh PNG nền trong suốt. */
+  function shoot(groups: (Omit<Brick, 'id'> & { centre: THREE.Vector3 })[][], size: number, yawShot: number): string[] {
+    const hidden = [group, guideGroup, ghost, baseplate, table].map((o) => [o, o.visible] as const)
+    hidden.forEach(([o]) => (o.visible = false))
+    const ratio = renderer.getPixelRatio()
+    renderer.setPixelRatio(1)
+    renderer.setSize(size, size, false)
+    const shot = new THREE.PerspectiveCamera(30, 1, 0.1, 200)
+    const urls = groups.map((list) => {
+      const model = new THREE.Group()
+      for (const b of list) {
+        const mesh = new THREE.Mesh(geometryOf(b.type), materialOf(b.color))
+        mesh.position.copy(b.centre)
+        mesh.rotation.y = (-b.rot * Math.PI) / 2
+        model.add(mesh)
+      }
+      scene.add(model)
+      const bounds = new THREE.Box3().setFromObject(model)
+      const centre = bounds.getCenter(new THREE.Vector3())
+      const radius = bounds.getBoundingSphere(new THREE.Sphere()).radius
+      const dist = (radius / Math.sin((15 * Math.PI) / 180)) * 1.05
+      shot.position
+        .copy(centre)
+        .add(new THREE.Vector3(Math.sin(yawShot) * Math.cos(0.5), Math.sin(0.5), Math.cos(yawShot) * Math.cos(0.5)).multiplyScalar(dist))
+      shot.lookAt(centre)
+      renderer.render(scene, shot)
+      scene.remove(model)
+      return canvas.toDataURL('image/png')
+    })
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(width, height, false)
+    hidden.forEach(([o, v]) => (o.visible = v))
+    renderer.render(scene, camera)
+    return urls
+  }
+
   return {
     setBricks,
     setGrid(next) {
@@ -525,35 +679,14 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     },
     setGuides,
     picture(list, gridOf, size = 320) {
-      // Dựng mô hình riêng ở giữa cảnh, ẩn mọi thứ khác, chụp từ góc chéo phía trên.
-      const model = new THREE.Group()
-      for (const b of list) {
-        const mesh = new THREE.Mesh(geometryOf(b.type), materialOf(b.color))
-        mesh.position.copy(brickCentre(b, gridOf))
-        mesh.rotation.y = (-b.rot * Math.PI) / 2
-        model.add(mesh)
-      }
-      const hidden = [group, guideGroup, ghost, baseplate, table].map((o) => [o, o.visible] as const)
-      hidden.forEach(([o]) => (o.visible = false))
-      scene.add(model)
-      const box = new THREE.Box3().setFromObject(model)
-      const centre = box.getCenter(new THREE.Vector3())
-      const radius = box.getBoundingSphere(new THREE.Sphere()).radius
-      const shot = new THREE.PerspectiveCamera(30, 1, 0.1, 200)
-      const dist = radius / Math.sin((15 * Math.PI) / 180) * 1.05
-      shot.position.copy(centre).add(new THREE.Vector3(Math.sin(0.6) * Math.cos(0.5), Math.sin(0.5), Math.cos(0.6) * Math.cos(0.5)).multiplyScalar(dist))
-      shot.lookAt(centre)
-      const ratio = renderer.getPixelRatio()
-      renderer.setPixelRatio(1)
-      renderer.setSize(size, size, false)
-      renderer.render(scene, shot)
-      const url = canvas.toDataURL('image/png')
-      renderer.setPixelRatio(ratio)
-      renderer.setSize(width, height, false)
-      scene.remove(model)
-      hidden.forEach(([o, v]) => (o.visible = v))
-      renderer.render(scene, camera)
-      return url
+      return shoot([list.map((b) => ({ ...b, centre: brickCentre(b, gridOf) }))], size, 0.6)[0]
+    },
+    icons(list, size = 96) {
+      return shoot(
+        list.map((b) => [{ ...b, x: 0, z: 0, y: 0, centre: new THREE.Vector3() }]),
+        size,
+        0.75,
+      )
     },
     setTool(t, id, r, c) {
       tool = t

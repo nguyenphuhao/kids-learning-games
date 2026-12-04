@@ -223,10 +223,22 @@
   transform: translateY(-3px);
 }
 
-.bk-tray button svg {
+.bk-tray button img {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.bk-tray .bk-thumb-wait {
+  font-size: 28px;
+  aspect-ratio: auto;
+  height: 100%;
+}
+
+.bk-tabs button {
+  min-height: 40px;
 }
 
 .bk-tray .bk-rotate {
@@ -342,6 +354,19 @@
   text-shadow: var(--glass-text-shadow);
 }
 
+.bk-picker-level {
+  margin: 12px 4px 8px;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-shadow: var(--glass-text-shadow);
+}
+
+.bk-picker-grid small {
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+
 .bk-picker-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
@@ -398,7 +423,7 @@
 
   .bk-view {
     top: auto;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 200px);
     transform: none;
     gap: 6px;
   }
@@ -430,7 +455,7 @@
 
   .bk-model {
     top: auto;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 200px);
     transform: none;
     padding: 4px;
   }
