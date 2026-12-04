@@ -34,6 +34,7 @@ export const strings = {
       weather: 'Thời tiết vui',
       earth: 'Trái Đất ra đời',
       bricks: 'Lắp gạch 3D',
+      bowling: 'Lăn bóng bowling',
       jigsaw: 'Ghép tranh',
     },
     tabs: {
@@ -172,6 +173,14 @@ export const strings = {
       colors: 'Màu',
       bricks: 'Khay gạch',
       rotate: 'Xoay viên gạch',
+    },
+    bowling: {
+      loading: 'Đang dọn đường lăn…',
+      intro: 'Bé vuốt lên để lăn bóng nhé! Chạm nhẹ thì bóng lăn thẳng.',
+      rolling: 'Bóng đang lăn…',
+      down: 'Đổ {n} ki!',
+      strike: 'Đổ hết 10 ki! Giỏi quá!',
+      miss: 'Chưa đổ ki nào. Thử lại nhé!',
     },
     weather: {
       lines: {
@@ -392,6 +401,7 @@ export const strings = {
       weather: 'Weather play',
       earth: 'How Earth began',
       bricks: '3D brick builder',
+      bowling: 'Bowling',
       jigsaw: 'Jigsaw puzzle',
     },
     tabs: {
@@ -530,6 +540,14 @@ export const strings = {
       colors: 'Colors',
       bricks: 'Bricks',
       rotate: 'Turn the brick',
+    },
+    bowling: {
+      loading: 'Getting the lane ready…',
+      intro: 'Swipe up to roll the ball! Tap to roll it straight.',
+      rolling: 'Rolling…',
+      down: '{n} pins down!',
+      strike: 'All 10 pins down! Great job!',
+      miss: 'No pins this time. Try again!',
     },
     weather: {
       lines: {
