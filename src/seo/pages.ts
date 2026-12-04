@@ -80,6 +80,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé lái xe vào rừng, viết chữ để nhận chữ từ các bạn thú, rồi xếp chữ thành từ.',
     en: 'Drive into the forest, write letters for the animal friends, then build the word.',
   },
+  jigsaw: {
+    vi: 'Bé kéo các mảnh ghép có tai và hõm vào khung, ghép thành bức tranh đồi cỏ có bạn thú: 4, 6 hoặc 12 mảnh.',
+    en: 'Drag jigsaw pieces into the frame to finish a picture of friendly animals in the meadow: 4, 6 or 12 pieces.',
+  },
   memory: {
     vi: 'Bé lật thẻ tìm hai con vật giống nhau, nghe tên con vật bằng tiếng Việt và tiếng Anh.',
     en: 'Flip the cards to find matching animal pairs and hear each animal name.',

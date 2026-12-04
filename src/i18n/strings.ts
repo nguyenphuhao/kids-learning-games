@@ -34,6 +34,7 @@ export const strings = {
       weather: 'Thời tiết vui',
       earth: 'Trái Đất ra đời',
       bricks: 'Lắp gạch 3D',
+      jigsaw: 'Ghép tranh',
     },
     tabs: {
       stories: 'Truyện',
@@ -242,6 +243,10 @@ export const strings = {
       intro: 'Bé đặt ngón tay lên chú ong, rồi đi theo đường chấm tới bông hoa nhé!',
       start: 'Bé bắt đầu từ chú ong nhé!',
     },
+    jigsaw: {
+      intro: 'Bé kéo các mảnh ghép vào khung để ghép thành bức tranh nhé!',
+      piece: 'Mảnh ghép',
+    },
     memory: {
       intro: 'Bé lật thẻ, tìm hai bạn giống nhau nhé!',
       card: 'Thẻ úp',
@@ -387,6 +392,7 @@ export const strings = {
       weather: 'Weather play',
       earth: 'How Earth began',
       bricks: '3D brick builder',
+      jigsaw: 'Jigsaw puzzle',
     },
     tabs: {
       stories: 'Stories',
@@ -594,6 +600,10 @@ export const strings = {
     tracing: {
       intro: 'Put your finger on the bee and follow the dots to the flower!',
       start: 'Start from the bee!',
+    },
+    jigsaw: {
+      intro: 'Drag the pieces into the frame to finish the picture!',
+      piece: 'Puzzle piece',
     },
     memory: {
       intro: 'Flip the cards and find two that match!',

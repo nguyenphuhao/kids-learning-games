@@ -32,6 +32,7 @@ src/
   games/writing/           Trò "Tập viết chữ" và "Tập viết số" (nét chữ trong glyphs.ts, khung tô trong Writer.tsx)
   games/tracing/           Trò "Tô theo nét" (các nét và mức chơi trong strokes.ts)
   games/memory/            Trò "Lật thẻ tìm cặp" (danh sách con vật trong animals.ts)
+  games/jigsaw/            Trò "Ghép tranh" (cắt mảnh có tai/hõm trong pieces.ts, các bức tranh dựng từ hình của public/assets/forest trong scenes.tsx)
   games/adding/            Trò "Phép cộng" (hai đĩa táo, phép tính trong phạm vi 10)
   games/weather/           Trò "Thời tiết vui" (cảnh 3D Babylon.js trong WeatherScene.ts, chỉ tải khi mở trò)
   games/earth/             Trò "Trái Đất ra đời" (3D, three.js): kịch bản 12 thời kỳ trong story.ts, cảnh 3D trong EarthScene.ts, shader hành tinh / mặt cắt / mây / khí quyển trong shaders.ts, lục địa và trôi lục địa trong planetData.ts (dùng lại world.json của trò Quả địa cầu), nhạc nền 5 bài theo nhóm thời kỳ trong earthMusic.ts (file ở `public/audio/music/earth/`); cảnh đứng trên mặt đất từng thời kỳ trong GroundScene.ts (cấu hình từng thời kỳ trong groundEras.ts, cây và sinh vật vẽ bằng code trong groundProps.ts); chương Trái Đất trong Hệ Mặt Trời trong CosmosScene.ts
@@ -70,6 +71,7 @@ Mỗi lượt chơi gồm 5 câu; mỗi câu đúng thêm một ngôi sao trên 
 | Trò | Cách chơi | Dễ | Vừa | Khó |
 |---|---|---|---|---|
 | Lật thẻ tìm cặp / Memory match | Các thẻ úp; bé chạm lật hai thẻ, giọng đọc tên con vật trên thẻ (VI/EN). Hai thẻ cùng con vật thì giữ ngửa (viền xanh, tiếng chuông); khác nhau thì để ngửa 1,2 giây rồi úp lại, không nhắc "Thử lại nhé!" vì lật sai là một phần của trò. Tìm hết các cặp được một sao, sang bàn mới với con vật khác. Thẻ tự xếp lại số cột khi màn hình dọc/ngang | 3 cặp (6 thẻ) | 4 cặp (8 thẻ) | 6 cặp (12 thẻ) |
+| Ghép tranh / Jigsaw puzzle | Một bức tranh (đồi cỏ, cây, bạn thú… dựng từ hình trong `public/assets/forest`) được cắt thành các mảnh có tai và hõm như tranh xếp hình thật, xếp lộn xộn trong khay. Bé kéo từng mảnh vào khung; thả gần đúng chỗ thì mảnh tự hít vào (tiếng chuông), thả sai chỗ trong khung thì mảnh về khay và game nhắc "Thử lại nhé!". Ghép xong một tranh được một sao, sang tranh khác (6 tranh) | 4 mảnh (2×2), có tranh mờ làm mẫu | 6 mảnh (3×2), có tranh mờ làm mẫu | 12 mảnh (4×3), chỉ có đường viền mảnh |
 | Lái xe tìm cờ / Flag drive | Kéo xe theo đường tới lá cờ đúng, hoặc chạm thẳng vào lá cờ | Bắt đầu từ vòng 1 | Bắt đầu từ vòng 3 | Bắt đầu từ vòng 5 (xem mục bên dưới) |
 | Quả địa cầu tìm cờ / Flag globe | Quả địa cầu 3D toàn màn hình, kéo để xoay tự do, chụm hai ngón để phóng to. Bé chạm vào một nước, game hỏi "Lá cờ nào là cờ …?" với 3 lá cờ; sai thì cờ lắc, chọn lại; đúng thì lá cờ in lên vùng đất của nước đó và hiện thẻ có cờ, tên nước, biểu tượng của nước (xem mục bên dưới) | Không chia mức: bé được chơi với cả 195 nước | | |
 | Ghép quốc kỳ / Build a flag | Hình cờ thật được cắt thành các mảnh như tranh xếp hình; kéo từng mảnh từ khay vào đúng ô trong khung | Có cờ mẫu; 2 mảnh (trái/phải) + 1 mảnh nhiễu; 20 nước quen thuộc | Có cờ mẫu; 4 mảnh (2×2) + 2 mảnh nhiễu; 50 nước | Không có mẫu; 6 mảnh (3×2) + 2 mảnh nhiễu; cả 100 nước |
@@ -151,6 +153,7 @@ File âm thanh của các trò khác:
 - Tập viết: `write-pick-letter`, `write-pick-number`, `write-watch`, `write-trace`
 - Tô theo nét: `trace-intro`, `trace-start`
 - Ghép quốc kỳ: `build-<MÃ NƯỚC>` cho cả 100 nước (tải khi mở trò)
+- Ghép tranh: `jigsaw-intro` (chưa có file; thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.jigsaw.intro`
 - Lật thẻ tìm cặp: `memory-intro`, `animal-<dog|pig|cow|duck|elephant|giraffe|monkey|panda|rabbit|frog|penguin|zebra>`
 - Trái Đất ra đời: `earth-<bước>` (ví dụ `earth-cloud`, `earth-dinos`, bước mặt đất `earth-dinosGround`, chương Hệ Mặt Trời `earth-spin`, `earth-year`, `earth-planets`, `earth-sizes`; danh sách bước trong `src/games/earth/story.ts`; chưa có file, thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.earth.lines` (`src/i18n/strings.ts`)
 - Thời tiết vui: `weather-<intro|needSun|evaporate|sunOff|sunrise|sunset|night|moon|cloud|cloudSmall|cloudFull|rain|snow|rainbow|lightning|grow|river|melt|mountain|cold|warm|wind|calm|flower|lake|cityOn|cityOff|umbrella|deer|rabbit|fox|bear|bird|animalsHide|animalsOut|bearCave|boatGo|boatFish|boatBack|boatStorm|sail|sailCalm|lighthouse|fish|duck|butterfly|car|carWet|walker|chimney|whale|plane|balloon|flock>` (chưa có file; thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.weather.lines` (`src/i18n/strings.ts`)

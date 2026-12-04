@@ -12,13 +12,14 @@ import { MemoryGame } from './memory/MemoryGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
 import { ForestGame } from './forest/ForestGame'
 import { GlobeGame } from './globe/GlobeGame'
+import { JigsawGame } from './jigsaw/JigsawGame'
 import type { GameProps } from './shared/session'
 import { ShapesGame } from './shapes/ShapesGame'
 import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'jigsaw'
 
 export type GameDef = {
   id: GameId
@@ -229,12 +230,26 @@ const earthIcon = (
   </svg>
 )
 
+// Biểu tượng trò ghép tranh: tranh đồi cỏ có mặt trời, một mảnh ghép có tai đang được ghép vào.
+const jigsawIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="10" y="14" width="80" height="64" rx="6" fill="#8fd3fb" />
+    <circle cx="28" cy="32" r="9" fill="#ffd23f" />
+    <path d="M10 62 Q30 48 50 58 T90 54 V72 a6 6 0 0 1 -6 6 H16 a6 6 0 0 1 -6 -6 Z" fill="#7cc84a" />
+    <path d="M50 46 H58 a6 6 0 1 1 10 0 H76 V78 H50 V68 a6 6 0 1 0 0 -10 Z" fill="#fff" stroke="#90a4ae" strokeWidth="2" strokeDasharray="4 3" />
+    <g transform="translate(8 14)">
+      <path d="M50 46 H58 a6 6 0 1 1 10 0 H76 V78 H50 V68 a6 6 0 1 0 0 -10 Z" fill="#ff8a3d" stroke="#fff" strokeWidth="3" />
+    </g>
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
   { id: 'bricks', color: '#bbdefb', icon: bricksIcon, component: BrickGame, immersive: true },
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame, immersive: true },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame, immersive: true },
+  { id: 'jigsaw', color: '#c8e6f9', icon: jigsawIcon, component: JigsawGame, immersive: true },
   { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame, immersive: true },
   { id: 'globe', color: '#b3e5fc', icon: globeIcon, component: GlobeGame },
   { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame, immersive: true },
