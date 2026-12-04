@@ -36,6 +36,11 @@
 //   - Mỗi khối dùng chung một Geometry (như BufferGeometry dùng chung), mỗi vật một Mesh.
 //   - Hơi nước, tuyết, sao, tia nước cá voi: tấm vuông luôn quay về máy quay, vẽ bằng shader riêng (dots).
 //     Mưa: một LinesMesh nhiều đoạn thẳng, cập nhật vị trí mỗi khung hình.
+//   - Cho cảnh trông thật hơn mà vẫn nhẹ (khoảng 0,75 MB ảnh trong public/assets/weather/, Poly Haven, CC0):
+//     ánh sáng từ ảnh trời HDR thu nhỏ (IBL, độ sáng theo giờ trong ngày; nền trời vẫn tự vẽ để đổi thời tiết),
+//     ảnh chất liệu chụp thật phủ lên mặt đất (cỏ, cát, đá theo vùng) và mặt đường (terrainDetail.ts),
+//     mặt nước có gợn sóng nhỏ (ảnh pháp tuyến vẽ bằng code) và phản chiếu bầu trời, loá sáng (bloom) cho chỗ
+//     rất sáng như mặt trời, đèn. Các vật vẫn dựng từ hình khối.
 
 import { Constants } from '@babylonjs/core/Engines/constants'
 import { Engine } from '@babylonjs/core/Engines/engine'
@@ -52,6 +57,10 @@ import { MultiMaterial } from '@babylonjs/core/Materials/multiMaterial'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
+import { HDRCubeTexture } from '@babylonjs/core/Materials/Textures/hdrCubeTexture'
+import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
+import { TerrainDetailPlugin } from './terrainDetail'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
 import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
@@ -535,12 +544,27 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   scene.fogStart = 45
   scene.fogEnd = 115
   scene.fogColor = lin(0xcfeaff)
+  // Ánh sáng và phản chiếu từ ảnh trời thật (HDR), chỉ dùng làm nguồn sáng, không vẽ làm nền.
+  const ASSETS = `${import.meta.env.BASE_URL}assets/weather`
+  scene.environmentTexture = new HDRCubeTexture(`${ASSETS}/sky-light.hdr`, scene, 64, false, true, false, true)
+  scene.environmentIntensity = 0.5
 
   const camera = new FreeCamera('cam', new Vector3(0, 5, 20), scene)
   camera.fov = degToRad(42)
   camera.minZ = 0.1
   camera.maxZ = 400
   camera.inputs.clear()
+  // Loá sáng nhẹ cho chỗ rất sáng (mặt trời, đèn phố, đèn hải đăng). Chỉnh màu (ACES) vẫn làm trong từng vật liệu
+  // như trước nên nền trời, hơi nước giữ nguyên màu.
+  const fx = new DefaultRenderingPipeline('fx', false, scene, [camera])
+  fx.imageProcessingEnabled = false
+  ip.isEnabled = true // tắt chỉnh màu ở pipeline cũng tắt luôn ở vật liệu, nên bật lại
+  fx.samples = 4
+  fx.bloomEnabled = true
+  fx.bloomThreshold = 0.95
+  fx.bloomWeight = 0.25
+  fx.bloomKernel = 48
+  fx.bloomScale = 0.5
 
   // ---------- Vật liệu, khối dùng chung ----------
 
@@ -695,6 +719,23 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   const seabedColor = lin(0x1f6a8f)
   const pavement = lin(0xcfcac0)
   const c = new Color3()
+  // Bản đồ trộn ảnh chất liệu (R = cát, G = đá, còn lại là cỏ), mỗi ô 0,25 m.
+  const SPLAT_W = (GX1 - GX0) * 4
+  const SPLAT_H = (GZ1 - GZ0) * 4
+  const splat = new Uint8Array(SPLAT_W * SPLAT_H * 4)
+  for (let j = 0; j < SPLAT_H; j++) {
+    for (let i = 0; i < SPLAT_W; i++) {
+      const x = GX0 + (i + 0.5) / 4
+      const z = GZ0 + (j + 0.5) / 4
+      const beach = 1 - smooth(SHORE_X + 0.6, SHORE_X + 2.2, x)
+      const rocky = smooth(1.4, 3.2, mountainH(x, z)) * (1 - beach)
+      const k = (j * SPLAT_W + i) * 4
+      splat[k] = Math.round(beach * 255)
+      splat[k + 1] = Math.round(rocky * 255)
+      splat[k + 2] = Math.round(smooth(0.5, 0.95, cityZone(x, z)) * 255) // sân phố: chi tiết nhẹ hơn
+      splat[k + 3] = 255
+    }
+  }
   for (let i = 0; i < vCount; i++) {
     const x = gPos[i * 3] + (GX0 + GX1) / 2
     const z = gPos[i * 3 + 2] + (GZ0 + GZ1) / 2
@@ -704,7 +745,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     gPos[i * 3 + 2] = z
     heights[i] = h
     const n = Math.sin(x * 2.1 + z * 1.3) * 0.5 + Math.sin(x * 0.7 - z * 2.3) * 0.5
-    lerpC(c.copyFrom(grassA), n > 0 ? grassC : grassB, Math.abs(n) * 0.8)
+    lerpC(c.copyFrom(grassA), n > 0 ? grassC : grassB, Math.abs(n) * 0.4)
     // Cát ở bờ biển, đá trên núi, đất ở lòng hồ / sông.
     const beach = 1 - smooth(SHORE_X + 0.6, SHORE_X + 2.2, x)
     lerpC(c, h < 0.05 ? wetSand : sand, beach)
@@ -734,6 +775,19 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   const ground = new Mesh('ground', scene)
   groundVD.applyToMesh(ground, true)
   ground.material = soft(0xffffff, { roughness: 0.95 })
+  const photo = (file: string) => new Texture(`${ASSETS}/${file}`, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE)
+  const splatTex = RawTexture.CreateRGBATexture(splat, SPLAT_W, SPLAT_H, scene, false, false, Texture.BILINEAR_SAMPLINGMODE)
+  splatTex.wrapU = splatTex.wrapV = Texture.CLAMP_ADDRESSMODE
+  const groundDetail = new TerrainDetailPlugin(ground.material, {
+    kind: 'ground',
+    albedo: photo('ground-albedo.jpg'),
+    normal1: photo('ground-normal-1.jpg'),
+    normal2: photo('ground-normal-2.jpg'),
+    splat: splatTex,
+    rect: [GX0, GZ0, GX1, GZ1],
+  })
+  groundDetail.tile = [0.7, 0.4, 0.2, 0]
+  groundDetail.albedoStrength = 1.6
   ground.receiveShadows = true
   cast(ground)
 
@@ -758,7 +812,50 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   seabed.position.set(SHORE_X - 98.5, -0.95, GZ0 + 95)
   seabed.isPickable = false
   const seaBase = Float32Array.from({ length: sCount * 2 }, (_, k) => (k % 2 === 0 ? sPos[(k >> 1) * 3] : sPos[(k >> 1) * 3 + 2]))
-  const seaMat = soft(0x2b8fd6, { roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.88 })
+  const seaMat = soft(0x2b8fd6, { roughness: 0.08, metalness: 0.02, transparent: true, opacity: 0.88 })
+  // Gợn sóng nhỏ: ảnh pháp tuyến lặp liền mép, tạo từ tổng các sóng sin có tần số nguyên.
+  const waterNormalTex = (() => {
+    const N = 256
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = N
+    const g = cv.getContext('2d')!
+    const img = g.createImageData(N, N)
+    // Bộ sóng cố định (không dùng Math.random để không đổi chuỗi ngẫu nhiên của phần còn lại).
+    const waves = [[3, 1], [-2, 3], [5, 2], [-4, 5], [1, 6], [-6, 2], [2, 7], [7, 4], [-3, 8], [-7, 6], [4, 3], [-1, 2]].map(([kx, ky], i) => ({
+      kx,
+      ky,
+      p: i * 2.39996,
+      a: 1 / Math.hypot(kx, ky),
+    }))
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let dx = 0
+        let dy = 0
+        for (const w of waves) {
+          const c = Math.cos(((w.kx * x + w.ky * y) / N) * Math.PI * 2 + w.p) * w.a
+          dx += c * w.kx
+          dy += c * w.ky
+        }
+        const k = (y * N + x) * 4
+        img.data[k] = 128 + clamp(dx * 9, -127, 127)
+        img.data[k + 1] = 128 + clamp(dy * 9, -127, 127)
+        img.data[k + 2] = 255
+        img.data[k + 3] = 255
+      }
+    }
+    g.putImageData(img, 0, 0)
+    return canvasTex(cv, true)
+  })()
+  const waterPlugins: TerrainDetailPlugin[] = []
+  const waterRipples = (m: PBRMaterial, strength: number) => {
+    m.useRadianceOverAlpha = true
+    m.useSpecularOverAlpha = true
+    const pl = new TerrainDetailPlugin(m, { kind: 'water', normal: waterNormalTex })
+    pl.tile = [0.12, 0.12, 0, 0]
+    pl.bumpStrength = strength
+    waterPlugins.push(pl)
+  }
+  waterRipples(seaMat, 0.35)
   const sea = new Mesh('sea', scene)
   seaVD.applyToMesh(sea, true)
   sea.material = seaMat
@@ -766,7 +863,8 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
   // ---------- Hồ và sông ----------
 
-  const waterMat = soft(0x3a9be0, { roughness: 0.15, transparent: true, opacity: 0.9 })
+  const waterMat = soft(0x3a9be0, { roughness: 0.08, transparent: true, opacity: 0.9 })
+  waterRipples(waterMat, 0.2)
   const lake = mk(geo(circleData(4.2, 48)), waterMat)
   lake.rotation.x = -Math.PI / 2
   lake.position.set(LAKE.x, 0, LAKE.z)
@@ -1019,6 +1117,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   const ROAD_DRY = lin(0x6d6d72)
   const ROAD_WET = lin(0x3d4350)
   const roadMat = soft(ROAD_DRY, { map: roadTex, roughness: 0.9 })
+  new TerrainDetailPlugin(roadMat, { kind: 'road', asphalt: photo('asphalt.jpg') })
   const road = mk(geo(roadVD), roadMat)
   road.receiveShadows = true
   road.isPickable = false
@@ -3561,7 +3660,10 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     skyHor.toGammaSpaceToRef(fogGamma, true)
     for (const d of dotSets) if (d.fog) d.mat.setColor3('fogColor', fogGamma)
     lerpC(lerpC(seaMat.albedoColor.copyFrom(SEA_DAY), SEA_GREY, grey * 0.6), SEA_NIGHT, nightAmount * 0.8)
-    hemi.intensity = (0.6 + sunAmount * 0.8 + flash * 1.2) * LIGHT_K
+    // Ánh sáng trời chia cho ảnh HDR (phản chiếu, bóng mềm) và đèn bán cầu (đổi màu theo buổi, mưa, đêm).
+    hemi.intensity = (0.45 + sunAmount * 0.55 + flash * 1.2) * LIGHT_K
+    scene.environmentIntensity = (0.05 + sunAmount * 0.22 + twilight * 0.05) * (1 - grey * 0.4)
+    for (const pl of waterPlugins) pl.time = clock
     lerpC(hemi.diffuse.copyFrom(SKY_LIGHT), NIGHT_SKY_LIGHT, nightAmount)
 
     const rw = engine.getRenderWidth()
