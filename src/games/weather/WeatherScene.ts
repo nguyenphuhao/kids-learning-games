@@ -10,6 +10,7 @@
 //   - Đang mưa mà có nắng: cầu vồng.
 //   - Tuyết phủ trắng núi và đất; trời ấm có nắng thì tuyết tan.
 //   - Gió thổi mây sang phải; mây gặp núi thì lên cao, lạnh đi, đổ mưa.
+// Vuốt trên cảnh để xoay máy quay quanh cảnh (trái/phải tới 75°, lên/xuống 2°–48°); chạm nhẹ là chạm vật.
 // Cảnh báo sự kiện cho React (onEvent) để hiện chữ và đọc lời giải thích.
 
 import * as THREE from 'three'
@@ -465,7 +466,32 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
 
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
+  // Chạm nhẹ (không kéo) là chạm vào vật; kéo quá DRAG_PX điểm ảnh là xoay cảnh.
+  const DRAG_PX = 10
+  let drag: { id: number; x: number; y: number; lastX: number; lastY: number; moved: boolean } | null = null
   const onPointerDown = (ev: PointerEvent) => {
+    if (drag) return // ngón thứ hai: bỏ qua
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lastX: ev.clientX, lastY: ev.clientY, moved: false }
+    renderer.domElement.setPointerCapture(ev.pointerId)
+  }
+  const onPointerMove = (ev: PointerEvent) => {
+    if (!drag || ev.pointerId !== drag.id) return
+    if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_PX) return
+    drag.moved = true
+    // Vuốt hết bề ngang cảnh: xoay chừng nửa vòng.
+    const k = Math.PI / Math.max(300, renderer.domElement.clientWidth)
+    yawGoal = THREE.MathUtils.clamp(yawGoal - (ev.clientX - drag.lastX) * k, -YAW_MAX, YAW_MAX)
+    pitchGoal = THREE.MathUtils.clamp(pitchGoal + (ev.clientY - drag.lastY) * k, PITCH_MIN, PITCH_MAX)
+    drag.lastX = ev.clientX
+    drag.lastY = ev.clientY
+  }
+  const onPointerUp = (ev: PointerEvent) => {
+    if (!drag || ev.pointerId !== drag.id) return
+    const tapped = !drag.moved && ev.type === 'pointerup'
+    drag = null
+    if (tapped) onTap(ev)
+  }
+  const onTap = (ev: PointerEvent) => {
     const rect = renderer.domElement.getBoundingClientRect()
     pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, camera)
@@ -508,6 +534,9 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     }
   }
   renderer.domElement.addEventListener('pointerdown', onPointerDown)
+  renderer.domElement.addEventListener('pointermove', onPointerMove)
+  renderer.domElement.addEventListener('pointerup', onPointerUp)
+  renderer.domElement.addEventListener('pointercancel', onPointerUp)
 
   function spawnVapor(x: number, z: number) {
     const v = vapors.find((p) => !p.alive)
@@ -546,6 +575,25 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
 
   // ---------- Kích thước, khung hình ----------
 
+  // ---------- Máy quay: vuốt để xoay cảnh quanh tâm (có giới hạn để không lạc khỏi cảnh) ----------
+
+  const TARGET = new THREE.Vector3(0, 3.6, 0)
+  const YAW_MAX = THREE.MathUtils.degToRad(75)
+  const PITCH_MIN = THREE.MathUtils.degToRad(2)
+  const PITCH_MAX = THREE.MathUtils.degToRad(48)
+  const PITCH_START = THREE.MathUtils.degToRad(9)
+  let dist = 17
+  let yaw = 0
+  let pitch = PITCH_START
+  let yawGoal = 0
+  let pitchGoal = PITCH_START
+
+  function placeCamera() {
+    const flat = dist * Math.cos(pitch)
+    camera.position.set(TARGET.x + flat * Math.sin(yaw), TARGET.y + dist * Math.sin(pitch), TARGET.z + flat * Math.cos(yaw))
+    camera.lookAt(TARGET)
+  }
+
   function resize() {
     const w = host.clientWidth || 1
     const h = host.clientHeight || 1
@@ -557,10 +605,9 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     const needHalfWidth = camera.aspect < 1 ? 10 : 12
     const vFov = THREE.MathUtils.degToRad(camera.fov)
     const distForWidth = needHalfWidth / (Math.tan(vFov / 2) * camera.aspect)
-    const dist = Math.min(60, Math.max(17, distForWidth))
-    camera.position.set(0, 3.2 + dist * 0.18, dist)
-    camera.lookAt(0, 3.6, 0)
+    dist = Math.min(60, Math.max(17, distForWidth))
     camera.updateProjectionMatrix()
+    placeCamera()
   }
   const ro = new ResizeObserver(resize)
   ro.observe(host)
@@ -587,6 +634,14 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
     timer.update(now)
     const dt = Math.min(0.05, timer.getDelta())
     clock += dt
+
+    // Máy quay đuổi theo góc vuốt cho mượt.
+    const ease = Math.min(1, dt * 8)
+    if (Math.abs(yawGoal - yaw) > 1e-4 || Math.abs(pitchGoal - pitch) > 1e-4) {
+      yaw += (yawGoal - yaw) * ease
+      pitch += (pitchGoal - pitch) * ease
+      placeCamera()
+    }
 
     sunAmount += ((state.sun ? 1 : 0) - sunAmount) * Math.min(1, dt * 2.5)
     coldAmount += ((state.cold ? 1 : 0) - coldAmount) * Math.min(1, dt * 2)
@@ -811,6 +866,9 @@ export function createWeatherScene(host: HTMLElement, initial: WeatherState, { o
       cancelAnimationFrame(raf)
       ro.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+      renderer.domElement.removeEventListener('pointermove', onPointerMove)
+      renderer.domElement.removeEventListener('pointerup', onPointerUp)
+      renderer.domElement.removeEventListener('pointercancel', onPointerUp)
       clouds.forEach((c) => c.material.dispose())
       disposables.forEach((d) => d.dispose())
       renderer.dispose()
