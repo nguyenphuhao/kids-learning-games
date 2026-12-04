@@ -17,6 +17,17 @@ Mọi trò đã làm theo kiểu này. Các trò dùng `.g-game` / `.flag-drive`
 
 Đừng ghép nhân vật, xe, nhà từ hình khối (hộp, trụ, cầu) khi cần trông đẹp: kết quả trông như hình ghép. Dùng mô hình 3D và ảnh chất liệu miễn phí (CC0) dưới đây.
 
+### Vì sao cảnh trông chân thực
+
+Độ chân thực phụ thuộc chủ yếu vào nguồn ảnh và mô hình, không phải engine. Babylon, PlayCanvas, three.js/R3F đều làm được nếu có cùng tài nguyên. Ví dụ: demo PlayCanvas dùng lại ảnh trời và ảnh cỏ của demo Babylon nên hai phần đó trông giống nhau.
+
+- **Ánh sáng từ ảnh trời HDR (IBL)**: ảnh 360° bầu trời thật (`.hdr`, giữ độ sáng thật của mặt trời, mây) làm nguồn sáng và phản chiếu cho cả cảnh. Đây là phần đóng góp nhiều nhất.
+- **Nền trời**: cùng bầu trời đó, bản ảnh thường (`.jpg`), hoặc dựng nền từ chính ảnh `.hdr`.
+- **Chất liệu PBR từ ảnh chụp thật**: mỗi bề mặt có ảnh màu, ảnh pháp tuyến (độ gồ ghề) và ảnh `arm` (che sáng, độ nhám, kim loại).
+- **Mô hình 3D thật**, không ghép từ hình khối. Phong cách của mô hình quyết định cảnh trông thật hay hoạt hình: Poly Haven cho cảnh thật, Kenney cho cảnh hoạt hình.
+- **Phần do engine làm, không cần ảnh**: bóng đổ mềm, chỉnh màu kiểu phim (ACES), sương xa, chút loá sáng (bloom).
+- Ảnh và mô hình của các demo được tải về rồi đặt sẵn trong `public/assets/demo-*/`, không tải từ mạng lúc chơi. Người dùng không phải tự tải; agent tải theo mục "Nguồn tài nguyên" bên dưới.
+
 ### Ba màn demo so sánh engine
 
 Không có trong danh sách trò, chỉ tải khi mở link (cả trên bản build):
