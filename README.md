@@ -153,7 +153,7 @@ File âm thanh của các trò khác:
 - Tập viết: `write-pick-letter`, `write-pick-number`, `write-watch`, `write-trace`
 - Tô theo nét: `trace-intro`, `trace-start`
 - Ghép quốc kỳ: `build-<MÃ NƯỚC>` cho cả 100 nước (tải khi mở trò)
-- Ghép tranh: `jigsaw-intro` (chưa có file; thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.jigsaw.intro`
+- Ghép tranh: câu hướng dẫn (`t.jigsaw.intro`) đọc bằng giọng có sẵn của trình duyệt (`speakText` trong `src/audio/audio.ts`, Web Speech API), không có file mp3; máy không có giọng tiếng Việt / tiếng Anh thì chỉ hiện chữ. Các câu khen, nhắc dùng file chung `common-*`
 - Lật thẻ tìm cặp: `memory-intro`, `animal-<dog|pig|cow|duck|elephant|giraffe|monkey|panda|rabbit|frog|penguin|zebra>`
 - Trái Đất ra đời: `earth-<bước>` (ví dụ `earth-cloud`, `earth-dinos`, bước mặt đất `earth-dinosGround`, chương Hệ Mặt Trời `earth-spin`, `earth-year`, `earth-planets`, `earth-sizes`; danh sách bước trong `src/games/earth/story.ts`; chưa có file, thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.earth.lines` (`src/i18n/strings.ts`)
 - Thời tiết vui: `weather-<intro|needSun|evaporate|sunOff|sunrise|sunset|night|moon|cloud|cloudSmall|cloudFull|rain|snow|rainbow|lightning|grow|river|melt|mountain|cold|warm|wind|calm|flower|lake|cityOn|cityOff|umbrella|deer|rabbit|fox|bear|bird|animalsHide|animalsOut|bearCave|boatGo|boatFish|boatBack|boatStorm|sail|sailCalm|lighthouse|fish|duck|butterfly|car|carWet|walker|chimney|whale|plane|balloon|flock>` (chưa có file; thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.weather.lines` (`src/i18n/strings.ts`)

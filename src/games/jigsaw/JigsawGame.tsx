@@ -3,10 +3,11 @@
 // thả gần đúng chỗ thì mảnh tự hít vào. Ghép xong một tranh được một sao.
 // Dễ: 4 mảnh (2x2), có tranh mờ làm mẫu. Vừa: 6 mảnh (3x2), có tranh mờ. Khó: 12 mảnh (4x3), chỉ có đường viền mảnh.
 //
-// Âm thanh: jigsaw-intro (chưa có file; thiếu file thì chỉ hiện chữ), common-great, common-retry, common-finish.
+// Âm thanh: câu hướng dẫn đọc bằng giọng của trình duyệt (speakText, chưa có file mp3); common-great,
+// common-retry, common-finish.
 
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
-import { playLine } from '../../audio/audio'
+import { playLine, speakText } from '../../audio/audio'
 import { sfxChime, sfxPop } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
 import { GameTop } from '../shared/GameTop'
@@ -71,8 +72,8 @@ export function JigsawGame({ id, onExit }: GameProps) {
   const clipId = (i: number) => `jig-clip-${uid}-${round}-${i}`
 
   useEffect(() => {
-    playLine(lang, 'jigsaw-intro')
-  }, [board, lang])
+    speakText(lang, t.jigsaw.intro)
+  }, [board, lang, t])
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
@@ -165,7 +166,7 @@ export function JigsawGame({ id, onExit }: GameProps) {
         text={text}
         onReplay={() => {
           setMessage('intro')
-          playLine(lang, 'jigsaw-intro')
+          speakText(lang, t.jigsaw.intro)
         }}
         level={level}
         onLevel={changeLevel}
