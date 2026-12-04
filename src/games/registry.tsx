@@ -9,12 +9,13 @@ import { FlagBuilderGame } from './flag-builder/FlagBuilderGame'
 import { MemoryGame } from './memory/MemoryGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
 import { ForestGame } from './forest/ForestGame'
+import { GlobeGame } from './globe/GlobeGame'
 import type { GameProps } from './shared/session'
 import { ShapesGame } from './shapes/ShapesGame'
 import { TracingGame } from './tracing/TracingGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe'
 
 export type GameDef = {
   id: GameId
@@ -113,6 +114,19 @@ const tracingIcon = (
 )
 
 // Biểu tượng trò vào rừng tìm chữ: cây, bạn thỏ cầm bóng có chữ a.
+// Biểu tượng trò quả địa cầu: quả cầu xanh có lục địa, cắm một lá cờ.
+const globeIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="46" cy="56" r="34" fill="#5ec5f2" />
+    <path d="M22 44 C28 34 40 32 44 40 C48 48 38 52 40 60 C42 68 32 72 26 64 C20 58 18 50 22 44 Z" fill="#a5d6a7" />
+    <path d="M54 30 C62 28 72 34 74 44 C76 52 68 54 62 50 C56 46 50 40 54 30 Z" fill="#ffd27f" />
+    <path d="M56 66 C62 62 72 64 72 72 C70 80 60 84 56 78 C54 74 52 70 56 66 Z" fill="#f8bbd0" />
+    <rect x="64" y="10" width="3" height="34" fill="#6d4c41" />
+    <rect x="67" y="10" width="26" height="18" fill="#da251d" />
+    <path d="M80 13 l1.6 4.8 5 0 -4 3 1.5 4.8 -4.1 -3 -4.1 3 1.5 -4.8 -4 -3 5 0 Z" fill="#ffcd00" />
+  </svg>
+)
+
 const forestIcon = (
   <svg viewBox="0 0 100 100" aria-hidden="true">
     <rect x="22" y="50" width="6" height="34" fill="#8d6e63" />
@@ -156,6 +170,7 @@ export const GAMES: GameDef[] = [
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },
   { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame },
+  { id: 'globe', color: '#b3e5fc', icon: globeIcon, component: GlobeGame },
   { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame },
   { id: 'counting', color: '#ffcdd2', icon: countingIcon, component: CountingGame },
   { id: 'colors', color: '#fff9c4', icon: colorsIcon, component: ColorsGame },

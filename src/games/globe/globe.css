@@ -1,0 +1,77 @@
+.globe-game {
+  align-self: stretch;
+  width: 100%;
+  margin: 0 auto;
+  max-width: 960px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gl-status {
+  display: flex;
+  justify-content: center;
+}
+
+.gl-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #2c3e8f 0%, #1a2360 60%, #10163d 100%);
+}
+
+.gl-host {
+  position: absolute;
+  inset: 0;
+}
+
+.gl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.gl-canvas:active {
+  cursor: grabbing;
+}
+
+.gl-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 72px;
+  animation: gl-spin 2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes gl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gl-target {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 6px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+.gl-target img {
+  display: block;
+  width: clamp(84px, 18vw, 140px);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
