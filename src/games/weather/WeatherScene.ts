@@ -13,6 +13,7 @@
 //   - Hoa, hồ: nảy nhẹ và nghe một câu giải thích.
 //   - Thành phố nhỏ bên phải (nhà cao tầng, nhà mái dốc, đường có xe chạy, người đi bộ): chạm vào nhà thì bật/tắt
 //     đèn. Trời mưa thì đường ướt, người mở ô; tuyết thì mái nhà phủ trắng.
+//   - Khi có mây mưa, một lớp mây xám phủ rộng trên đất liền và mưa (tuyết) rơi khắp rừng, đồi và thành phố.
 //   - Mưa làm hồ dâng lên, hoa lớn lên, nước theo sông chảy ra biển. Mưa có nắng thì có cầu vồng.
 // Vật nào chạm vào cũng có vòng sáng lan ra và nảy nhẹ. Bàn tay nhỏ gợi ý vật nên chạm tiếp khi bé chờ lâu.
 // Vuốt trên cảnh để xoay máy quay quanh cảnh (trái/phải tới 75°, lên/xuống 3°–45°); chạm nhẹ là chạm vật.
@@ -72,8 +73,8 @@ const WRAP_X = 24 // mây bay qua cả thành phố rồi mới vòng lại
 const MOUNTAIN_TAP_Y = 1.8 // chạm mặt đất cao hơn mức này là chạm núi
 
 const VAPOR_POOL = 160
-const RAIN_POOL = 900
-const SNOW_POOL = 500
+const RAIN_POOL = 2600
+const SNOW_POOL = 1400
 const GRASS_COUNT = 1400
 
 type Cloud = {
@@ -87,7 +88,7 @@ type Cloud = {
   bounce: number
 }
 
-type Drop = { x: number; y: number; z: number; vy: number; vx: number; alive: boolean; life: number }
+type Drop = { x: number; y: number; z: number; vy: number; vx: number; alive: boolean; life: number; w: number }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
@@ -697,7 +698,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   rainLines.frustumCulled = false
   scene.add(rainLines)
 
-  const newDrops = (n: number): Drop[] => Array.from({ length: n }, () => ({ x: 0, y: -100, z: 0, vy: 0, vx: 0, alive: false, life: 0 }))
+  const newDrops = (n: number): Drop[] => Array.from({ length: n }, () => ({ x: 0, y: -100, z: 0, vy: 0, vx: 0, alive: false, life: 0, w: 1 }))
   const vapors = newDrops(VAPOR_POOL)
   const rains = newDrops(RAIN_POOL)
   const snows = newDrops(SNOW_POOL)
@@ -761,6 +762,28 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   }
 
   const cloudScale = (shown: number) => 0.55 + shown * 1.05
+
+  // Lớp mây phủ: các cụm mây xám trải trên đất liền, hiện ra khi có mây đang mưa để mưa phủ cả rừng và phố.
+  const overcastMat = track(new THREE.MeshStandardMaterial({ color: 0xa9b2bd, roughness: 1, transparent: true, opacity: 0, emissive: 0xffffff, emissiveIntensity: 0.18 }))
+  const overcast: { group: THREE.Group; base: number; y: number }[] = []
+  for (let i = 0; i < 8; i++) {
+    const group = new THREE.Group()
+    for (const [px, py, pz, s] of PUFFS) {
+      const m = new THREE.Mesh(puffGeo, overcastMat)
+      m.position.set(px, py, pz)
+      m.scale.set(s, s * 0.7, s)
+      group.add(m)
+    }
+    const base = rand(0.95, 1.25)
+    const y = CLOUD_Y + rand(1.2, 2.2)
+    group.position.set(SHORE_X + 0.5 + i * ((CITY.x1 + 1 - SHORE_X) / 7), y, i % 2 ? rand(4, 8) : rand(-5, -1))
+    group.scale.setScalar(0.001)
+    group.visible = false
+    scene.add(group)
+    overcast.push({ group, base, y })
+  }
+  let overcastAmount = 0
+  let areaDropAcc = 0
 
   // ---------- Vệt gió: dải trắng mờ lượn sóng bay theo chiều gió ----------
 
@@ -973,16 +996,31 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     d.y = cl.group.position.y - 0.4 * s
     d.vy = state.cold ? rand(0.9, 1.4) : rand(10, 13)
     d.vx = state.wind ? (state.cold ? 1.4 : 1) : 0
+    d.w = 1
+  }
+
+  /** Giọt mưa / bông tuyết rơi từ lớp mây phủ, rải khắp đất liền từ bờ biển tới hết thành phố. */
+  function spawnAreaDrop() {
+    const pool = state.cold ? snows : rains
+    const d = pool.find((p) => !p.alive)
+    if (!d) return
+    d.alive = true
+    d.x = rand(SHORE_X - 1.5, CITY.x1 + 2)
+    d.z = rand(-8, 12)
+    d.y = CLOUD_Y + rand(0, 1.4)
+    d.vy = state.cold ? rand(0.9, 1.4) : rand(10, 13)
+    d.vx = state.wind ? (state.cold ? 1.4 : 1) : 0
+    d.w = 0.15 // mưa diện rộng làm hồ đầy / hoa lớn chậm hơn mưa ngay dưới mây
   }
 
   const surfaceY = (x: number, z: number) => Math.max(x < SHORE_X + 1 ? 0 : -10, groundHeight(x, z))
 
-  function land(x: number, snow: boolean) {
+  function land(x: number, snow: boolean, w: number) {
     if (x < SHORE_X) return
-    if (snow) snowCover = clamp01(snowCover + 0.0016)
+    if (snow) snowCover = clamp01(snowCover + 0.0016 * w)
     else {
-      lakeLevel = clamp01(lakeLevel + 0.001)
-      growth = clamp01(growth + 0.0009)
+      lakeLevel = clamp01(lakeLevel + 0.001 * w)
+      growth = clamp01(growth + 0.0009 * w)
     }
   }
 
@@ -1322,6 +1360,26 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       if (cl.fade <= 0) removeCloud(cl)
     }
 
+    // Lớp mây phủ và mưa diện rộng.
+    const anyRain = clouds.some((cl) => cl.raining > 0)
+    overcastAmount += ((anyRain ? 1 : 0) - overcastAmount) * Math.min(1, dt * (anyRain ? 1.2 : 0.4))
+    overcastMat.opacity = overcastAmount * 0.88
+    overcastMat.color.setHex(clouds.some((cl) => cl.storm) ? 0x737b86 : 0xa9b2bd)
+    overcast.forEach((o, i) => {
+      o.group.visible = overcastAmount > 0.01
+      o.group.scale.setScalar(Math.max(0.001, o.base * (0.4 + overcastAmount * 0.6)))
+      o.group.position.y = o.y + Math.sin(clock * 0.6 + i) * 0.15
+      if (state.wind) {
+        o.group.position.x += dt * 0.6
+        if (o.group.position.x > CITY.x1 + 3) o.group.position.x = SHORE_X - 1
+      }
+    })
+    if (anyRain && overcastAmount > 0.3) {
+      const perSec = state.cold ? 120 : 1000 // giọt rơi ~0,7 s, bông tuyết ~6 s: luôn có vài trăm hạt trên không
+      areaDropAcc += perSec * overcastAmount * dt
+      for (; areaDropAcc >= 1; areaDropAcc--) spawnAreaDrop()
+    }
+
     // Mưa.
     for (let i = 0; i < RAIN_POOL; i++) {
       const d = rains[i]
@@ -1331,7 +1389,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
         d.x += d.vx * dt
         if (d.y <= surfaceY(d.x, d.z)) {
           d.alive = false
-          land(d.x, false)
+          land(d.x, false, d.w)
         }
       }
       if (d.alive) {
@@ -1355,7 +1413,7 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
         d.x += (d.vx + Math.sin(clock * 2 + i) * 0.5) * dt
         if (d.y <= surfaceY(d.x, d.z) + 0.05) {
           d.alive = false
-          land(d.x, true)
+          land(d.x, true, d.w)
         }
       }
       snowP.pos[i * 3] = d.alive ? d.x : 0
