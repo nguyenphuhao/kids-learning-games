@@ -3,7 +3,7 @@
    Không có chữ: chỉ có hình. */
 
 /* .game-body, .sp-game: thắng luật chia cột của glass.css, để cảnh phủ cả khung chứ không nằm trong một cột. */
-.game-screen.immersive .game-body .g-game.sp-game {
+.game-screen.immersive .game-body .g-game.sp-game.sp-game {
   display: block;
 }
 
@@ -185,7 +185,7 @@
 }
 
 /* Qua màn: hành tinh có dấu tích nảy lên giữa màn hình. */
-.sp-clear {
+.game-screen.immersive .game-body .g-game.sp-game > .sp-clear {
   position: absolute;
   inset: 0;
   z-index: 3;
