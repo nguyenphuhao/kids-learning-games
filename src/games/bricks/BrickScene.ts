@@ -1,0 +1,549 @@
+// Cảnh 3D của trò "Lắp gạch 3D", vẽ bằng three.js. File này (cùng three.js) chỉ được tải khi mở trò.
+//
+// - Bàn nền xanh lá có núm (GRID × GRID) đặt trên mặt bàn, nhìn chếch từ trên xuống. Gạch nhựa bóng có núm,
+//   bo cạnh nhẹ; gạch dốc và gạch tròn có hình riêng.
+// - Lắp: bé chạm (hoặc chạm rồi kéo) lên bàn nền hay lên gạch; gạch mờ (gạch "bóng ma") hiện ở chỗ sẽ lắp,
+//   bám theo lưới núm, rơi xuống tới mặt cao nhất bên dưới; thả tay thì gạch rơi vào chỗ (nảy nhẹ).
+//   Chạm vào mặt bên của gạch thì lắp vào ô bên cạnh.
+// - Tô màu / Gỡ: chạm vào một viên gạch để đổi màu / gỡ nó ra.
+// - Xem: kéo chỗ trống (bầu trời) hoặc kéo hai ngón để xoay; chụm / mở hai ngón (máy tính: lăn chuột) để
+//   phóng to, thu nhỏ; chuột phải để xoay. Có thêm nút xoay, phóng to ở giao diện (BrickGame.tsx).
+// Danh sách gạch do React giữ; cảnh chỉ vẽ lại theo danh sách đó.
+
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { GRID, PLATE_H, brickType, footprint, heightMap, placeAt, type Brick, type BrickType } from './bricks'
+
+export type Tool = 'place' | 'paint' | 'erase'
+export type Insets = { top: number; bottom: number }
+
+export type SceneEvents = {
+  /** Bé thả tay ở chỗ lắp được: viên gạch mới (chưa có id). */
+  onPlace: (brick: Omit<Brick, 'id'>) => void
+  onPaint: (id: number) => void
+  onErase: (id: number) => void
+}
+
+export type BrickHandle = {
+  setBricks: (bricks: Brick[]) => void
+  /** Công cụ đang dùng và viên gạch sẽ lắp (loại, hướng xoay, màu). */
+  setTool: (tool: Tool, typeId: string, rot: number, color: string) => void
+  setInsets: (insets: Insets) => void
+  /** Xoay góc nhìn (+1 / -1 là 45°). */
+  turn: (dir: number) => void
+  /** Phóng to (+1) / thu nhỏ (-1). */
+  zoom: (dir: number) => void
+  /** Xoay một vòng quanh công trình. */
+  spin: () => void
+  /** Ảnh PNG 1024 × 1024 (nền trong suốt) của công trình. */
+  snapshot: () => string
+  /** Bản dev: điểm trên màn hình (điểm ảnh CSS) của tâm mặt trên một ô bàn nền ở tầng y (tấm). */
+  screenOf: (cx: number, cz: number, y: number) => { x: number; y: number }
+  destroy: () => void
+}
+
+const FOV = 40
+const STUD_R = 0.3
+const STUD_H = 0.18
+const GAP = 0.04 // khe nhỏ giữa hai viên gạch cạnh nhau
+const TAP_MOVE = 10
+const BASE_H = 0.32
+
+type Tween = { start: number; dur: number; step: (k: number) => void; done?: () => void }
+
+const easeOutBounce = (k: number) => {
+  const n = 7.5625
+  const d = 2.75
+  if (k < 1 / d) return n * k * k
+  if (k < 2 / d) return n * (k -= 1.5 / d) * k + 0.75
+  if (k < 2.5 / d) return n * (k -= 2.25 / d) * k + 0.9375
+  return n * (k -= 2.625 / d) * k + 0.984375
+}
+const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2)
+
+/** Chỉ giữ vị trí và pháp tuyến, bỏ chỉ số đỉnh, để gộp nhiều hình thành một. */
+function clean(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = g.index ? g.toNonIndexed() : g
+  for (const name of Object.keys(out.attributes)) if (name !== 'position' && name !== 'normal') out.deleteAttribute(name)
+  return out
+}
+
+function studsAt(cells: [number, number][], top: number): THREE.BufferGeometry[] {
+  return cells.map(([x, z]) => {
+    const s = new THREE.CylinderGeometry(STUD_R, STUD_R, STUD_H, 18)
+    s.translate(x, top + STUD_H / 2, z)
+    return clean(s)
+  })
+}
+
+/** Hình một loại gạch (chưa xoay), gốc ở giữa đáy. */
+function brickGeometry(t: BrickType): THREE.BufferGeometry {
+  const hh = t.h * PLATE_H
+  const cells: [number, number][] = []
+  for (let i = 0; i < t.w; i++) for (let j = 0; j < t.d; j++) cells.push([i - t.w / 2 + 0.5, j - t.d / 2 + 0.5])
+  const parts: THREE.BufferGeometry[] = []
+  if (t.kind === 'round') {
+    const c = new THREE.CylinderGeometry(0.47, 0.47, hh - 0.02, 28)
+    c.translate(0, hh / 2, 0)
+    parts.push(clean(c), ...studsAt(cells, hh - 0.02))
+  } else if (t.kind === 'slope') {
+    // Mặt dốc quay về phía +z; hàng núm phía sau (z âm) giữ nguyên chiều cao.
+    const d = t.d - GAP
+    const w = t.w - GAP
+    const low = PLATE_H
+    const shape = new THREE.Shape([
+      new THREE.Vector2(d / 2, 0),
+      new THREE.Vector2(-d / 2, 0),
+      new THREE.Vector2(-d / 2, low),
+      new THREE.Vector2(d / 2 - 1, hh - 0.02),
+      new THREE.Vector2(d / 2, hh - 0.02),
+    ])
+    const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false })
+    // Hình vẽ trong mặt phẳng (−z, y) rồi đùn theo trục x.
+    g.rotateY(Math.PI / 2)
+    g.translate(-w / 2, 0, 0)
+    g.computeVertexNormals()
+    parts.push(clean(g), ...studsAt(cells.filter(([, z]) => z < -t.d / 2 + 1), hh - 0.02))
+  } else {
+    const box = new RoundedBoxGeometry(t.w - GAP, hh - 0.02, t.d - GAP, 2, 0.04)
+    box.translate(0, (hh - 0.02) / 2, 0)
+    parts.push(clean(box), ...studsAt(cells, hh - 0.02))
+  }
+  const merged = mergeGeometries(parts)!
+  parts.forEach((p) => p.dispose())
+  return merged
+}
+
+/** Toạ độ cảnh của tâm chân gạch. */
+function brickCentre(b: Pick<Brick, 'type' | 'x' | 'z' | 'y' | 'rot'>): THREE.Vector3 {
+  const [w, d] = footprint(brickType(b.type), b.rot)
+  return new THREE.Vector3(b.x + w / 2 - GRID / 2, b.y * PLATE_H, b.z + d / 2 - GRID / 2)
+}
+
+export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickHandle {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  const canvas = renderer.domElement
+  canvas.className = 'bk-canvas'
+  host.appendChild(canvas)
+
+  const scene = new THREE.Scene()
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  scene.environment = envTexture
+  scene.environmentIntensity = 0.5
+
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200)
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9fb7d6, 0.7))
+  const sun = new THREE.DirectionalLight(0xffffff, 1.7)
+  sun.position.set(-8, 16, 10)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  const sc = sun.shadow.camera
+  sc.left = sc.bottom = -13
+  sc.right = sc.top = 13
+  sc.near = 1
+  sc.far = 60
+  sun.shadow.bias = -0.0008
+  sun.shadow.normalBias = 0.03
+  scene.add(sun)
+
+  // ---------- Mặt bàn và bàn nền có núm ----------
+  const table = new THREE.Mesh(
+    new THREE.CylinderGeometry(GRID * 0.95, GRID * 0.95, 0.4, 64),
+    new THREE.MeshStandardMaterial({ color: '#f3e3c3', roughness: 0.8 }),
+  )
+  table.position.y = -BASE_H - 0.2
+  table.receiveShadow = true
+  scene.add(table)
+
+  const baseCells: [number, number][] = []
+  for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) baseCells.push([i - GRID / 2 + 0.5, j - GRID / 2 + 0.5])
+  const baseBox = clean(new RoundedBoxGeometry(GRID, BASE_H, GRID, 2, 0.08))
+  baseBox.translate(0, -BASE_H / 2, 0)
+  const baseParts = [baseBox, ...studsAt(baseCells, 0)]
+  const baseplate = new THREE.Mesh(mergeGeometries(baseParts)!, new THREE.MeshStandardMaterial({ color: '#3fa34d', roughness: 0.45 }))
+  baseParts.forEach((p) => p.dispose())
+  baseplate.receiveShadow = true
+  scene.add(baseplate)
+
+  // ---------- Gạch ----------
+  const geometries = new Map<string, THREE.BufferGeometry>()
+  const materials = new Map<string, THREE.MeshStandardMaterial>()
+  const geometryOf = (id: string) => {
+    let g = geometries.get(id)
+    if (!g) {
+      g = brickGeometry(brickType(id))
+      geometries.set(id, g)
+    }
+    return g
+  }
+  const materialOf = (color: string) => {
+    let m = materials.get(color)
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0 })
+      materials.set(color, m)
+    }
+    return m
+  }
+
+  const group = new THREE.Group()
+  scene.add(group)
+  const meshes = new Map<number, THREE.Mesh>()
+  let bricks: Brick[] = []
+  let top = heightMap([])
+
+  let tweens: Tween[] = []
+  const animate = (dur: number, step: (k: number) => void, done?: () => void) => tweens.push({ start: performance.now(), dur, step, done })
+
+  function setBricks(next: Brick[]) {
+    const keep = new Set(next.map((b) => b.id))
+    for (const [id, mesh] of meshes) {
+      if (keep.has(id)) continue
+      group.remove(mesh)
+      meshes.delete(id)
+    }
+    for (const b of next) {
+      let mesh = meshes.get(b.id)
+      const centre = brickCentre(b)
+      if (!mesh) {
+        mesh = new THREE.Mesh(geometryOf(b.type), materialOf(b.color))
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        mesh.userData.id = b.id
+        mesh.rotation.y = (-b.rot * Math.PI) / 2
+        group.add(mesh)
+        meshes.set(b.id, mesh)
+        // Gạch mới rơi xuống chỗ và nảy nhẹ (lúc mở trò thì hiện ngay).
+        if (bricks.length || next.length === 1) {
+          const m = mesh
+          const y = centre.y
+          animate(320, (k) => (m.position.y = y + (1 - easeOutBounce(k)) * 1.4))
+        }
+      }
+      mesh.material = materialOf(b.color)
+      mesh.position.copy(centre)
+    }
+    bricks = next
+    top = heightMap(next)
+    refreshGhost()
+  }
+
+  // ---------- Gạch bóng ma (chỗ sẽ lắp) ----------
+  let tool: Tool = 'place'
+  let typeId = '2x2'
+  let rot = 0
+  let color = '#e3000b'
+  const ghostMat = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55, roughness: 0.3, depthWrite: false })
+  const ghost = new THREE.Mesh(geometryOf(typeId), ghostMat)
+  ghost.visible = false
+  ghost.renderOrder = 2
+  scene.add(ghost)
+  let ghostCell: [number, number] | null = null
+  let ghostBrick: Omit<Brick, 'id' | 'color'> | null = null
+
+  function refreshGhost() {
+    ghost.geometry = geometryOf(typeId)
+    ghostMat.color.set(color)
+    ghostBrick = tool === 'place' && ghostCell ? placeAt(top, typeId, rot, ghostCell[0], ghostCell[1]) : null
+    ghost.visible = !!ghostBrick
+    if (ghostBrick) {
+      ghost.position.copy(brickCentre(ghostBrick)).add(new THREE.Vector3(0, 0.02, 0))
+      ghost.rotation.y = (-rot * Math.PI) / 2
+    }
+  }
+
+  // ---------- Máy quay ----------
+  let width = 1
+  let height = 1
+  let insets: Insets = { top: 0, bottom: 0 }
+  let yaw = 0.6
+  let pitch = 0.75
+  let zoomK = 1
+  const target = new THREE.Vector3(0, 1, 0)
+
+  function placeCamera() {
+    camera.aspect = width / height
+    // Khoảng cách để cả bàn nền nằm vừa phần màn hình còn trống.
+    const availH = Math.max(120, height - insets.top - insets.bottom)
+    const tan = Math.tan(((FOV / 2) * Math.PI) / 180)
+    const fitH = (GRID * 0.95 * height) / availH / (2 * tan)
+    const fitW = (GRID * 1.55) / (2 * tan * camera.aspect)
+    const dist = Math.max(fitH, fitW) * zoomK
+    camera.position.set(
+      target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      target.y + Math.sin(pitch) * dist,
+      target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+    )
+    camera.lookAt(target)
+    // Dời tâm khung hình xuống giữa phần không bị các nút che.
+    camera.setViewOffset(width, height, 0, -(insets.top - insets.bottom) / 2, width, height)
+    camera.updateProjectionMatrix()
+  }
+
+  function resize() {
+    width = host.clientWidth || 1
+    height = host.clientHeight || 1
+    renderer.setSize(width, height, false)
+    placeCamera()
+  }
+
+  // ---------- Chạm ----------
+  const raycaster = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  const pointers = new Map<number, { x: number; y: number }>()
+  type Gesture = 'none' | 'place' | 'brick' | 'orbit' | 'pinch'
+  let gesture: Gesture = 'none'
+  let downX = 0
+  let downY = 0
+  let moved = false
+  let tappedId: number | null = null
+  let pinchDist = 0
+  let pinchMid = { x: 0, y: 0 }
+
+  type Hit = { cell: [number, number] | null; brickId: number | null }
+
+  function hitAt(x: number, y: number): Hit | null {
+    const rect = canvas.getBoundingClientRect()
+    ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1)
+    raycaster.setFromCamera(ndc, camera)
+    const hit = raycaster.intersectObjects([baseplate, ...meshes.values()], false)[0]
+    if (!hit) return null
+    const p = hit.point
+    const id = hit.object === baseplate ? null : (hit.object.userData.id as number)
+    let q = p.clone()
+    if (id !== null && hit.face) {
+      const b = bricks.find((x) => x.id === id)
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+      const onTop = b ? p.y > (b.y + brickType(b.type).h) * PLATE_H - 0.06 : false
+      // Chạm mặt bên: lắp vào ô bên cạnh.
+      if (!onTop && Math.abs(n.y) < 0.5) q = p.clone().addScaledVector(n.setY(0).normalize(), 0.5)
+    }
+    const cx = Math.floor(q.x + GRID / 2)
+    const cz = Math.floor(q.z + GRID / 2)
+    const inside = cx >= 0 && cz >= 0 && cx < GRID && cz < GRID
+    return { cell: inside ? [cx, cz] : null, brickId: id }
+  }
+
+  function aimGhost(x: number, y: number) {
+    const hit = hitAt(x, y)
+    ghostCell = hit?.cell ?? null
+    refreshGhost()
+  }
+
+  function onDown(e: PointerEvent) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    canvas.setPointerCapture(e.pointerId)
+    if (pointers.size === 2) {
+      // Hai ngón: phóng to / xoay xem, bỏ thao tác một ngón đang dở.
+      gesture = 'pinch'
+      ghostCell = null
+      refreshGhost()
+      const [a, b] = [...pointers.values()]
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y)
+      pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      return
+    }
+    if (pointers.size > 2) return
+    downX = e.clientX
+    downY = e.clientY
+    moved = false
+    if (e.button === 2) {
+      gesture = 'orbit'
+      return
+    }
+    const hit = hitAt(e.clientX, e.clientY)
+    if (!hit) gesture = 'orbit'
+    else if (tool === 'place') {
+      gesture = 'place'
+      aimGhost(e.clientX, e.clientY)
+    } else if (hit.brickId !== null) {
+      gesture = 'brick'
+      tappedId = hit.brickId
+    } else gesture = 'orbit'
+  }
+
+  function onMove(e: PointerEvent) {
+    const prev = pointers.get(e.pointerId)
+    if (!prev) {
+      // Chuột di chuyển không bấm: hiện gạch bóng ma ở chỗ con trỏ.
+      if (e.pointerType === 'mouse' && tool === 'place' && gesture === 'none') aimGhost(e.clientX, e.clientY)
+      return
+    }
+    const dx = e.clientX - prev.x
+    const dy = e.clientY - prev.y
+    prev.x = e.clientX
+    prev.y = e.clientY
+    if (!moved && Math.hypot(e.clientX - downX, e.clientY - downY) > TAP_MOVE) moved = true
+    if (gesture === 'pinch' && pointers.size === 2) {
+      const [a, b] = [...pointers.values()]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      if (pinchDist > 0) zoomK = THREE.MathUtils.clamp(zoomK * (pinchDist / dist), 0.35, 1.6)
+      yaw -= (mid.x - pinchMid.x) * 0.008
+      pitch = THREE.MathUtils.clamp(pitch + (mid.y - pinchMid.y) * 0.006, 0.12, 1.4)
+      pinchDist = dist
+      pinchMid = mid
+      placeCamera()
+    } else if (gesture === 'orbit') {
+      yaw -= dx * 0.008
+      pitch = THREE.MathUtils.clamp(pitch + dy * 0.006, 0.12, 1.4)
+      placeCamera()
+    } else if (gesture === 'place') aimGhost(e.clientX, e.clientY)
+  }
+
+  function onUp(e: PointerEvent) {
+    if (!pointers.has(e.pointerId)) return
+    pointers.delete(e.pointerId)
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+    if (e.type === 'pointerup') {
+      if (gesture === 'place' && pointers.size === 0 && ghostBrick) events.onPlace({ ...ghostBrick, color })
+      if (gesture === 'brick' && !moved && tappedId !== null) {
+        const hit = hitAt(e.clientX, e.clientY)
+        if (hit?.brickId === tappedId) (tool === 'paint' ? events.onPaint : events.onErase)(tappedId)
+      }
+    }
+    if (pointers.size === 0) {
+      gesture = 'none'
+      tappedId = null
+      // Màn cảm ứng: ẩn gạch bóng ma sau khi thả tay (chuột thì vẫn bám theo con trỏ).
+      if (e.pointerType !== 'mouse') ghostCell = null
+      refreshGhost()
+    }
+  }
+
+  function onWheel(e: WheelEvent) {
+    e.preventDefault()
+    zoomK = THREE.MathUtils.clamp(zoomK * Math.exp(e.deltaY * 0.0012), 0.35, 1.6)
+    placeCamera()
+  }
+
+  function onLeave(e: PointerEvent) {
+    if (e.pointerType === 'mouse' && pointers.size === 0) {
+      ghostCell = null
+      refreshGhost()
+    }
+  }
+
+  const noMenu = (e: Event) => e.preventDefault()
+  canvas.addEventListener('pointerdown', onDown)
+  canvas.addEventListener('pointermove', onMove)
+  canvas.addEventListener('pointerup', onUp)
+  canvas.addEventListener('pointercancel', onUp)
+  canvas.addEventListener('pointerleave', onLeave)
+  canvas.addEventListener('wheel', onWheel, { passive: false })
+  canvas.addEventListener('contextmenu', noMenu)
+
+  // ---------- Vòng vẽ ----------
+  let raf = 0
+  function frame(now: number) {
+    raf = requestAnimationFrame(frame)
+    const running = tweens
+    tweens = []
+    const keep: Tween[] = []
+    for (const t of running) {
+      const k = Math.min(1, (now - t.start) / t.dur)
+      t.step(k)
+      if (k < 1) keep.push(t)
+      else t.done?.()
+    }
+    tweens = [...keep, ...tweens]
+    renderer.render(scene, camera)
+  }
+
+  const observer = new ResizeObserver(resize)
+  observer.observe(host)
+  resize()
+  raf = requestAnimationFrame(frame)
+
+  return {
+    setBricks,
+    setTool(t, id, r, c) {
+      tool = t
+      typeId = id
+      rot = r
+      color = c
+      if (t !== 'place') ghostCell = null
+      refreshGhost()
+    },
+    setInsets(next) {
+      insets = next
+      placeCamera()
+    },
+    turn(dir) {
+      const y0 = yaw
+      animate(350, (k) => {
+        yaw = y0 + dir * (Math.PI / 4) * easeInOut(k)
+        placeCamera()
+      })
+    },
+    zoom(dir) {
+      const z0 = zoomK
+      const z1 = THREE.MathUtils.clamp(zoomK * (dir > 0 ? 0.8 : 1.25), 0.35, 1.6)
+      animate(250, (k) => {
+        zoomK = z0 + (z1 - z0) * easeInOut(k)
+        placeCamera()
+      })
+    },
+    spin() {
+      const y0 = yaw
+      animate(3000, (k) => {
+        yaw = y0 + Math.PI * 2 * easeInOut(k)
+        placeCamera()
+      })
+    },
+    snapshot() {
+      const visible = ghost.visible
+      ghost.visible = false
+      table.visible = false
+      const ratio = renderer.getPixelRatio()
+      renderer.setPixelRatio(1)
+      renderer.setSize(1024, 1024, false)
+      const shot = camera.clone()
+      shot.clearViewOffset()
+      shot.aspect = 1
+      shot.updateProjectionMatrix()
+      renderer.render(scene, shot)
+      const url = canvas.toDataURL('image/png')
+      renderer.setPixelRatio(ratio)
+      renderer.setSize(width, height, false)
+      ghost.visible = visible
+      table.visible = true
+      renderer.render(scene, camera)
+      return url
+    },
+    screenOf(cx, cz, y) {
+      const rect = canvas.getBoundingClientRect()
+      const p = new THREE.Vector3(cx - GRID / 2 + 0.5, y * PLATE_H, cz - GRID / 2 + 0.5).project(camera)
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height }
+    },
+    destroy() {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+      canvas.removeEventListener('pointerdown', onDown)
+      canvas.removeEventListener('pointermove', onMove)
+      canvas.removeEventListener('pointerup', onUp)
+      canvas.removeEventListener('pointercancel', onUp)
+      canvas.removeEventListener('pointerleave', onLeave)
+      canvas.removeEventListener('wheel', onWheel)
+      canvas.removeEventListener('contextmenu', noMenu)
+      geometries.forEach((g) => g.dispose())
+      materials.forEach((m) => m.dispose())
+      ghostMat.dispose()
+      baseplate.geometry.dispose()
+      ;(baseplate.material as THREE.Material).dispose()
+      table.geometry.dispose()
+      ;(table.material as THREE.Material).dispose()
+      envTexture.dispose()
+      pmrem.dispose()
+      renderer.dispose()
+      canvas.remove()
+    },
+  }
+}

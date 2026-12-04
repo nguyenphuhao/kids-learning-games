@@ -1,0 +1,227 @@
+/* Trò "Trái Đất ra đời": cảnh phủ kín màn hình (khung .game-screen.immersive), thẻ chữ ở trên và thanh thời kỳ
+   ở dưới dạng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md). Khung chứa không chặn ngón tay,
+   chỉ nút và thẻ bấm được. */
+.ea-game {
+  position: absolute;
+  inset: 0;
+  background: #02030a;
+  pointer-events: none;
+}
+
+.ea-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+
+/* Thẻ chữ: dưới thanh trên (← tên trò, chia sẻ, nhạc). */
+.ea-card {
+  position: absolute;
+  z-index: 4;
+  top: calc(max(14px, env(safe-area-inset-top)) + 64px + 10px);
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 18px;
+  border-radius: 24px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ea-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.ea-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+  text-shadow: none;
+}
+
+.ea-title {
+  font-size: clamp(1.1rem, 4.4vw, 1.4rem);
+  font-weight: 800;
+}
+
+.ea-when {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+  border: 1px solid rgb(255 255 255 / 35%);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ea-line {
+  font-size: clamp(0.98rem, 3.9vw, 1.2rem);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ea-speaker {
+  margin-right: 6px;
+  text-shadow: none;
+}
+
+.ea-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.ea-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 35%);
+  transition: background 0.2s, transform 0.2s;
+}
+
+.ea-dots span.on {
+  background: #ffd54f;
+  transform: scale(1.25);
+}
+
+/* Thanh dưới: lùi / dải thời kỳ / tiếp. */
+.ea-bar {
+  position: absolute;
+  z-index: 4;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.ea-nav {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s, opacity 0.2s;
+}
+
+.ea-nav:active {
+  transform: scale(0.92);
+}
+
+.ea-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ea-next {
+  width: 72px;
+  height: 72px;
+  font-size: 1.8rem;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow), 0 8px 24px rgb(0 0 0 / 25%);
+}
+
+.ea-next.ready {
+  animation: ea-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes ea-pulse {
+  0%,
+  100% {
+    box-shadow: var(--glass-active-shadow), 0 0 0 0 rgb(255 193 7 / 55%);
+  }
+  50% {
+    box-shadow: var(--glass-active-shadow), 0 0 0 12px rgb(255 193 7 / 0%);
+  }
+}
+
+.ea-timeline {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.ea-timeline::-webkit-scrollbar {
+  display: none;
+}
+
+.ea-chip {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+  filter: grayscale(0.6);
+  transition: background 0.2s, opacity 0.2s, filter 0.2s, transform 0.2s;
+}
+
+.ea-chip.done {
+  opacity: 0.85;
+  filter: none;
+}
+
+.ea-chip.on {
+  opacity: 1;
+  filter: none;
+  background: rgb(255 255 255 / 28%);
+  box-shadow: inset 0 0 0 2px rgb(255 213 79 / 90%);
+  transform: scale(1.08);
+}
+
+/* Màn rộng (iPad ngang, máy tính): thẻ chữ ở góc trên bên trái, thanh dưới ở giữa. */
+@media (min-width: 900px) {
+  .ea-card {
+    right: auto;
+    max-width: 460px;
+    padding: 16px 22px;
+  }
+
+  .ea-line {
+    font-size: 1.25rem;
+  }
+
+  .ea-bar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  .ea-chip {
+    width: 52px;
+    height: 52px;
+    font-size: 1.6rem;
+  }
+}
+
+@media (max-width: 499px) {
+  .ea-nav {
+    width: 50px;
+    height: 50px;
+    font-size: 1.25rem;
+  }
+
+  .ea-next {
+    width: 60px;
+    height: 60px;
+  }
+}
