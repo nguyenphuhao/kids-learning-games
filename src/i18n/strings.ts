@@ -38,9 +38,12 @@ export const strings = {
       games: 'Trò chơi',
     },
     globe: {
-      where: '{name} ở đâu? Bé chạm vào nhé!',
-      hint: 'Đây nè! {name} ở đây.',
-      flag: 'Lá cờ cần tìm',
+      tap: 'Bé chạm vào một nước trên quả địa cầu nhé!',
+      ask: 'Đây là {name}. Lá cờ nào là cờ {name}?',
+      great: 'Đúng rồi! Đây là cờ {name}.',
+      symbols: 'Biểu tượng của {name}',
+      next: 'Khám phá tiếp',
+      close: 'Đóng',
     },
     flagDrive: {
       find: 'Lấy cờ {name}!',
@@ -240,9 +243,12 @@ export const strings = {
       games: 'Games',
     },
     globe: {
-      where: 'Where is {name}? Tap it!',
-      hint: 'Here it is! This is {name}.',
-      flag: 'Flag to find',
+      tap: 'Tap a country on the globe!',
+      ask: 'This is {name}. Which flag belongs to {name}?',
+      great: 'Yes! This is the flag of {name}.',
+      symbols: 'Symbols of {name}',
+      next: 'Keep exploring',
+      close: 'Close',
     },
     flagDrive: {
       find: 'Find the flag of {name}!',

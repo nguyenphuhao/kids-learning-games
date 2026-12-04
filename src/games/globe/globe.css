@@ -56,25 +56,6 @@
   }
 }
 
-.gl-target {
-  position: absolute;
-  left: 50%;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 10px;
-  border-radius: 22px;
-  pointer-events: none;
-}
-
-.gl-target img {
-  display: block;
-  width: clamp(84px, 18vw, 140px);
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border: 1px solid rgba(0, 0, 0, 0.15);
-}
-
 /* ---------- Toàn màn hình + kính mờ (liquid glass) ----------
    Chỉ áp dụng cho màn chơi có trò quả địa cầu. Khung PlayScreen (nút ←, tên, chia sẻ, nhạc) và
    thanh câu hỏi, mức chơi, sao nổi trên quả cầu; chỗ trống giữa các nút để ngón tay xoay quả cầu. */
@@ -106,7 +87,8 @@
   pointer-events: none;
 }
 
-.globe-game .gl-stage {
+.globe-game .gl-stage,
+.globe-game .g-finish {
   pointer-events: auto;
 }
 
@@ -116,7 +98,9 @@
 .globe-game .g-prompt,
 .globe-game .g-levels,
 .globe-game .gl-status .g-stars,
-.globe-game .gl-target {
+.globe-game .gl-card,
+.globe-game .gl-next,
+.globe-game .gl-close {
   /* Kính mờ: nền trong suốt nhẹ, làm mờ và tăng màu phần phía sau, viền sáng và vệt sáng phía trên. */
   /* Lớp tối nhẹ bên dưới để chữ trắng vẫn đọc được khi kính nằm trên vùng đất màu sáng. */
   /* Công thức kính mờ dùng chung: src/games/shared/glass.css. */
@@ -182,5 +166,173 @@
   .game-body .globe-game .g-levels button {
     min-width: 64px;
     min-height: 48px;
+  }
+}
+
+/* ---------- Thẻ câu hỏi (3 lá cờ) và thẻ xem cờ, biểu tượng ---------- */
+.gl-card {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: min(640px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 18px;
+  border-radius: 28px;
+  pointer-events: auto;
+}
+
+.gl-close {
+  position: absolute;
+  top: -14px;
+  right: -10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.gl-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.gl-choice {
+  padding: 8px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 25%);
+}
+
+.gl-choice img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgb(0 0 0 / 12%);
+}
+
+.gl-choice:active {
+  transform: scale(0.96);
+}
+
+.gl-choice.shake {
+  animation: gl-shake 0.5s ease;
+}
+
+@keyframes gl-shake {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+  25% {
+    transform: translateX(-8px) rotate(-6deg);
+  }
+  75% {
+    transform: translateX(8px) rotate(6deg);
+  }
+}
+
+.gl-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-height: calc(100dvh - 220px);
+  overflow-y: auto;
+  animation: gl-pop 0.4s ease;
+}
+
+@keyframes gl-pop {
+  from {
+    transform: translateX(-50%) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.gl-reveal-flag {
+  width: min(220px, 50vw);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 4px solid #fff;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
+}
+
+.gl-reveal-name {
+  margin: 0;
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  font-weight: 800;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 40%);
+}
+
+.gl-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.gl-symbol {
+  margin: 0;
+  width: min(180px, 40vw);
+  text-align: center;
+}
+
+.gl-symbol img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 18px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 25%);
+}
+
+.gl-symbol figcaption {
+  margin-top: 6px;
+  font-weight: 700;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+
+.gl-next {
+  min-height: 56px;
+  padding: 0 28px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gl-choice.shake,
+  .gl-reveal {
+    animation: none;
+  }
+}
+
+/* iPad ngang, máy tính: thẻ xem cờ nằm bên phải để không che nước vừa in cờ ở giữa quả cầu. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .gl-reveal {
+    left: auto;
+    right: max(20px, env(safe-area-inset-right));
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: min(360px, 34vw);
+    max-height: calc(100dvh - 120px);
+  }
+
+  @keyframes gl-pop-side {
+    from {
+      transform: translateY(-50%) scale(0.85);
+      opacity: 0;
+    }
+  }
+
+  .gl-reveal {
+    animation-name: gl-pop-side;
   }
 }
