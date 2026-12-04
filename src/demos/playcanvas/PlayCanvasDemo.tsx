@@ -18,15 +18,18 @@ export function PlayCanvasDemo() {
     let cancelled = false
     let handle: TownHandle | null = null
     import('./TownScene')
-      .then(({ createTown }) => {
-        if (cancelled || !canvasRef.current) return
-        handle = createTown(canvasRef.current, {
+      .then(({ createTown }) =>
+        createTown(canvasRef.current!, {
           onHits: (hit, total) => {
             setHits({ hit, total })
             if (hit === total && total > 0) sfxChime()
           },
-        })
-        town.current = handle
+        }),
+      )
+      .then((h) => {
+        if (cancelled) return h.destroy()
+        handle = h
+        town.current = h
         setReady(true)
       })
       .catch((err) => {

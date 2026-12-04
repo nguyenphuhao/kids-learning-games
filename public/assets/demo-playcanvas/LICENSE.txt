@@ -1,0 +1,9 @@
+Mô hình 3D trong thư mục này của Kenney (https://kenney.nl), giấy phép CC0 (public domain).
+Giấy phép gốc của từng bộ: LICENSE-kenney-<bộ>.txt.
+
+car/       Car Kit             https://kenney.nl/assets/car-kit
+roads/     City Kit (Roads)    https://kenney.nl/assets/city-kit-roads
+suburban/  City Kit (Suburban) https://kenney.nl/assets/city-kit-suburban
+nature/    Nature Kit          https://kenney.nl/assets/nature-kit
+
+Giữ nguyên thư mục Textures/ cạnh file .glb: file .glb đọc ảnh màu Textures/colormap.png theo đường dẫn tương đối.
