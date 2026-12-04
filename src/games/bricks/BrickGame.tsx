@@ -4,7 +4,7 @@
 //   - Công cụ (trên): Lắp, Tô màu, Gỡ; Mẫu; Hoàn tác; Lưu ảnh (PNG nền trong suốt); Làm lại (chạm hai lần).
 //   - Nút xem (bên phải): xoay trái/phải 45°, phóng to/thu nhỏ, xoay một vòng; bàn tự xây có thêm nút đổi cỡ
 //     bàn nền 16 → 24 → 32 núm (gạch dời theo để vẫn ở giữa; thu nhỏ khi mọi gạch còn nằm gọn trong bàn).
-//   - Mẫu: bé chọn một mô hình (models.ts) và cách lắp: Từng bước, Mẫu mờ, Nhìn ảnh. Lắp mẫu dùng một bàn
+//   - Mẫu: bé chọn một mô hình (models.ts; nhóm Dễ và Khó) và cách lắp: Từng bước, Mẫu mờ, Nhìn ảnh. Lắp mẫu dùng một bàn
 //     riêng, nên công trình tự xây vẫn còn nguyên; "Thoát mẫu" để về bàn tự xây. Lắp xong thì mô hình xoay
 //     một vòng ăn mừng; bé lắp thêm tự do tiếp được.
 // Cả hai bàn và mẫu đang lắp lưu trên máy (localStorage), mở lại vẫn còn.
@@ -551,14 +551,20 @@ export function BrickGame(_props: GameProps) {
               </button>
             </div>
             <p className="bk-picker-tip">{t.bricks.modeTips[pickMode]}</p>
-            <div className="bk-picker-grid">
-              {MODELS.map((m) => (
-                <button key={m.id} type="button" onClick={() => startModel(m.id)}>
-                  {thumbs[m.id] ? <img src={thumbs[m.id]} alt="" /> : <span className="bk-thumb-wait">🧱</span>}
-                  <span>{t.bricks.models[m.id]}</span>
-                </button>
-              ))}
-            </div>
+            {(['easy', 'hard'] as const).map((level) => (
+              <section key={level}>
+                <h3 className="bk-picker-level">{t.bricks.levels[level]}</h3>
+                <div className="bk-picker-grid">
+                  {MODELS.filter((m) => m.level === level).map((m) => (
+                    <button key={m.id} type="button" onClick={() => startModel(m.id)}>
+                      {thumbs[m.id] ? <img src={thumbs[m.id]} alt="" /> : <span className="bk-thumb-wait">🧱</span>}
+                      <span>{t.bricks.models[m.id]}</span>
+                      <small>{modelBricks(m, DEFAULT_GRID).length} 🧱</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
         </div>
       )}

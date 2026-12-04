@@ -12,10 +12,13 @@
 import { brickType, footprint, heightMap, sameBrick, type Brick } from './bricks'
 
 export type GuideMode = 'steps' | 'ghost' | 'picture'
-export type ModelId = 'duck' | 'house' | 'tree' | 'car' | 'rocket' | 'tower'
+export type ModelId =
+  | 'duck' | 'house' | 'tree' | 'car' | 'rocket' | 'tower'
+  | 'castle' | 'train' | 'plane' | 'ship' | 'dino' | 'house2'
 
 type Piece = [type: string, x: number, z: number, rot: number, color: string]
-export type Model = { id: ModelId; pieces: Piece[] }
+/** Dễ: 6–17 viên; Khó: 30–60 viên. */
+export type Model = { id: ModelId; level: 'easy' | 'hard'; pieces: Piece[] }
 
 const RED = '#e3000b'
 const ORANGE = '#ff7f00'
@@ -28,10 +31,13 @@ const BROWN = '#7c4a2d'
 const WHITE = '#ffffff'
 const GRAY = '#9ba19d'
 const BLACK = '#1b1b1b'
+const PURPLE = '#8a4fbf'
+const PINK = '#f28cbd'
 
 export const MODELS: Model[] = [
   {
     id: 'duck',
+    level: 'easy',
     pieces: [
       ['2x4', 0, 0, 0, YELLOW],
       ['1x2', 4, 0, 1, ORANGE],
@@ -46,6 +52,7 @@ export const MODELS: Model[] = [
   },
   {
     id: 'house',
+    level: 'easy',
     pieces: [
       ['2x2', 1, 1, 0, WHITE],
       ['1x4', 0, 0, 0, RED],
@@ -68,6 +75,7 @@ export const MODELS: Model[] = [
   },
   {
     id: 'tree',
+    level: 'easy',
     pieces: [
       ['round1x1', 2, 2, 0, BROWN],
       ['round1x1', 2, 2, 0, BROWN],
@@ -79,6 +87,7 @@ export const MODELS: Model[] = [
   },
   {
     id: 'car',
+    level: 'easy',
     pieces: [
       ['round1x1', 0, 0, 0, BLACK],
       ['round1x1', 3, 0, 0, BLACK],
@@ -94,6 +103,7 @@ export const MODELS: Model[] = [
   },
   {
     id: 'rocket',
+    level: 'easy',
     pieces: [
       ['2x4', 0, 1, 0, RED],
       ['2x2', 1, 1, 0, WHITE],
@@ -106,6 +116,7 @@ export const MODELS: Model[] = [
   },
   {
     id: 'tower',
+    level: 'easy',
     pieces: [
       ['2x4', 0, 0, 0, GRAY],
       ['2x4', 0, 2, 0, GRAY],
@@ -117,6 +128,227 @@ export const MODELS: Model[] = [
       ['1x1', 3, 0, 0, RED],
       ['1x1', 0, 3, 0, RED],
       ['1x1', 3, 3, 0, RED],
+    ],
+  },
+  // ---------- Khó ----------
+  {
+    // Lâu đài: 4 tháp góc 2×2 cao 4 tầng, tường 1 núm dày cao 3 tầng, cửa gỗ, răng cưa trên tường, mái tháp đỏ, cờ vàng.
+    id: 'castle',
+    level: 'hard',
+    pieces: [
+      ...[GRAY, GRAY, GRAY].flatMap((c, i): Piece[] => [
+        ['2x2', 0, 0, 0, c],
+        ['2x2', 6, 0, 0, c],
+        ['2x2', 0, 6, 0, c],
+        ['2x2', 6, 6, 0, c],
+        ['1x4', 2, 0, 0, c],
+        i < 2 ? ['1x4', 2, 7, 0, BROWN] : ['1x4', 2, 7, 0, c],
+        ['1x4', 0, 2, 1, c],
+        ['1x4', 7, 2, 1, c],
+      ]),
+      ['2x2', 0, 0, 0, GRAY],
+      ['2x2', 6, 0, 0, GRAY],
+      ['2x2', 0, 6, 0, GRAY],
+      ['2x2', 6, 6, 0, GRAY],
+      ['1x1', 2, 0, 0, GRAY],
+      ['1x1', 5, 0, 0, GRAY],
+      ['1x1', 2, 7, 0, GRAY],
+      ['1x1', 5, 7, 0, GRAY],
+      ['1x1', 0, 2, 0, GRAY],
+      ['1x1', 0, 5, 0, GRAY],
+      ['1x1', 7, 2, 0, GRAY],
+      ['1x1', 7, 5, 0, GRAY],
+      ['slope2x2', 0, 0, 2, RED],
+      ['slope2x2', 6, 0, 2, RED],
+      ['slope2x2', 0, 6, 0, RED],
+      ['slope2x2', 6, 6, 0, RED],
+      ['round1x1', 0, 7, 0, YELLOW],
+      ['round1x1', 7, 7, 0, YELLOW],
+    ],
+  },
+  {
+    // Tàu hoả: đường ray, đầu máy đỏ có buồng lái và ống khói, toa khách vàng, toa chở gỗ.
+    id: 'train',
+    level: 'hard',
+    pieces: [
+      ['plate2x4', 0, 0, 0, BROWN],
+      ['plate2x4', 4, 0, 0, BROWN],
+      ['plate2x4', 8, 0, 0, BROWN],
+      ['plate2x2', 12, 0, 0, BROWN],
+      ...[0, 5, 10].flatMap((x): Piece[] => [
+        ['round1x1', x, 0, 0, BLACK],
+        ['round1x1', x + 3, 0, 0, BLACK],
+        ['round1x1', x, 1, 0, BLACK],
+        ['round1x1', x + 3, 1, 0, BLACK],
+        ['2x2', x + 1, 0, 0, GRAY],
+      ]),
+      ['2x4', 0, 0, 0, RED],
+      ['2x2', 0, 0, 0, RED],
+      ['2x2', 2, 0, 0, BLACK],
+      ['2x2', 0, 0, 0, SKY],
+      ['round1x1', 3, 0, 0, GRAY],
+      ['round1x1', 3, 1, 0, YELLOW],
+      ['round1x1', 3, 0, 0, BLACK],
+      ['plate2x2', 0, 0, 0, RED],
+      ['2x4', 5, 0, 0, YELLOW],
+      ['2x2', 5, 0, 0, SKY],
+      ['2x2', 7, 0, 0, SKY],
+      ['plate2x4', 5, 0, 0, BLUE],
+      ['2x4', 10, 0, 0, GREEN],
+      ['round1x1', 10, 0, 0, BROWN],
+      ['round1x1', 11, 1, 0, BROWN],
+      ['round1x1', 12, 0, 0, BROWN],
+      ['round1x1', 13, 1, 0, BROWN],
+    ],
+  },
+  {
+    // Máy bay hai tầng cánh: thân trắng, cánh xanh có cột chống, buồng lái kính, mũi đỏ, đuôi đỏ.
+    id: 'plane',
+    level: 'hard',
+    pieces: [
+      ['2x4', 0, 4, 0, WHITE],
+      ['2x4', 4, 4, 0, WHITE],
+      ['2x4', 8, 4, 0, WHITE],
+      ['round1x1', 5, 1, 0, BLACK],
+      ['round1x1', 5, 7, 0, BLACK],
+      ['2x4', 0, 4, 0, WHITE],
+      ['1x2', 4, 4, 1, WHITE],
+      ['2x2', 5, 4, 0, BLUE],
+      ['2x4', 7, 4, 0, WHITE],
+      ['1x2', 11, 4, 1, RED],
+      ['2x4', 5, 0, 1, BLUE],
+      ['2x4', 5, 6, 1, BLUE],
+      ['1x4', 0, 3, 1, RED],
+      ['1x2', 1, 4, 1, WHITE],
+      ['2x4', 2, 4, 0, WHITE],
+      ['2x2', 6, 4, 0, WHITE],
+      ['slope2x2', 8, 4, 3, SKY],
+      ['slope2x2', 10, 4, 3, RED],
+      ['round1x1', 5, 1, 0, GRAY],
+      ['round1x1', 5, 7, 0, GRAY],
+      ['2x4', 5, 0, 1, BLUE],
+      ['2x2', 5, 4, 0, BLUE],
+      ['2x4', 5, 6, 1, BLUE],
+      ['1x1', 0, 4, 0, RED],
+      ['1x1', 0, 5, 0, RED],
+      ['1x1', 0, 4, 0, RED],
+      ['round1x1', 5, 0, 0, RED],
+      ['round1x1', 5, 9, 0, GREEN],
+      ['round1x1', 6, 2, 0, YELLOW],
+      ['round1x1', 6, 7, 0, YELLOW],
+    ],
+  },
+  {
+    // Tàu thuỷ trên mặt nước: thân đỏ trắng, mũi nhọn, cabin vàng có cửa kính, hai ống khói, phao cứu sinh.
+    id: 'ship',
+    level: 'hard',
+    pieces: [
+      ...[0, 2, 4].flatMap((z): Piece[] => [
+        ['plate2x4', 0, z, 0, SKY],
+        ['plate2x4', 4, z, 0, SKY],
+        ['plate2x4', 8, z, 0, SKY],
+      ]),
+      ['2x4', 1, 1, 0, RED],
+      ['2x4', 5, 1, 0, RED],
+      ['2x2', 9, 1, 0, RED],
+      ['2x4', 1, 3, 0, RED],
+      ['2x4', 5, 3, 0, RED],
+      ['2x2', 9, 3, 0, RED],
+      ['2x4', 1, 1, 0, WHITE],
+      ['2x4', 5, 1, 0, WHITE],
+      ['2x4', 1, 3, 0, WHITE],
+      ['2x4', 5, 3, 0, WHITE],
+      ['slope2x2', 9, 1, 3, WHITE],
+      ['slope2x2', 9, 3, 3, WHITE],
+      ['2x4', 2, 2, 0, YELLOW],
+      ['2x2', 6, 2, 0, YELLOW],
+      ['2x4', 2, 2, 0, SKY],
+      ['2x2', 6, 2, 0, SKY],
+      ['plate2x4', 2, 2, 0, BLUE],
+      ['plate2x2', 6, 2, 0, BLUE],
+      ['round1x1', 3, 2, 0, RED],
+      ['round1x1', 5, 3, 0, RED],
+      ['round1x1', 3, 2, 0, BLACK],
+      ['round1x1', 5, 3, 0, BLACK],
+      ['round1x1', 1, 1, 0, ORANGE],
+      ['round1x1', 1, 4, 0, ORANGE],
+      ['round1x1', 8, 1, 0, ORANGE],
+      ['round1x1', 8, 4, 0, ORANGE],
+    ],
+  },
+  {
+    // Khủng long cổ dài: bốn chân, thân xanh lá, đuôi chạm đất, cổ cao dần, đầu có mắt, gai lưng cam.
+    id: 'dino',
+    level: 'hard',
+    pieces: [
+      ['2x2', 4, 0, 0, GREEN],
+      ['2x2', 4, 2, 0, GREEN],
+      ['2x2', 8, 0, 0, GREEN],
+      ['2x2', 8, 2, 0, GREEN],
+      ['2x4', 0, 1, 0, GREEN],
+      ['2x2', 4, 0, 0, GREEN],
+      ['2x2', 4, 2, 0, GREEN],
+      ['2x2', 8, 0, 0, GREEN],
+      ['2x2', 8, 2, 0, GREEN],
+      ['2x3', 1, 1, 0, GREEN],
+      ['2x4', 3, 0, 0, GREEN],
+      ['2x4', 7, 0, 0, GREEN],
+      ['2x4', 3, 2, 0, GREEN],
+      ['2x4', 7, 2, 0, GREEN],
+      ['round1x1', 1, 1, 0, ORANGE],
+      ['round1x1', 2, 2, 0, ORANGE],
+      ['2x4', 3, 0, 0, LIME],
+      ['2x4', 3, 2, 0, LIME],
+      ['2x2', 7, 0, 0, LIME],
+      ['2x2', 7, 2, 0, LIME],
+      ['2x4', 9, 1, 0, GREEN],
+      ['slope2x2', 3, 1, 1, ORANGE],
+      ['slope2x2', 5, 1, 1, ORANGE],
+      ['slope2x2', 7, 1, 1, ORANGE],
+      ['2x2', 11, 1, 0, GREEN],
+      ['2x2', 12, 1, 0, GREEN],
+      ['2x3', 12, 1, 0, GREEN],
+      ['round1x1', 14, 1, 0, BLACK],
+      ['round1x1', 14, 2, 0, BLACK],
+      ['plate2x2', 12, 1, 0, LIME],
+    ],
+  },
+  {
+    // Nhà hai tầng: tầng dưới trắng có cửa gỗ và cửa sổ, viền đỏ, tầng trên vàng có hai cửa sổ, mái xanh,
+    // lối đi lát đá, bụi cây và hoa. Mặt trước dày 2 núm (hàng trong màu tường) để mái phía trước có chỗ đỡ.
+    id: 'house2',
+    level: 'hard',
+    pieces: [
+      ['plate2x2', 4, 4, 0, GRAY],
+      ['round1x1', 0, 5, 0, GREEN],
+      ['round1x1', 7, 5, 0, GREEN],
+      ['round1x1', 1, 4, 0, PINK],
+      ['round1x1', 6, 4, 0, PURPLE],
+      ...(
+        [
+          [WHITE, [['1x4', 0, WHITE], ['1x2', 4, BROWN], ['1x2', 6, WHITE]]],
+          [WHITE, [['1x1', 0, WHITE], ['1x2', 1, SKY], ['1x1', 3, WHITE], ['1x2', 4, BROWN], ['1x2', 6, WHITE]]],
+          [RED, [['1x4', 0, RED], ['1x4', 4, RED]]],
+          [YELLOW, [['1x2', 0, YELLOW], ['1x2', 2, SKY], ['1x2', 4, SKY], ['1x2', 6, YELLOW]]],
+          [YELLOW, [['1x4', 0, YELLOW], ['1x4', 4, YELLOW]]],
+        ] as [string, [string, number, string][]][]
+      ).flatMap(([c, face]): Piece[] => [
+        ['1x4', 0, 0, 0, c],
+        ['1x4', 4, 0, 0, c],
+        ['1x1', 0, 1, 0, c],
+        ['1x1', 7, 1, 0, c],
+        ['1x4', 0, 2, 0, c],
+        ['1x4', 4, 2, 0, c],
+        ...face.map(([type, x, color]): Piece => [type, x, 3, 0, color]),
+      ]),
+      ['slope2x2', 0, 0, 2, BLUE],
+      ['slope2x2', 2, 0, 2, BLUE],
+      ['slope2x2', 4, 0, 2, BLUE],
+      ['slope2x2', 6, 0, 2, BLUE],
+      ['slope2x2', 0, 2, 0, BLUE],
+      ['slope2x2', 2, 2, 0, BLUE],
+      ['slope2x2', 4, 2, 0, BLUE],
+      ['slope2x2', 6, 2, 0, BLUE],
     ],
   },
 ]
