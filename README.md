@@ -35,6 +35,7 @@ src/
   games/adding/            Trò "Phép cộng" (hai đĩa táo, phép tính trong phạm vi 10)
   games/weather/           Trò "Thời tiết vui" (cảnh 3D three.js trong WeatherScene.ts, chỉ tải khi mở trò)
   games/globe/             Trò "Quả địa cầu tìm cờ" (3D, three.js): 95 nước thêm trong countries.ts, cảnh 3D trong GlobeScene.ts, hình các nước trong world.json / labels.json (tạo bằng scripts/build-globe-data.mjs)
+  games/logo/              Trò "Ghép logo 3D" (3D, three.js): hình khối trong shapes.ts, logo mẫu và mức chơi trong templates.ts, cảnh 3D trong LogoScene.ts (chỉ tải khi mở trò)
   games/flag-drive/        Trò "Lái xe tìm cờ" (100 nước và các vòng trong countries.ts, cảnh nền trong themes.ts + Scenery.tsx)
   i18n/strings.ts          Chữ giao diện VI/EN
   i18n/                   Ngôn ngữ hiện tại (LanguageProvider, useLanguage)
@@ -70,6 +71,7 @@ Mỗi lượt chơi gồm 5 câu; mỗi câu đúng thêm một ngôi sao trên 
 | Lái xe tìm cờ / Flag drive | Kéo xe theo đường tới lá cờ đúng, hoặc chạm thẳng vào lá cờ | Bắt đầu từ vòng 1 | Bắt đầu từ vòng 3 | Bắt đầu từ vòng 5 (xem mục bên dưới) |
 | Quả địa cầu tìm cờ / Flag globe | Quả địa cầu 3D, bé kéo một ngón để xoay. Dễ, Vừa: các lá cờ cắm đúng vị trí nước, game đọc "Lấy cờ …", bé xoay tìm rồi chạm vào cờ đúng (sai thì cờ lắc). Khó: game cho xem lá cờ và tên nước, bé chạm vào đúng nước trên quả cầu; sai 2 lần thì quả cầu tự xoay tới nước đó, có vòng sáng chỉ chỗ (xem mục bên dưới) | 2 lá cờ, 20 nước quen thuộc | 3 lá cờ, cả 195 nước | Chạm vào nước, cả 195 nước |
 | Ghép quốc kỳ / Build a flag | Hình cờ thật được cắt thành các mảnh như tranh xếp hình; kéo từng mảnh từ khay vào đúng ô trong khung | Có cờ mẫu; 2 mảnh (trái/phải) + 1 mảnh nhiễu; 20 nước quen thuộc | Có cờ mẫu; 4 mảnh (2×2) + 2 mảnh nhiễu; 50 nước | Không có mẫu; 6 mảnh (3×2) + 2 mảnh nhiễu; cả 100 nước |
+| Ghép logo 3D / 3D logo maker | Cảnh 3D (three.js) phủ kín màn hình, các nút nổi trên cảnh dạng kính mờ theo AGENTS.md. Hai chế độ (lựa chọn lưu trên máy). **Ghép mẫu**: game cho một logo tự vẽ từ hình cơ bản (cây kem, ngôi nhà, trái tim, mặt trời, tia chớp, cây thông, chú cá, đêm trăng, ô tô, chiếc lá, cầu vồng, tên lửa, bông hoa — không dùng logo thương hiệu thật); các mảnh 3D nằm trong khay (dưới tấm nền khi màn hình dọc, bên phải khi ngang); bé kéo mảnh lên tấm nền, gần đúng chỗ thì mảnh hút vào, sai thì mảnh lắc rồi về khay và game nhắc "Thử lại nhé!". Ghép xong logo xoay một vòng, được một sao. **Tự sáng tạo**: sân chơi tự do, không sao, không đúng sai, không dùng mức chơi: thêm 14 loại hình và ô chữ cái (bảng chữ tiếng Việt, F J W Z, số 0–9), chọn 11 màu, kéo để di chuyển, xoay 45°, to/nhỏ, đưa lên trên, nhân đôi, xoá; chạm tấm nền để đổi màu và hình nền (vuông, tròn, lục giác, khiên, trái tim); chất liệu nhựa bóng / kim loại / đất sét; kéo chỗ trống để xoay xem 3D; nút Xoay 3D; Lưu ảnh (PNG 1024×1024 nền trong suốt, máy hỗ trợ thì mở bảng chia sẻ); Làm lại (chạm hai lần). Logo đang làm lưu trên máy | Logo 3–4 mảnh; chỗ trống có màu của mảnh; thả mảnh vào đâu trên tấm nền cũng tự hút vào chỗ | Logo 4–5 mảnh; chỗ trống chỉ có viền xám, có logo mẫu nhỏ; phải thả gần đúng chỗ | Logo 4–7 mảnh; như Vừa, thêm 1 mảnh nhiễu và vài mảnh nằm nghiêng: chạm vào mảnh để xoay 90° cho khớp |
 | Đếm đồ vật / Counting | Chạm từng quả táo (giọng đọc đếm theo), rồi chọn đúng số | 1–3 quả | 1–6 quả | 1–10 quả |
 | Tìm màu / Find the color | Chạm quả bóng đúng màu, bóng bay lên | 2 bóng, đỏ/xanh dương/vàng | 3 bóng, 6 màu | 5 bóng, 6 màu |
 | Xếp hình / Shape match | Kéo hình vào ô cùng hình dạng | 2 hình (tròn, vuông, tam giác) | 3 hình | 4 hình (thêm ngôi sao) |
@@ -145,6 +147,7 @@ File âm thanh của các trò khác:
 - Tô theo nét: `trace-intro`, `trace-start`
 - Ghép quốc kỳ: `build-<MÃ NƯỚC>` cho cả 100 nước (tải khi mở trò)
 - Lật thẻ tìm cặp: `memory-intro`, `animal-<dog|pig|cow|duck|elephant|giraffe|monkey|panda|rabbit|frog|penguin|zebra>`
+- Ghép logo 3D: `logo-build`, `logo-rotate` (chưa có file; thiếu file thì chỉ hiện chữ); dùng chung `common-great`, `common-retry`, `common-finish`
 - Thời tiết vui: `weather-<intro|needSun|evaporate|sunOff|cloud|cloudSmall|cloudFull|rain|snow|rainbow|lightning|grow|river|melt|mountain|cold|warm|wind|calm|flower|lake|cityOn|cityOff|umbrella|deer|rabbit|fox|bear|bird|animalsHide|animalsOut|bearCave>` (chưa có file; thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.weather.lines` (`src/i18n/strings.ts`)
 
 ## Màn hình iPad
