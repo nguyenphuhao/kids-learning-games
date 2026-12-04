@@ -215,7 +215,7 @@ export function AddingGame({ id, onExit }: GameProps) {
       <GameTop text={text} onReplay={replay} level={level} onLevel={changeLevel} />
       <StarBar stars={session.stars} />
       <svg className="g-scene" viewBox="0 0 300 260" preserveAspectRatio="xMidYMid meet">
-        <rect x="-200" y="-100" width="700" height="460" fill="#fff3e0" />
+        <rect x="-2000" y="-2000" width="4300" height="4260" fill="#fff3e0" />
         <Plate x={PLATE_X[0]} active={leftActive} />
         <g className={nudge ? 'g-shake' : undefined}>
           <Plate x={PLATE_X[1]} active={rightActive} />

@@ -23,7 +23,7 @@ export type GameDef = {
   color: string
   icon: ReactNode
   component: ComponentType<GameProps>
-  /** Phần chơi phủ kín màn hình, các nút nổi trên cảnh (xem PlayScreen). */
+  /** Phần chơi phủ kín màn hình, các nút nổi trên cảnh (xem PlayScreen). Hiện mọi trò đều bật. */
   immersive?: boolean
 }
 
@@ -192,17 +192,17 @@ const weatherIcon = (
 
 export const GAMES: GameDef[] = [
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
-  { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
-  { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },
-  { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame },
-  { id: 'globe', color: '#b3e5fc', icon: globeIcon, component: GlobeGame },
-  { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame },
-  { id: 'counting', color: '#ffcdd2', icon: countingIcon, component: CountingGame },
-  { id: 'colors', color: '#fff9c4', icon: colorsIcon, component: ColorsGame },
-  { id: 'shapes', color: '#c8e6c9', icon: shapesIcon, component: ShapesGame },
-  { id: 'compare', color: '#bbdefb', icon: compareIcon, component: CompareGame },
-  { id: 'adding', color: '#dcedc8', icon: addingIcon, component: AddingGame },
-  { id: 'tracing', color: '#ffecb3', icon: tracingIcon, component: TracingGame },
-  { id: 'letters', color: '#f8bbd0', icon: lettersIcon, component: LettersGame },
-  { id: 'numbers', color: '#b2ebf2', icon: numbersIcon, component: NumbersGame },
+  { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame, immersive: true },
+  { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame, immersive: true },
+  { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame, immersive: true },
+  { id: 'globe', color: '#b3e5fc', icon: globeIcon, component: GlobeGame, immersive: true },
+  { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame, immersive: true },
+  { id: 'counting', color: '#ffcdd2', icon: countingIcon, component: CountingGame, immersive: true },
+  { id: 'colors', color: '#fff9c4', icon: colorsIcon, component: ColorsGame, immersive: true },
+  { id: 'shapes', color: '#c8e6c9', icon: shapesIcon, component: ShapesGame, immersive: true },
+  { id: 'compare', color: '#bbdefb', icon: compareIcon, component: CompareGame, immersive: true },
+  { id: 'adding', color: '#dcedc8', icon: addingIcon, component: AddingGame, immersive: true },
+  { id: 'tracing', color: '#ffecb3', icon: tracingIcon, component: TracingGame, immersive: true },
+  { id: 'letters', color: '#f8bbd0', icon: lettersIcon, component: LettersGame, immersive: true },
+  { id: 'numbers', color: '#b2ebf2', icon: numbersIcon, component: NumbersGame, immersive: true },
 ]

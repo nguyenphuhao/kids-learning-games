@@ -96,7 +96,7 @@ export function ColorsGame({ id, onExit }: GameProps) {
       />
       <StarBar stars={session.stars} />
       <svg className="g-scene" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid meet">
-        <rect x="-200" y="-100" width="700" height="500" fill="#e1f5fe" />
+        <rect x="-2000" y="-2000" width="4300" height="4300" fill="#e1f5fe" />
         <ellipse cx="60" cy="50" rx="40" ry="14" fill="#fff" />
         <ellipse cx="230" cy="80" rx="46" ry="15" fill="#fff" />
         {round.options.map((c, i) => {

@@ -174,7 +174,7 @@ export function FlagBuilderGame({ id, onExit }: GameProps) {
       />
       <StarBar stars={session.stars} />
       <svg ref={svgRef} className="g-scene" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet">
-        <rect x="-200" y="-100" width="700" height="600" fill="#fff3e0" />
+        <rect x="-2000" y="-2000" width="4300" height="4400" fill="#fff3e0" />
 
         {/* Cờ mẫu (mức Dễ, Vừa) */}
         {model && (
