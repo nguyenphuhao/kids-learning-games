@@ -11,6 +11,9 @@ import { PullToRefresh } from './PullToRefresh'
 
 export type HomeTab = 'stories' | 'games'
 
+/** Tạm ẩn mục Truyện (bé chưa thích). Đổi thành true để hiện lại. Link /stories/<id> vẫn mở được. */
+const SHOW_STORIES = false
+
 export function HomeScreen({
   tab,
   onTab,
@@ -23,6 +26,7 @@ export function HomeScreen({
   onOpenStory: (id: string) => void
 }) {
   const { lang, t } = useLanguage()
+  if (!SHOW_STORIES) tab = 'games'
   return (
     <main className="home">
       <PullToRefresh />
@@ -34,20 +38,22 @@ export function HomeScreen({
         <LanguageToggle />
       </header>
 
-      <nav className="home-tabs" role="tablist">
-        {(['stories', 'games'] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`home-tab${tab === id ? ' active' : ''}`}
-            onClick={() => onTab(id)}
-          >
-            <span aria-hidden="true">{id === 'stories' ? '📖' : '🎮'}</span> {t.tabs[id]}
-          </button>
-        ))}
-      </nav>
+      {SHOW_STORIES && (
+        <nav className="home-tabs" role="tablist">
+          {(['stories', 'games'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`home-tab${tab === id ? ' active' : ''}`}
+              onClick={() => onTab(id)}
+            >
+              <span aria-hidden="true">{id === 'stories' ? '📖' : '🎮'}</span> {t.tabs[id]}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {tab === 'stories' ? (
         <div className="story-grid" role="tabpanel">
