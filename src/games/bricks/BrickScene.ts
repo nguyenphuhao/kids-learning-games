@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { GRID, PLATE_H, brickType, footprint, heightMap, placeAt, type Brick, type BrickType } from './bricks'
+import { DEFAULT_GRID, PLATE_H, brickType, footprint, heightMap, placeAt, type Brick, type BrickType } from './bricks'
 
 export type Tool = 'place' | 'paint' | 'erase'
 export type Insets = { top: number; bottom: number }
@@ -28,6 +28,12 @@ export type SceneEvents = {
 
 export type BrickHandle = {
   setBricks: (bricks: Brick[]) => void
+  /** Cỡ bàn nền (số núm mỗi cạnh). Gọi trước setBricks khi đổi cỡ. */
+  setGrid: (grid: number) => void
+  /** Gạch mẫu hiện mờ trên bàn (`pulse`: nhấp nháy, dùng cho chế độ Từng bước). */
+  setGuides: (guides: Omit<Brick, 'id'>[], pulse: boolean) => void
+  /** Ảnh PNG nhỏ (nền trong suốt) của một mô hình, dùng cho ảnh mẫu. */
+  picture: (bricks: Omit<Brick, 'id'>[], grid: number, size?: number) => string
   /** Công cụ đang dùng và viên gạch sẽ lắp (loại, hướng xoay, màu). */
   setTool: (tool: Tool, typeId: string, rot: number, color: string) => void
   setInsets: (insets: Insets) => void
@@ -117,9 +123,9 @@ function brickGeometry(t: BrickType): THREE.BufferGeometry {
 }
 
 /** Toạ độ cảnh của tâm chân gạch. */
-function brickCentre(b: Pick<Brick, 'type' | 'x' | 'z' | 'y' | 'rot'>): THREE.Vector3 {
+function brickCentre(b: Pick<Brick, 'type' | 'x' | 'z' | 'y' | 'rot'>, grid: number): THREE.Vector3 {
   const [w, d] = footprint(brickType(b.type), b.rot)
-  return new THREE.Vector3(b.x + w / 2 - GRID / 2, b.y * PLATE_H, b.z + d / 2 - GRID / 2)
+  return new THREE.Vector3(b.x + w / 2 - grid / 2, b.y * PLATE_H, b.z + d / 2 - grid / 2)
 }
 
 export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickHandle {
@@ -146,32 +152,40 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   const sc = sun.shadow.camera
-  sc.left = sc.bottom = -13
-  sc.right = sc.top = 13
   sc.near = 1
-  sc.far = 60
+  sc.far = 120
   sun.shadow.bias = -0.0008
   sun.shadow.normalBias = 0.03
   scene.add(sun)
 
   // ---------- Mặt bàn và bàn nền có núm ----------
-  const table = new THREE.Mesh(
-    new THREE.CylinderGeometry(GRID * 0.95, GRID * 0.95, 0.4, 64),
-    new THREE.MeshStandardMaterial({ color: '#f3e3c3', roughness: 0.8 }),
-  )
+  let grid = DEFAULT_GRID
+  const table = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: '#f3e3c3', roughness: 0.8 }))
   table.position.y = -BASE_H - 0.2
   table.receiveShadow = true
   scene.add(table)
-
-  const baseCells: [number, number][] = []
-  for (let i = 0; i < GRID; i++) for (let j = 0; j < GRID; j++) baseCells.push([i - GRID / 2 + 0.5, j - GRID / 2 + 0.5])
-  const baseBox = clean(new RoundedBoxGeometry(GRID, BASE_H, GRID, 2, 0.08))
-  baseBox.translate(0, -BASE_H / 2, 0)
-  const baseParts = [baseBox, ...studsAt(baseCells, 0)]
-  const baseplate = new THREE.Mesh(mergeGeometries(baseParts)!, new THREE.MeshStandardMaterial({ color: '#3fa34d', roughness: 0.45 }))
-  baseParts.forEach((p) => p.dispose())
+  const baseplate = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: '#3fa34d', roughness: 0.45 }))
   baseplate.receiveShadow = true
   scene.add(baseplate)
+
+  function buildBase() {
+    table.geometry.dispose()
+    table.geometry = new THREE.CylinderGeometry(grid * 0.95, grid * 0.95, 0.4, 64)
+    const cells: [number, number][] = []
+    for (let i = 0; i < grid; i++) for (let j = 0; j < grid; j++) cells.push([i - grid / 2 + 0.5, j - grid / 2 + 0.5])
+    const box = clean(new RoundedBoxGeometry(grid, BASE_H, grid, 2, 0.08))
+    box.translate(0, -BASE_H / 2, 0)
+    const parts = [box, ...studsAt(cells, 0)]
+    baseplate.geometry.dispose()
+    baseplate.geometry = mergeGeometries(parts)!
+    parts.forEach((p) => p.dispose())
+    const half = grid * 0.8
+    sc.left = sc.bottom = -half
+    sc.right = sc.top = half
+    sc.updateProjectionMatrix()
+    sun.position.set(-grid / 2, grid, grid * 0.62)
+  }
+  buildBase()
 
   // ---------- Gạch ----------
   const geometries = new Map<string, THREE.BufferGeometry>()
@@ -197,7 +211,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   scene.add(group)
   const meshes = new Map<number, THREE.Mesh>()
   let bricks: Brick[] = []
-  let top = heightMap([])
+  let top = heightMap([], grid)
 
   let tweens: Tween[] = []
   const animate = (dur: number, step: (k: number) => void, done?: () => void) => tweens.push({ start: performance.now(), dur, step, done })
@@ -211,7 +225,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     }
     for (const b of next) {
       let mesh = meshes.get(b.id)
-      const centre = brickCentre(b)
+      const centre = brickCentre(b, grid)
       if (!mesh) {
         mesh = new THREE.Mesh(geometryOf(b.type), materialOf(b.color))
         mesh.castShadow = true
@@ -231,8 +245,34 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       mesh.position.copy(centre)
     }
     bricks = next
-    top = heightMap(next)
+    top = heightMap(next, grid)
     refreshGhost()
+  }
+
+  // ---------- Gạch mẫu (mờ) ----------
+  const guideGroup = new THREE.Group()
+  scene.add(guideGroup)
+  const guideMats = new Map<string, THREE.MeshStandardMaterial>()
+  let pulse = false
+  function setGuides(list: Omit<Brick, 'id'>[], pulsing: boolean) {
+    pulse = pulsing
+    guideGroup.clear()
+    for (const b of list) {
+      let m = guideMats.get(b.color)
+      if (!m) {
+        m = new THREE.MeshStandardMaterial({ color: b.color, transparent: true, opacity: 0.38, roughness: 0.3, depthWrite: false })
+        guideMats.set(b.color, m)
+      }
+      const mesh = new THREE.Mesh(geometryOf(b.type), m)
+      mesh.position.copy(brickCentre(b, grid)).add(new THREE.Vector3(0, 0.01, 0))
+      mesh.rotation.y = (-b.rot * Math.PI) / 2
+      mesh.renderOrder = 1
+      // Chạm vào gạch mẫu (kể cả gạch treo lơ lửng) thì lắp vào đúng chỗ của nó: ô giữa chân gạch, như placeAt tính.
+      const [w, d] = footprint(brickType(b.type), b.rot)
+      mesh.userData.cell = [b.x + Math.floor((w - 1) / 2), b.z + Math.floor((d - 1) / 2)]
+      guideGroup.add(mesh)
+    }
+    if (!pulsing) guideMats.forEach((m) => (m.opacity = 0.38))
   }
 
   // ---------- Gạch bóng ma (chỗ sẽ lắp) ----------
@@ -251,10 +291,10 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   function refreshGhost() {
     ghost.geometry = geometryOf(typeId)
     ghostMat.color.set(color)
-    ghostBrick = tool === 'place' && ghostCell ? placeAt(top, typeId, rot, ghostCell[0], ghostCell[1]) : null
+    ghostBrick = tool === 'place' && ghostCell ? placeAt(top, grid, typeId, rot, ghostCell[0], ghostCell[1]) : null
     ghost.visible = !!ghostBrick
     if (ghostBrick) {
-      ghost.position.copy(brickCentre(ghostBrick)).add(new THREE.Vector3(0, 0.02, 0))
+      ghost.position.copy(brickCentre(ghostBrick, grid)).add(new THREE.Vector3(0, 0.02, 0))
       ghost.rotation.y = (-rot * Math.PI) / 2
     }
   }
@@ -273,8 +313,8 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     // Khoảng cách để cả bàn nền nằm vừa phần màn hình còn trống.
     const availH = Math.max(120, height - insets.top - insets.bottom)
     const tan = Math.tan(((FOV / 2) * Math.PI) / 180)
-    const fitH = (GRID * 0.95 * height) / availH / (2 * tan)
-    const fitW = (GRID * 1.55) / (2 * tan * camera.aspect)
+    const fitH = (grid * 0.95 * height) / availH / (2 * tan)
+    const fitW = (grid * 1.55) / (2 * tan * camera.aspect)
     const dist = Math.max(fitH, fitW) * zoomK
     camera.position.set(
       target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
@@ -313,8 +353,16 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     const rect = canvas.getBoundingClientRect()
     ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(ndc, camera)
-    const hit = raycaster.intersectObjects([baseplate, ...meshes.values()], false)[0]
+    // Từng bước (gạch mẫu nhấp nháy): chạm trúng gạch mẫu, kể cả phần bị gạch khác che, là lắp vào chỗ đó.
+    if (pulse && tool === 'place') {
+      const g = raycaster.intersectObjects(guideGroup.children, false)[0]
+      if (g) return { cell: g.object.userData.cell as [number, number], brickId: null }
+    }
+    const targets: THREE.Object3D[] = [baseplate, ...meshes.values()]
+    if (tool === 'place') targets.push(...guideGroup.children)
+    const hit = raycaster.intersectObjects(targets, false)[0]
     if (!hit) return null
+    if (hit.object.parent === guideGroup) return { cell: hit.object.userData.cell as [number, number], brickId: null }
     const p = hit.point
     const id = hit.object === baseplate ? null : (hit.object.userData.id as number)
     let q = p.clone()
@@ -325,9 +373,9 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       // Chạm mặt bên: lắp vào ô bên cạnh.
       if (!onTop && Math.abs(n.y) < 0.5) q = p.clone().addScaledVector(n.setY(0).normalize(), 0.5)
     }
-    const cx = Math.floor(q.x + GRID / 2)
-    const cz = Math.floor(q.z + GRID / 2)
-    const inside = cx >= 0 && cz >= 0 && cx < GRID && cz < GRID
+    const cx = Math.floor(q.x + grid / 2)
+    const cz = Math.floor(q.z + grid / 2)
+    const inside = cx >= 0 && cz >= 0 && cx < grid && cz < grid
     return { cell: inside ? [cx, cz] : null, brickId: id }
   }
 
@@ -454,6 +502,10 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       else t.done?.()
     }
     tweens = [...keep, ...tweens]
+    if (pulse) {
+      const o = 0.22 + 0.4 * (0.5 + 0.5 * Math.sin(now / 180))
+      guideMats.forEach((m) => (m.opacity = o))
+    }
     renderer.render(scene, camera)
   }
 
@@ -464,6 +516,45 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
 
   return {
     setBricks,
+    setGrid(next) {
+      if (next === grid) return
+      grid = next
+      buildBase()
+      top = heightMap(bricks, grid)
+      placeCamera()
+    },
+    setGuides,
+    picture(list, gridOf, size = 320) {
+      // Dựng mô hình riêng ở giữa cảnh, ẩn mọi thứ khác, chụp từ góc chéo phía trên.
+      const model = new THREE.Group()
+      for (const b of list) {
+        const mesh = new THREE.Mesh(geometryOf(b.type), materialOf(b.color))
+        mesh.position.copy(brickCentre(b, gridOf))
+        mesh.rotation.y = (-b.rot * Math.PI) / 2
+        model.add(mesh)
+      }
+      const hidden = [group, guideGroup, ghost, baseplate, table].map((o) => [o, o.visible] as const)
+      hidden.forEach(([o]) => (o.visible = false))
+      scene.add(model)
+      const box = new THREE.Box3().setFromObject(model)
+      const centre = box.getCenter(new THREE.Vector3())
+      const radius = box.getBoundingSphere(new THREE.Sphere()).radius
+      const shot = new THREE.PerspectiveCamera(30, 1, 0.1, 200)
+      const dist = radius / Math.sin((15 * Math.PI) / 180) * 1.05
+      shot.position.copy(centre).add(new THREE.Vector3(Math.sin(0.6) * Math.cos(0.5), Math.sin(0.5), Math.cos(0.6) * Math.cos(0.5)).multiplyScalar(dist))
+      shot.lookAt(centre)
+      const ratio = renderer.getPixelRatio()
+      renderer.setPixelRatio(1)
+      renderer.setSize(size, size, false)
+      renderer.render(scene, shot)
+      const url = canvas.toDataURL('image/png')
+      renderer.setPixelRatio(ratio)
+      renderer.setSize(width, height, false)
+      scene.remove(model)
+      hidden.forEach(([o, v]) => (o.visible = v))
+      renderer.render(scene, camera)
+      return url
+    },
     setTool(t, id, r, c) {
       tool = t
       typeId = id
@@ -501,6 +592,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     snapshot() {
       const visible = ghost.visible
       ghost.visible = false
+      guideGroup.visible = false
       table.visible = false
       const ratio = renderer.getPixelRatio()
       renderer.setPixelRatio(1)
@@ -514,13 +606,14 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       renderer.setPixelRatio(ratio)
       renderer.setSize(width, height, false)
       ghost.visible = visible
+      guideGroup.visible = true
       table.visible = true
       renderer.render(scene, camera)
       return url
     },
     screenOf(cx, cz, y) {
       const rect = canvas.getBoundingClientRect()
-      const p = new THREE.Vector3(cx - GRID / 2 + 0.5, y * PLATE_H, cz - GRID / 2 + 0.5).project(camera)
+      const p = new THREE.Vector3(cx - grid / 2 + 0.5, y * PLATE_H, cz - grid / 2 + 0.5).project(camera)
       return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height }
     },
     destroy() {
@@ -536,6 +629,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       geometries.forEach((g) => g.dispose())
       materials.forEach((m) => m.dispose())
       ghostMat.dispose()
+      guideMats.forEach((m) => m.dispose())
       baseplate.geometry.dispose()
       ;(baseplate.material as THREE.Material).dispose()
       table.geometry.dispose()

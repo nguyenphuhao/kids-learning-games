@@ -34,8 +34,9 @@ export const brickType = (id: string): BrickType => BRICK_TYPES.find((t) => t.id
 /** Một viên gạch đã lắp: ô góc (x, z) trên lưới, tầng y (tính bằng tấm), hướng xoay 0–3 (mỗi bước 90°), màu. */
 export type Brick = { id: number; type: string; x: number; z: number; y: number; rot: number; color: string }
 
-/** Bàn nền GRID × GRID núm. */
-export const GRID = 16
+/** Bàn nền vuông, cạnh có chừng này núm. Bé mở rộng được bàn tự xây (16 → 24 → 32). */
+export const GRID_SIZES = [16, 24, 32]
+export const DEFAULT_GRID = 16
 /** Chiều cao một tấm (đơn vị cảnh). */
 export const PLATE_H = 0.4
 /** Xây cao tối đa chừng này tấm (15 viên gạch thường). */
@@ -47,14 +48,15 @@ export function footprint(t: BrickType, rot: number): [number, number] {
 }
 
 /** Độ cao mặt trên (tính bằng tấm) của từng ô trên bàn nền. */
-export function heightMap(bricks: Brick[]): Int16Array {
-  const top = new Int16Array(GRID * GRID)
+export function heightMap(bricks: Pick<Brick, 'type' | 'x' | 'z' | 'y' | 'rot'>[], grid: number): Int16Array {
+  const top = new Int16Array(grid * grid)
   for (const b of bricks) {
     const t = brickType(b.type)
     const [w, d] = footprint(t, b.rot)
     for (let i = 0; i < w; i++)
       for (let j = 0; j < d; j++) {
-        const k = (b.z + j) * GRID + b.x + i
+        if (b.x + i >= grid || b.z + j >= grid) continue
+        const k = (b.z + j) * grid + b.x + i
         top[k] = Math.max(top[k], b.y + t.h)
       }
   }
@@ -67,6 +69,7 @@ export function heightMap(bricks: Brick[]): Int16Array {
  */
 export function placeAt(
   top: Int16Array,
+  grid: number,
   typeId: string,
   rot: number,
   cx: number,
@@ -74,10 +77,10 @@ export function placeAt(
 ): Omit<Brick, 'id' | 'color'> | null {
   const t = brickType(typeId)
   const [w, d] = footprint(t, rot)
-  const x = Math.min(GRID - w, Math.max(0, cx - Math.floor((w - 1) / 2)))
-  const z = Math.min(GRID - d, Math.max(0, cz - Math.floor((d - 1) / 2)))
+  const x = Math.min(grid - w, Math.max(0, cx - Math.floor((w - 1) / 2)))
+  const z = Math.min(grid - d, Math.max(0, cz - Math.floor((d - 1) / 2)))
   let y = 0
-  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) y = Math.max(y, top[(z + j) * GRID + x + i])
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) y = Math.max(y, top[(z + j) * grid + x + i])
   if (y + t.h > MAX_LEVEL) return null
   return { type: typeId, x, z, y, rot }
 }
@@ -104,4 +107,26 @@ export function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16)
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(k > 1 ? v + (255 - v) * (k - 1) : v * k))))
   return `rgb(${c.join(' ')})`
+}
+
+/** Hai viên gạch có giống nhau không (cùng loại, chỗ, màu; hướng xoay tính cả hình đối xứng). */
+export function sameBrick(a: Omit<Brick, 'id'>, b: Omit<Brick, 'id'>, dx = 0, dz = 0): boolean {
+  if (a.type !== b.type || a.color !== b.color || a.x + dx !== b.x || a.z + dz !== b.z || a.y !== b.y) return false
+  const t = brickType(a.type)
+  if (t.kind === 'round' || (t.kind === 'box' && t.w === t.d)) return true
+  if (t.kind === 'box') return a.rot % 2 === b.rot % 2
+  return a.rot === b.rot
+}
+
+/**
+ * Mở rộng / thu nhỏ bàn nền: gạch dời theo để vẫn nằm giữa bàn. Trả về null nếu thu nhỏ mà có gạch nằm ngoài bàn mới.
+ */
+export function resizeBoard(bricks: Brick[], from: number, to: number): Brick[] | null {
+  const shift = (to - from) / 2
+  const moved = bricks.map((b) => ({ ...b, x: b.x + shift, z: b.z + shift }))
+  const fits = moved.every((b) => {
+    const [w, d] = footprint(brickType(b.type), b.rot)
+    return b.x >= 0 && b.z >= 0 && b.x + w <= to && b.z + d <= to
+  })
+  return fits ? moved : null
 }

@@ -1,25 +1,36 @@
-// Trò "Lắp gạch 3D": sân chơi tự do như lắp gạch có núm ngoài đời. Không có câu hỏi, sao, cúp hay mức chơi.
+// Trò "Lắp gạch 3D": lắp gạch có núm như ngoài đời. Không có sao, cúp hay mức chơi.
 // Cảnh 3D (three.js) phủ kín màn hình; mọi nút nổi trên cảnh dạng kính mờ (AGENTS.md).
 //   - Khay gạch (dưới): 10 loại gạch (1×1 … 2×4, tấm mỏng, gạch dốc, gạch tròn), nút xoay gạch; hàng 13 màu.
-//   - Công cụ (trên): Lắp, Tô màu, Gỡ; Hoàn tác; Lưu ảnh (PNG nền trong suốt); Làm lại (chạm hai lần).
-//   - Nút xem (bên phải): xoay trái/phải 45°, phóng to/thu nhỏ, xoay một vòng.
-// Công trình lưu trên máy (localStorage), mở lại vẫn còn.
+//   - Công cụ (trên): Lắp, Tô màu, Gỡ; Mẫu; Hoàn tác; Lưu ảnh (PNG nền trong suốt); Làm lại (chạm hai lần).
+//   - Nút xem (bên phải): xoay trái/phải 45°, phóng to/thu nhỏ, xoay một vòng; bàn tự xây có thêm nút đổi cỡ
+//     bàn nền 16 → 24 → 32 núm (gạch dời theo để vẫn ở giữa; thu nhỏ khi mọi gạch còn nằm gọn trong bàn).
+//   - Mẫu: bé chọn một mô hình (models.ts) và cách lắp: Từng bước, Mẫu mờ, Nhìn ảnh. Lắp mẫu dùng một bàn
+//     riêng, nên công trình tự xây vẫn còn nguyên; "Thoát mẫu" để về bàn tự xây. Lắp xong thì mô hình xoay
+//     một vòng ăn mừng; bé lắp thêm tự do tiếp được.
+// Cả hai bàn và mẫu đang lắp lưu trên máy (localStorage), mở lại vẫn còn.
 //
 // Âm thanh: tiếng "bụp" khi lắp / tô màu, tiếng "boing" khi gỡ (tổng hợp, sfx.ts).
-// Câu gợi ý bricks-<place|paint|erase> chưa có file giọng đọc (thiếu file thì chỉ hiện chữ).
+// Câu gợi ý bricks-<place|paint|erase> chưa có file giọng đọc (thiếu file thì chỉ hiện chữ); lắp xong mẫu dùng
+// common-great, lắp sai chỗ ở chế độ Từng bước dùng common-retry.
 // three.js chỉ được tải khi mở trò (BrickScene.ts).
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { playLine } from '../../audio/audio'
-import { sfxBoing, sfxPop } from '../../audio/sfx'
+import { sfxBoing, sfxChime, sfxPop } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
 import { loadValue, saveValue } from '../../lib/storage'
 import type { GameProps } from '../shared/session'
 import type { BrickHandle, Tool } from './BrickScene'
-import { BRICK_TYPES, COLORS, PLATE_H, shade, type Brick, type BrickType } from './bricks'
+import { BRICK_TYPES, COLORS, DEFAULT_GRID, GRID_SIZES, PLATE_H, resizeBoard, sameBrick, shade, type Brick, type BrickType } from './bricks'
+import { MODELS, builtAnywhere, matchedTargets, modelBricks, modelById, type GuideMode, type ModelId } from './models'
 import './bricks.css'
 
-type Saved = { bricks: Brick[]; nextId: number }
+type Board = { bricks: Brick[]; nextId: number; grid: number }
+type Guide = { model: ModelId; mode: GuideMode }
+type Note = 'saved' | 'cantShrink' | 'wrongSpot' | null
+
+const EMPTY: Board = { bricks: [], nextId: 1, grid: DEFAULT_GRID }
+const GUIDE_MODES: GuideMode[] = ['steps', 'ghost', 'picture']
 
 const HISTORY = 50
 
@@ -102,7 +113,16 @@ export function BrickGame(_props: GameProps) {
   const sceneRef = useRef<BrickHandle | null>(null)
   const [ready, setReady] = useState(false)
 
-  const [saved, setSaved] = useState<Saved>(() => loadValue<Saved>('bricks-build', { bricks: [], nextId: 1 }))
+  // Hai bàn: tự xây và lắp mẫu. Bàn đang dùng tuỳ có đang lắp mẫu hay không.
+  const [free, setFree] = useState<Board>(() => ({ ...EMPTY, ...loadValue<Partial<Board>>('bricks-build', {}) }))
+  const [modelBoard, setModelBoard] = useState<Board>(() => ({ ...EMPTY, ...loadValue<Partial<Board>>('bricks-model-build', {}) }))
+  const [guide, setGuide] = useState<Guide | null>(() => loadValue<Guide | null>('bricks-guide', null))
+  useEffect(() => saveValue('bricks-build', free), [free])
+  useEffect(() => saveValue('bricks-model-build', modelBoard), [modelBoard])
+  useEffect(() => saveValue('bricks-guide', guide), [guide])
+  const board = guide ? modelBoard : free
+  const setBoard = guide ? setModelBoard : setFree
+
   const history = useRef<Brick[][]>([])
   const [canUndo, setCanUndo] = useState(false)
   const [tool, setTool] = useState<Tool>('place')
@@ -110,21 +130,48 @@ export function BrickGame(_props: GameProps) {
   const [rot, setRot] = useState(0)
   const [color, setColor] = useState(COLORS[0])
   const [clearArmed, setClearArmed] = useState(false)
-  const [note, setNote] = useState<'saved' | null>(null)
+  const [note, setNote] = useState<Note>(null)
+  const noteTimer = useRef<number | null>(null)
+  const [picker, setPicker] = useState(false)
+  const [pickMode, setPickMode] = useState<GuideMode>(guide?.mode ?? 'steps')
+  const [modelPic, setModelPic] = useState<string | null>(null)
+  const [thumbs, setThumbs] = useState<Partial<Record<ModelId, string>>>({})
 
-  useEffect(() => saveValue('bricks-build', saved), [saved])
+  /** Ảnh mẫu ở góc màn hình, vẽ khi chọn mẫu (hoặc khi mở lại trò đang lắp dở mẫu). */
+  const drawModelPic = (scene: BrickHandle | null, id: ModelId | undefined) =>
+    setModelPic(scene && id ? scene.picture(modelBricks(modelById(id), DEFAULT_GRID), DEFAULT_GRID, 320) : null)
 
-  /** Đổi danh sách gạch, ghi lại bản trước để hoàn tác. */
-  const savedRef = useRef(saved)
+  const flash = (n: Note) => {
+    setNote(n)
+    if (noteTimer.current) window.clearTimeout(noteTimer.current)
+    noteTimer.current = window.setTimeout(() => setNote(null), 2200)
+  }
+
+  // ---------- Mẫu đang lắp ----------
+  const model = guide ? modelById(guide.model) : null
+  const targets = useMemo(() => (model ? modelBricks(model, board.grid) : []), [model, board.grid])
+  const matched = useMemo(() => matchedTargets(targets, board.bricks), [targets, board.bricks])
+  const doneCount = matched.filter(Boolean).length
+  const nextStep = matched.indexOf(false)
+  const step = guide?.mode === 'steps' && nextStep >= 0 ? targets[nextStep] : null
+  const done = !!guide && (guide.mode === 'picture' ? builtAnywhere(targets, board.bricks) : nextStep < 0)
+
+  // Chế độ Từng bước: khay tự chọn đúng viên gạch của bước này, chỉ dùng công cụ Lắp.
+  const eff = step ? { tool: 'place' as Tool, typeId: step.type, rot: step.rot, color: step.color } : { tool, typeId, rot, color }
+
+  /** Đổi danh sách gạch của bàn đang dùng, ghi lại bản trước để hoàn tác. */
+  const boardRef = useRef(board)
+  const setBoardRef = useRef(setBoard)
   useLayoutEffect(() => {
-    savedRef.current = saved
-  }, [saved])
-  const commit = (next: Brick[], nextId = savedRef.current.nextId) => {
-    history.current = [...history.current.slice(-(HISTORY - 1)), savedRef.current.bricks]
+    boardRef.current = board
+    setBoardRef.current = setBoard
+  })
+  const commit = (next: Brick[], nextId = boardRef.current.nextId) => {
+    history.current = [...history.current.slice(-(HISTORY - 1)), boardRef.current.bricks]
     setCanUndo(true)
-    const value = { bricks: next, nextId }
-    savedRef.current = value
-    setSaved(value)
+    const value = { ...boardRef.current, bricks: next, nextId }
+    boardRef.current = value
+    setBoardRef.current(value)
   }
 
   // Cảnh 3D gọi về qua ref để luôn dùng trạng thái mới nhất.
@@ -136,18 +183,23 @@ export function BrickGame(_props: GameProps) {
   useLayoutEffect(() => {
     handlers.current = {
       place: (b) => {
-        const id = savedRef.current.nextId
-        commit([...savedRef.current.bricks, { ...b, id }], id + 1)
+        if (step && !sameBrick(step, b)) {
+          flash('wrongSpot')
+          playLine(lang, 'common-retry')
+          return
+        }
+        const id = boardRef.current.nextId
+        commit([...boardRef.current.bricks, { ...b, id }], id + 1)
         sfxPop()
       },
       paint: (id) => {
-        const list = savedRef.current.bricks
+        const list = boardRef.current.bricks
         if (list.find((b) => b.id === id)?.color === color) return
         commit(list.map((b) => (b.id === id ? { ...b, color } : b)))
         sfxPop()
       },
       erase: (id) => {
-        commit(savedRef.current.bricks.filter((b) => b.id !== id))
+        commit(boardRef.current.bricks.filter((b) => b.id !== id))
         sfxBoing()
       },
     }
@@ -165,6 +217,7 @@ export function BrickGame(_props: GameProps) {
         onErase: (id) => handlers.current.erase(id),
       })
       sceneRef.current = handle
+      drawModelPic(handle, loadValue<Guide | null>('bricks-guide', null)?.model)
       setReady(true)
     })
     return () => {
@@ -175,12 +228,35 @@ export function BrickGame(_props: GameProps) {
   }, [])
 
   useEffect(() => {
-    if (ready) sceneRef.current?.setBricks(saved.bricks)
-  }, [ready, saved.bricks])
+    if (!ready) return
+    sceneRef.current?.setGrid(board.grid)
+    sceneRef.current?.setBricks(board.bricks)
+  }, [ready, board.grid, board.bricks])
 
   useEffect(() => {
-    if (ready) sceneRef.current?.setTool(tool, typeId, rot, color)
-  }, [ready, tool, typeId, rot, color])
+    if (ready) sceneRef.current?.setTool(eff.tool, eff.typeId, eff.rot, eff.color)
+  }, [ready, eff.tool, eff.typeId, eff.rot, eff.color])
+
+  // Gạch mẫu trên bàn: Từng bước — viên tiếp theo nhấp nháy; Mẫu mờ — các viên chưa lắp.
+  useEffect(() => {
+    if (!ready) return
+    const scene = sceneRef.current
+    if (!scene) return
+    if (guide?.mode === 'steps') scene.setGuides(step ? [step] : [], true)
+    else if (guide?.mode === 'ghost') scene.setGuides(targets.filter((_, i) => !matched[i]), false)
+    else scene.setGuides([], false)
+  }, [ready, guide, step, targets, matched])
+
+  // Lắp xong mẫu: ăn mừng một lần.
+  const wasDone = useRef(done)
+  useEffect(() => {
+    if (done && !wasDone.current) {
+      sfxChime()
+      playLine(lang, 'common-great')
+      sceneRef.current?.spin()
+    }
+    wasDone.current = done
+  }, [done, lang])
 
   // Vùng màn hình bị các nút che, để cảnh đặt bàn nền vào phần còn trống.
   const lastInsets = useRef('')
@@ -203,11 +279,15 @@ export function BrickGame(_props: GameProps) {
     return () => ro.disconnect()
   })
 
-  // Bản dev: script kiểm thử đọc công trình và vị trí các ô trên màn hình.
+  // Bản dev: script kiểm thử đọc công trình, mẫu và vị trí các ô trên màn hình.
   useEffect(() => {
     if (!import.meta.env.DEV) return
     ;(window as unknown as { __bricks?: unknown }).__bricks = {
-      bricks: saved.bricks,
+      bricks: board.bricks,
+      grid: board.grid,
+      targets,
+      matched,
+      done,
       screenOf: (x: number, z: number, y: number) => sceneRef.current?.screenOf(x, z, y),
     }
   })
@@ -221,9 +301,14 @@ export function BrickGame(_props: GameProps) {
     const prev = history.current.pop()
     if (!prev) return
     setCanUndo(history.current.length > 0)
-    const value = { bricks: prev, nextId: savedRef.current.nextId }
-    savedRef.current = value
-    setSaved(value)
+    const value = { ...boardRef.current, bricks: prev }
+    boardRef.current = value
+    setBoard(value)
+  }
+
+  const resetHistory = () => {
+    history.current = []
+    setCanUndo(false)
   }
 
   const clearAll = () => {
@@ -233,7 +318,47 @@ export function BrickGame(_props: GameProps) {
       return
     }
     setClearArmed(false)
-    if (saved.bricks.length) commit([])
+    if (board.bricks.length) commit([])
+  }
+
+  const nextSize = () => {
+    const i = GRID_SIZES.indexOf(free.grid)
+    for (let k = 1; k < GRID_SIZES.length; k++) {
+      const size = GRID_SIZES[(i + k) % GRID_SIZES.length]
+      const moved = resizeBoard(free.bricks, free.grid, size)
+      if (moved) {
+        resetHistory()
+        setFree({ ...free, bricks: moved, grid: size })
+        return
+      }
+      if (size < free.grid) {
+        flash('cantShrink')
+        return
+      }
+    }
+  }
+
+  const openPicker = () => {
+    setPicker(true)
+    const scene = sceneRef.current
+    if (!scene || Object.keys(thumbs).length) return
+    const pics: Partial<Record<ModelId, string>> = {}
+    for (const m of MODELS) pics[m.id] = scene.picture(modelBricks(m, DEFAULT_GRID), DEFAULT_GRID, 200)
+    setThumbs(pics)
+  }
+
+  const startModel = (id: ModelId) => {
+    resetHistory()
+    setModelBoard(EMPTY)
+    setGuide({ model: id, mode: pickMode })
+    drawModelPic(sceneRef.current, id)
+    setPicker(false)
+    setTool('place')
+  }
+
+  const exitModel = () => {
+    resetHistory()
+    setGuide(null)
   }
 
   const pickBrick = (id: string) => {
@@ -265,11 +390,21 @@ export function BrickGame(_props: GameProps) {
     a.href = url
     a.download = name
     a.click()
-    setNote('saved')
-    window.setTimeout(() => setNote(null), 2000)
+    flash('saved')
   }
 
-  const hint = note === 'saved' ? t.bricks.saved : t.bricks.hints[tool]
+  const fill = (text: string) =>
+    text
+      .replace('{name}', model ? t.bricks.models[model.id] : '')
+      .replace('{n}', String(Math.min(targets.length, doneCount + 1)))
+      .replace('{done}', String(doneCount))
+      .replace('{total}', String(targets.length))
+  const hint = note
+    ? t.bricks[note]
+    : guide
+      ? fill(done ? t.bricks.guide.done : t.bricks.guide[guide.mode])
+      : t.bricks.hints[tool]
+  const locked = !!step
 
   return (
     <div className="bricks-game">
@@ -281,19 +416,42 @@ export function BrickGame(_props: GameProps) {
       )}
 
       <div ref={topRef} className="bk-top">
-        <button type="button" className="bk-hint glass" onClick={() => playLine(lang, `bricks-${tool}`)} aria-label={t.common.replay} aria-live="polite">
-          <span aria-hidden="true">🔊</span>
+        <button
+          type="button"
+          className={`bk-hint glass${done && !note ? ' done' : ''}`}
+          onClick={() => playLine(lang, guide ? 'common-great' : `bricks-${tool}`)}
+          aria-label={t.common.replay}
+          aria-live="polite"
+        >
+          <span aria-hidden="true">{done ? '🎉' : '🔊'}</span>
           <span>{hint}</span>
         </button>
         <div className="bk-toolbar">
           <div className="bk-tools glass" role="group" aria-label={t.bricks.tool}>
             {(['place', 'paint', 'erase'] as Tool[]).map((k) => (
-              <button key={k} type="button" className={tool === k ? 'active' : ''} aria-pressed={tool === k} aria-label={t.bricks.tools[k]} onClick={() => chooseTool(k)}>
+              <button
+                key={k}
+                type="button"
+                className={eff.tool === k ? 'active' : ''}
+                aria-pressed={eff.tool === k}
+                aria-label={t.bricks.tools[k]}
+                disabled={locked && k !== 'place'}
+                onClick={() => chooseTool(k)}
+              >
                 <span aria-hidden="true">{k === 'place' ? '🧱' : k === 'paint' ? '🖌️' : '🧽'}</span> <span className="bk-label">{t.bricks.tools[k]}</span>
               </button>
             ))}
           </div>
           <div className="bk-actions">
+            {guide ? (
+              <button type="button" className="glass bk-exit" onClick={exitModel}>
+                ✕ <span className="bk-label">{t.bricks.exitModel}</span>
+              </button>
+            ) : (
+              <button type="button" className="glass bk-models-btn" onClick={openPicker}>
+                📘 <span className="bk-label">{t.bricks.modelsBtn}</span>
+              </button>
+            )}
             <button type="button" className="glass" disabled={!canUndo} onClick={undo} aria-label={t.bricks.undo}>
               ↶
             </button>
@@ -306,6 +464,17 @@ export function BrickGame(_props: GameProps) {
           </div>
         </div>
       </div>
+
+      {guide && modelPic && (
+        <figure className="bk-model glass" aria-label={t.bricks.modelPic}>
+          <img src={modelPic} alt={t.bricks.models[guide.model]} />
+          {guide.mode !== 'picture' && (
+            <figcaption>
+              {doneCount}/{targets.length}
+            </figcaption>
+          )}
+        </figure>
+      )}
 
       <div className="bk-view" role="group" aria-label={t.bricks.view}>
         <button type="button" className="glass" onClick={() => sceneRef.current?.turn(-1)} aria-label={t.bricks.turnLeft}>
@@ -323,32 +492,76 @@ export function BrickGame(_props: GameProps) {
         <button type="button" className="glass" onClick={() => sceneRef.current?.spin()} aria-label={t.bricks.spin}>
           🔄
         </button>
+        {!guide && (
+          <button type="button" className="glass bk-size" onClick={nextSize} aria-label={t.bricks.size}>
+            <span aria-hidden="true">⬛</span>
+            {free.grid}
+          </button>
+        )}
       </div>
 
-      <div ref={bottomRef} className="bk-bottom">
+      <div ref={bottomRef} className={`bk-bottom${locked ? ' locked' : ''}`}>
         <div className="bk-colors glass" role="group" aria-label={t.bricks.colors}>
           {COLORS.map((c) => (
-            <button key={c} type="button" className={color === c ? 'active' : ''} style={{ background: c }} aria-pressed={color === c} aria-label={c} onClick={() => pickColor(c)} />
+            <button
+              key={c}
+              type="button"
+              className={eff.color === c ? 'active' : ''}
+              style={{ background: c }}
+              aria-pressed={eff.color === c}
+              aria-label={c}
+              disabled={locked}
+              onClick={() => pickColor(c)}
+            />
           ))}
         </div>
         <div className="bk-tray glass" role="group" aria-label={t.bricks.bricks}>
-          <button type="button" className="bk-rotate" onClick={() => setRot((rot + 1) % 4)} aria-label={t.bricks.rotate}>
+          <button type="button" className="bk-rotate" onClick={() => setRot((rot + 1) % 4)} aria-label={t.bricks.rotate} disabled={locked}>
             ⤾
           </button>
           {BRICK_TYPES.map((b) => (
             <button
               key={b.id}
               type="button"
-              className={tool === 'place' && typeId === b.id ? 'active' : ''}
-              aria-pressed={tool === 'place' && typeId === b.id}
+              className={eff.tool === 'place' && eff.typeId === b.id ? 'active' : ''}
+              aria-pressed={eff.tool === 'place' && eff.typeId === b.id}
               aria-label={b.id}
+              disabled={locked}
               onClick={() => pickBrick(b.id)}
             >
-              <BrickIcon type={b} color={color} rot={typeId === b.id ? rot : 0} />
+              <BrickIcon type={b} color={eff.color} rot={eff.typeId === b.id ? eff.rot : 0} />
             </button>
           ))}
         </div>
       </div>
+
+      {picker && (
+        <div className="bk-picker" onClick={() => setPicker(false)}>
+          <div className="bk-picker-card glass" role="dialog" aria-label={t.bricks.modelsBtn} onClick={(e) => e.stopPropagation()}>
+            <div className="bk-picker-head">
+              <div className="bk-tools glass" role="group" aria-label={t.bricks.guideMode}>
+                {GUIDE_MODES.map((m) => (
+                  <button key={m} type="button" className={pickMode === m ? 'active' : ''} aria-pressed={pickMode === m} onClick={() => setPickMode(m)}>
+                    {t.bricks.modes[m]}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="glass bk-close" onClick={() => setPicker(false)} aria-label={t.back}>
+                ✕
+              </button>
+            </div>
+            <p className="bk-picker-tip">{t.bricks.modeTips[pickMode]}</p>
+            <div className="bk-picker-grid">
+              {MODELS.map((m) => (
+                <button key={m.id} type="button" onClick={() => startModel(m.id)}>
+                  {thumbs[m.id] ? <img src={thumbs[m.id]} alt="" /> : <span className="bk-thumb-wait">🧱</span>}
+                  <span>{t.bricks.models[m.id]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
