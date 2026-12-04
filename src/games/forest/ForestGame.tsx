@@ -335,64 +335,67 @@ export function ForestGame({ id, onExit }: GameProps) {
         ))}
       </div>
 
-      <div className="g-scene fr-scene">
-        <div ref={hostRef} className="fr-canvas" />
-
-        <div className="fr-hud">
-          <span className="fr-stage">
-            <span aria-hidden="true">{time.icon}</span> {t.forest.stage.replace('{n}', String(run.stage + 1))}/{STAGE_COUNT}
-          </span>
-          <div className="fr-found" aria-label={t.forest.found}>
-            {run.items.map((_, i) => {
-              const got = collected[i]
-              return (
-                <span key={i} className={got === undefined ? 'fr-slot' : 'fr-slot on'}>
-                  {got !== undefined && <MiniGlyph item={run.items[got]} frame={frame} />}
-                </span>
-              )
-            })}
-          </div>
+      {/* Màn đang chơi và thanh chữ đã tìm được: thẻ kính dưới câu nhắc. */}
+      <div className="fr-hud">
+        <span className="fr-stage">
+          <span aria-hidden="true">{time.icon}</span> {t.forest.stage.replace('{n}', String(run.stage + 1))}/{STAGE_COUNT}
+        </span>
+        <div className="fr-found" aria-label={t.forest.found}>
+          {run.items.map((_, i) => {
+            const got = collected[i]
+            return (
+              <span key={i} className={got === undefined ? 'fr-slot' : 'fr-slot on'}>
+                {got !== undefined && <MiniGlyph item={run.items[got]} frame={frame} />}
+              </span>
+            )
+          })}
         </div>
+      </div>
 
-        {challenge && item && (
-          <div className="fr-challenge" role="dialog" aria-label={challenge.items.map((i) => i.char).join('')}>
-            <div className="fr-card">
-              {(challenge.items.length > 1 || challenge.picture) && (
-                <div className="fr-word">
-                  {challenge.picture && (
-                    <span className="fr-picture" aria-hidden="true">
-                      {challenge.picture}
-                    </span>
-                  )}
-                  {challenge.items.map((it, i) => (
-                    <span key={i} className={`fr-slot big${i < pos || (i === pos && wPhase === 'done') ? ' on' : ''}${i === pos ? ' now' : ''}`}>
-                      {(i < pos || (i === pos && wPhase === 'done')) && <MiniGlyph item={it} frame={cFrame} />}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <Writer
-                key={`${challenge.target}:${pos}:${item.glyph.id}:${watchKey}`}
-                glyph={item.glyph}
-                kind={item.kind}
-                level={run.level}
-                phase={wPhase}
-                onWatched={onWatched}
-                onDone={onWritten}
-                onMiss={onMiss}
-              />
-              <div className="w-actions">
-                <button type="button" onClick={closeChallenge} aria-label={t.forest.close}>
-                  <span aria-hidden="true">✕</span>
-                </button>
-                <button type="button" onClick={watchAgain} aria-label={t.writing.watchAgain} disabled={wPhase !== 'trace'}>
-                  <span aria-hidden="true">👀</span>
-                </button>
+      {/* Cảnh rừng phủ kín màn hình, nằm dưới các thẻ; tối đi khi đang viết chữ. */}
+      <div className={`g-scene fr-scene${challenge ? ' dim' : ''}`}>
+        <div ref={hostRef} className="fr-canvas" />
+      </div>
+
+      {/* Thử thách viết chữ: nằm trong chỗ trống dưới các thẻ. */}
+      {challenge && item && (
+        <div className="fr-challenge" role="dialog" aria-label={challenge.items.map((i) => i.char).join('')}>
+          <div className="fr-card">
+            {(challenge.items.length > 1 || challenge.picture) && (
+              <div className="fr-word">
+                {challenge.picture && (
+                  <span className="fr-picture" aria-hidden="true">
+                    {challenge.picture}
+                  </span>
+                )}
+                {challenge.items.map((it, i) => (
+                  <span key={i} className={`fr-slot big${i < pos || (i === pos && wPhase === 'done') ? ' on' : ''}${i === pos ? ' now' : ''}`}>
+                    {(i < pos || (i === pos && wPhase === 'done')) && <MiniGlyph item={it} frame={cFrame} />}
+                  </span>
+                ))}
               </div>
+            )}
+            <Writer
+              key={`${challenge.target}:${pos}:${item.glyph.id}:${watchKey}`}
+              glyph={item.glyph}
+              kind={item.kind}
+              level={run.level}
+              phase={wPhase}
+              onWatched={onWatched}
+              onDone={onWritten}
+              onMiss={onMiss}
+            />
+            <div className="w-actions">
+              <button type="button" onClick={closeChallenge} aria-label={t.forest.close}>
+                <span aria-hidden="true">✕</span>
+              </button>
+              <button type="button" onClick={watchAgain} aria-label={t.writing.watchAgain} disabled={wPhase !== 'trace'}>
+                <span aria-hidden="true">👀</span>
+              </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {session.finished && (
         <FinishScreen

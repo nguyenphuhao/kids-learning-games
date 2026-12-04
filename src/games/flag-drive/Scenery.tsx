@@ -358,7 +358,7 @@ export function Scenery({ theme }: { theme: Theme }) {
           <stop offset="1" stopColor="#fff59d" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect x="-200" y="-100" width="700" height="600" fill={theme.ground} />
+      <rect x="-2000" y="-2000" width="4300" height="4400" fill={theme.ground} />
       {theme.id === 'meadow' && <Meadow />}
       {theme.id === 'beach' && <Beach />}
       {theme.id === 'snow' && <Snow />}
