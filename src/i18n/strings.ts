@@ -242,6 +242,7 @@ export const strings = {
       prev: 'Lùi lại',
       next: 'Tiếp theo',
       restart: 'Xem lại từ đầu',
+      start: 'Bắt đầu kể chuyện',
       labels: {
         core: 'Lõi',
         mantle: 'Lớp phủ',
@@ -572,6 +573,7 @@ export const strings = {
       prev: 'Back',
       next: 'Next',
       restart: 'Watch again from the start',
+      start: 'Start the story',
       labels: {
         core: 'Core',
         mantle: 'Mantle',
