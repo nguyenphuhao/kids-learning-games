@@ -1,0 +1,80 @@
+/* Trò "Thời tiết vui" */
+.wt-scene {
+  position: relative;
+  overflow: hidden;
+  background: #8fd3ff;
+  min-height: 260px;
+}
+
+.wt-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.wt-canvas canvas {
+  display: block;
+}
+
+/* Nút bật/tắt nắng, nóng/lạnh, gió ở dưới cảnh. */
+.wt-tools {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 70%);
+}
+
+.wt-tools button {
+  width: 78px;
+  min-height: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 4px 0 rgb(0 0 0 / 12%);
+  font-weight: 700;
+}
+
+.wt-tools button span {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.wt-tools button small {
+  font-size: 0.75rem;
+}
+
+.wt-tools button.on {
+  background: #ffe082;
+}
+
+.wt-tools button.on.cold {
+  background: #b3e5fc;
+}
+
+.wt-tools button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgb(0 0 0 / 12%);
+}
+
+@media (min-width: 700px) {
+  .wt-tools button {
+    width: 96px;
+    min-height: 90px;
+  }
+
+  .wt-tools button span {
+    font-size: 2.5rem;
+  }
+
+  .wt-tools button small {
+    font-size: 0.9rem;
+  }
+}

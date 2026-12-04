@@ -12,9 +12,10 @@ import { ForestGame } from './forest/ForestGame'
 import type { GameProps } from './shared/session'
 import { ShapesGame } from './shapes/ShapesGame'
 import { TracingGame } from './tracing/TracingGame'
+import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'weather'
 
 export type GameDef = {
   id: GameId
@@ -152,7 +153,29 @@ const addingIcon = (
   </svg>
 )
 
+// Biểu tượng trò thời tiết: mặt trời, đám mây và giọt mưa.
+const weatherIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="68" cy="30" r="16" fill="#ffd23f" />
+    <g stroke="#ffc107" strokeWidth="4" strokeLinecap="round">
+      <path d="M68 6 V10 M68 50 V54 M44 30 H48 M88 30 H92 M51 13 L54 16 M82 44 L85 47 M85 13 L82 16" />
+    </g>
+    <g fill="#fff">
+      <circle cx="30" cy="52" r="14" />
+      <circle cx="48" cy="46" r="17" />
+      <circle cx="64" cy="54" r="12" />
+      <rect x="22" y="52" width="48" height="14" rx="7" />
+    </g>
+    <g fill="#1e88e5">
+      <path d="M30 74 q-4 7 0 9 q4 -2 0 -9 Z" />
+      <path d="M46 78 q-4 7 0 9 q4 -2 0 -9 Z" />
+      <path d="M62 74 q-4 7 0 9 q4 -2 0 -9 Z" />
+    </g>
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
+  { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame },
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },
   { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame },

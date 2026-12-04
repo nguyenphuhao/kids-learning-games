@@ -33,6 +33,7 @@ src/
   games/tracing/           Trò "Tô theo nét" (các nét và mức chơi trong strokes.ts)
   games/memory/            Trò "Lật thẻ tìm cặp" (danh sách con vật trong animals.ts)
   games/adding/            Trò "Phép cộng" (hai đĩa táo, phép tính trong phạm vi 10)
+  games/weather/           Trò "Thời tiết vui" (cảnh 3D three.js trong WeatherScene.ts, chỉ tải khi mở trò)
   games/flag-drive/        Trò "Lái xe tìm cờ" (100 nước và các vòng trong countries.ts, cảnh nền trong themes.ts + Scenery.tsx)
   i18n/strings.ts          Chữ giao diện VI/EN
   i18n/                   Ngôn ngữ hiện tại (LanguageProvider, useLanguage)
@@ -75,6 +76,7 @@ Mỗi lượt chơi gồm 5 câu; mỗi câu đúng thêm một ngôi sao trên 
 | Phép cộng / Adding | Hai đĩa táo, giữa có dấu ➕, dưới là phép tính `2 + 1 = ?`. Bé chạm đếm nối tiếp từ đĩa trái sang đĩa phải (giọng đọc số theo từng lần chạm; chạm đĩa phải khi chưa đếm xong đĩa trái thì đĩa phải lắc nhẹ, không tính), rồi chọn đáp án trong 3 nút số. Đúng thì giọng đọc cả phép tính ("Hai cộng một bằng ba") rồi sang câu mới. Đĩa có 7–9 quả thì táo nhỏ lại cho vừa đĩa | Tổng ≤ 5, đếm hết mới hiện nút số | Tổng ≤ 7, đếm hết mới hiện nút số | Tổng ≤ 10, nút số hiện ngay (vẫn chạm đếm được) |
 | Nhiều hay ít / More or less | Chạm giỏ có nhiều hơn (hoặc ít hơn) | "Nhiều hơn", 1–5 quả, chênh ≥ 3 | "Nhiều hơn", 1–7 quả, chênh ≥ 2 | "Nhiều hơn" hoặc "ít hơn", 1–9 quả, chênh ≥ 1 |
 | Tô theo nét / Trace the dots | Đặt ngón tay lên chú ong, kéo theo đường chấm tới bông hoa | Nét thẳng: ngang, dọc, xiên, chữ V, mái nhà | Nét cong: cầu vồng, cái chén, sóng, cong hở phải/trái, vòng tròn | Nét kết hợp: móc (như n, u, m), răng cưa, vòng (như l), xoắn ốc; phải tô sát đường hơn |
+| Thời tiết vui / Weather play | Sân chơi tự do, không có câu hỏi, sao, cúp hay mức chơi. Cảnh 3D (three.js): biển, bãi cát, đồng cỏ có hồ, cây, hoa, núi. Bé chạm mặt trời (hoặc nút ☀️) bật/tắt nắng; nút 🌡️/❄️ đổi ấm/lạnh; nút 💨 bật/tắt gió. Có nắng thì nước biển bốc hơi (chạm biển thì bốc thêm một chùm), hơi nước lên cao gom thành mây; mây càng nhiều nước càng to và xám. Chạm mây đủ to: mưa (trời lạnh thành tuyết); chạm mây đen thật đầy: sấm chớp (tiếng sấm tổng hợp) rồi mưa; mây đầy quá thì tự mưa. Mưa làm hồ đầy, hoa lớn, nước theo sông ra biển; mưa có nắng thì có cầu vồng; tuyết phủ trắng núi và đất, trời ấm có nắng thì tan; gió đẩy mây tới núi thì mây đổ mưa. Mỗi hiện tượng hiện một câu giải thích ngắn. three.js chỉ tải khi mở trò | — | — | — |
 | Vào rừng tìm chữ / Forest letter hunt | Tab Chữ / Số. 10 màn, xe đi từ sáng sớm tới tối (trời tối có trăng, sao, đom đóm, đèn xe), mỗi màn qua một cổng rừng. Kéo xe (hoặc chạm phía trước); chạm bạn thú để viết chữ trên quả bóng; có màn ngẫu nhiên gặp bạn thú gặp nạn (mèo kẹt trên cây, thỏ rơi xuống hố, lửa trại, cây đổ, lạc trong đêm), viết đúng tên công cụ (thang, dây, xô, cưa, đèn) để cứu; tới cổng viết lại cả từ, từng chữ vào từng ô. Mọi thử thách đều là viết, không kéo thả chữ. Tiến độ màn lưu trên máy; qua màn 10 được cúp. Tiếng động cơ, tiếng chạm (tổng hợp bằng Web Audio, `audio/sfx.ts`). Cảnh làm bằng Phaser, chỉ tải khi mở trò | Từ 2–3 chữ / 3 số, viết cho lệch nhiều | (không có mức Vừa) | Từ 4–5 chữ / 5 số, viết phải sát nét |
 
 Trò tô theo nét: nét đã tô hiện màu cam theo ngón tay; ong chỉ đi tiếp khi ngón tay còn ở gần đường chấm (vùng vàng nhạt dọc theo đường là vùng được phép), và chỉ xét đoạn ngay phía trước ong nên không đi tắt được. Nhấc tay giữa chừng thì ong đứng chờ; chạm xa ong thì game nhắc "Bé bắt đầu từ chú ong nhé!". Đây là bài làm quen cầm bút và đi theo nét, không dạy viết chữ.
@@ -130,6 +132,7 @@ File âm thanh của các trò khác:
 - Tô theo nét: `trace-intro`, `trace-start`
 - Ghép quốc kỳ: `build-<MÃ NƯỚC>` cho cả 100 nước (tải khi mở trò)
 - Lật thẻ tìm cặp: `memory-intro`, `animal-<dog|pig|cow|duck|elephant|giraffe|monkey|panda|rabbit|frog|penguin|zebra>`
+- Thời tiết vui: `weather-<intro|needSun|evaporate|sunOff|cloud|cloudSmall|cloudFull|rain|snow|rainbow|lightning|grow|river|melt|mountain|cold|warm|wind|calm>` (chưa có file; thiếu file thì chỉ hiện chữ). Nội dung câu trong `t.weather.lines` (`src/i18n/strings.ts`)
 
 ## Màn hình iPad
 
