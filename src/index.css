@@ -340,3 +340,49 @@ button {
   font-size: 1.25rem;
 }
 
+
+/* Kéo xuống để tải lại (PullToRefresh), chỉ khi lưu dạng app. Tắt kéo/nảy sẵn có của máy để không
+   chồng lên vòng tròn tải lại. */
+html.ptr-enabled,
+html.ptr-enabled body {
+  overscroll-behavior-y: contain;
+}
+
+.ptr-indicator {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) - 44px);
+  left: 50%;
+  z-index: 50;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #fff;
+  color: #fb8c00;
+  font-size: 1.5rem;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 20%);
+  pointer-events: none;
+  transition: transform 0.2s ease;
+}
+
+.ptr-indicator.pulling {
+  transition: none;
+}
+
+.ptr-icon {
+  display: block;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.ptr-indicator.refreshing .ptr-icon {
+  animation: ptr-spin 0.8s linear infinite;
+}
+
+@keyframes ptr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
