@@ -2,6 +2,7 @@
 
 import type { ComponentType, ReactNode } from 'react'
 import { AddingGame } from './adding/AddingGame'
+import { BowlingGame } from './bowling/BowlingGame'
 import { ColorsGame } from './colors/ColorsGame'
 import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
@@ -12,13 +13,14 @@ import { MemoryGame } from './memory/MemoryGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
 import { ForestGame } from './forest/ForestGame'
 import { GlobeGame } from './globe/GlobeGame'
+import { JigsawGame } from './jigsaw/JigsawGame'
 import type { GameProps } from './shared/session'
 import { ShapesGame } from './shapes/ShapesGame'
 import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw'
 
 export type GameDef = {
   id: GameId
@@ -229,12 +231,49 @@ const earthIcon = (
   </svg>
 )
 
+// Biểu tượng trò ghép tranh: tranh đồi cỏ có mặt trời, một mảnh ghép có tai đang được ghép vào.
+const jigsawIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="10" y="14" width="80" height="64" rx="6" fill="#8fd3fb" />
+    <circle cx="28" cy="32" r="9" fill="#ffd23f" />
+    <path d="M10 62 Q30 48 50 58 T90 54 V72 a6 6 0 0 1 -6 6 H16 a6 6 0 0 1 -6 -6 Z" fill="#7cc84a" />
+    <path d="M50 46 H58 a6 6 0 1 1 10 0 H76 V78 H50 V68 a6 6 0 1 0 0 -10 Z" fill="#fff" stroke="#90a4ae" strokeWidth="2" strokeDasharray="4 3" />
+    <g transform="translate(8 14)">
+      <path d="M50 46 H58 a6 6 0 1 1 10 0 H76 V78 H50 V68 a6 6 0 1 0 0 -10 Z" fill="#ff8a3d" stroke="#fff" strokeWidth="3" />
+    </g>
+  </svg>
+)
+
+// Biểu tượng trò bowling: ba ki trắng sọc đỏ và quả bóng.
+const bowlingIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <g fill="#fff" stroke="#b0bec5" strokeWidth="1.5">
+      <path d="M50 10 C56 10 57 18 55 24 C53 30 53 32 57 40 C62 50 62 62 58 72 L42 72 C38 62 38 50 43 40 C47 32 47 30 45 24 C43 18 44 10 50 10 Z" />
+      <path d="M26 22 C31 22 32 29 30 34 C28 39 28 41 32 48 C36 56 36 66 33 74 L19 74 C16 66 16 56 20 48 C24 41 24 39 22 34 C20 29 21 22 26 22 Z" />
+      <path d="M74 22 C79 22 80 29 78 34 C76 39 76 41 80 48 C84 56 84 66 81 74 L67 74 C64 66 64 56 68 48 C72 41 72 39 70 34 C68 29 69 22 74 22 Z" />
+    </g>
+    <g fill="#e53935">
+      <rect x="45" y="26" width="10" height="3" />
+      <rect x="45" y="31" width="10" height="3" />
+      <rect x="22" y="35" width="8" height="2.5" />
+      <rect x="70" y="35" width="8" height="2.5" />
+    </g>
+    <circle cx="66" cy="76" r="18" fill="#3949ab" />
+    <circle cx="61" cy="70" r="2.6" fill="#1a237e" />
+    <circle cx="69" cy="69" r="2.6" fill="#1a237e" />
+    <circle cx="66" cy="77" r="3" fill="#1a237e" />
+    <ellipse cx="58" cy="66" rx="5" ry="3" fill="#fff" opacity="0.35" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
+  { id: 'bowling', color: '#e1bee7', icon: bowlingIcon, component: BowlingGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
   { id: 'bricks', color: '#bbdefb', icon: bricksIcon, component: BrickGame, immersive: true },
   { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame, immersive: true },
   { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame, immersive: true },
+  { id: 'jigsaw', color: '#c8e6f9', icon: jigsawIcon, component: JigsawGame, immersive: true },
   { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame, immersive: true },
   { id: 'globe', color: '#b3e5fc', icon: globeIcon, component: GlobeGame },
   { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame, immersive: true },

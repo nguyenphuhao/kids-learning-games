@@ -1,0 +1,4 @@
+/* Trò ghép tranh: nền xanh nhạt phủ cả màn hình (khung trò toàn màn hình); khung tranh và khay vẽ trong SVG. */
+.g-game.jigsaw-game {
+  background: #e3f2fd;
+}
