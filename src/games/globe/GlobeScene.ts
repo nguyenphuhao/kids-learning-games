@@ -8,6 +8,8 @@
 // - Chạm (không kéo) thì báo cho React chỗ chạm; React hỏi `pick` xem chạm vào nước nào.
 // - `paint` in lá cờ phủ kín hình nước đó ngay trên ảnh bản đồ. Nước quá nhỏ (không còn hình) thì
 //   in cờ vào chấm tròn và cắm thêm một lá cờ trên cán (sprite, luôn quay mặt về phía bé).
+// - Chạm vào quả cầu: một vòng sáng lan ra ở chỗ chạm. `highlight` làm nước được chọn sáng viền,
+//   nhấp nháy (vẽ trên một lớp cầu trong suốt phủ ngoài), để bé biết mình đã chọn nước nào.
 
 import * as THREE from 'three'
 import type { Place } from './countries'
@@ -46,6 +48,11 @@ export type GlobeHandle = {
   paint: (code: string, src: string) => void
   /** Vị trí trên khung (điểm ảnh CSS) của một điểm trên quả cầu; null nếu đang ở mặt sau. */
   screenOf: (place: Place) => { x: number; y: number } | null
+  /**
+   * Làm sáng nước `code` (viền vàng trắng nhấp nháy; `fill` thì phủ thêm lớp sáng nhạt lên cả nước).
+   * null: tắt.
+   */
+  highlight: (code: string | null, fill?: boolean) => void
   /** Có cho phép tự xoay chậm khi bé không chạm không. */
   setIdleSpin: (on: boolean) => void
   destroy: () => void
@@ -66,6 +73,8 @@ const PALETTE = ['#ffd27f', '#a5d6a7', '#f8bbd0', '#ffe082', '#b39ddb', '#80cbc4
 
 const DEG = Math.PI / 180
 const ISLAND_DEG = 0.25 // đảo nhỏ hơn chừng này độ thì vẽ thêm chấm
+const RIPPLE_MS = 650
+const GLOW = '#fff3a0'
 
 /** Toạ độ (kinh độ, vĩ độ) → điểm trên mặt cầu, khớp cách three.js trải ảnh lên SphereGeometry. */
 function toVector(place: Place, r = RADIUS): THREE.Vector3 {
@@ -180,6 +189,55 @@ function drawMap(width: number, labels: Record<string, number[]>): { canvas: HTM
   return { canvas, drawn }
 }
 
+/**
+ * Vẽ nước `code` sáng lên trên canvas trong suốt (lớp highlight). Trả về true nếu nước nhỏ (cần thêm
+ * vòng đánh dấu để nhìn thấy).
+ */
+function drawHighlight(canvas: HTMLCanvasElement, code: string | null, fill: boolean): boolean {
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  if (!code) return false
+  const sx = canvas.width / 360
+  const sy = canvas.height / 180
+  const unit = canvas.width / 2048
+  const shape = SHAPES.find(([c]) => c === code)
+  let small = !shape
+  if (shape) {
+    ctx.beginPath()
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    for (const rings of shape[1]) {
+      for (const ring of rings) {
+        for (let i = 0; i < ring.length; i += 2) {
+          const x = (ring[i] + 180) * sx
+          const y = (90 - ring[i + 1]) * sy
+          if (i === 0) ctx.moveTo(x, y)
+          else ctx.lineTo(x, y)
+          minX = Math.min(minX, ring[i]); maxX = Math.max(maxX, ring[i])
+          minY = Math.min(minY, ring[i + 1]); maxY = Math.max(maxY, ring[i + 1])
+        }
+        ctx.closePath()
+      }
+    }
+    ctx.lineJoin = 'round'
+    if (fill) {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'
+      ctx.fill('evenodd')
+    }
+    // Viền phát sáng: nét cam rộng bên dưới, nét vàng, rồi nét trắng mảnh bên trên.
+    ctx.strokeStyle = 'rgba(255,110,0,0.85)'
+    ctx.lineWidth = 12 * unit
+    ctx.stroke()
+    ctx.strokeStyle = GLOW
+    ctx.lineWidth = 6 * unit
+    ctx.stroke()
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2 * unit
+    ctx.stroke()
+    small = Math.max(maxX - minX, maxY - minY) < 4
+  }
+  return small
+}
+
 type Box = { minX: number; maxX: number; minY: number; maxY: number }
 function boxOf(ring: Ring): Box {
   const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
@@ -281,6 +339,48 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
   const globe = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 96, 64), new THREE.MeshLambertMaterial({ map }))
   group.add(globe)
 
+  // Lớp highlight: cầu trong suốt phủ sát ngoài, chỉ vẽ nước đang được chọn.
+  const glowCanvas = document.createElement('canvas')
+  glowCanvas.width = maxTex >= 4096 ? 4096 : 2048
+  glowCanvas.height = glowCanvas.width / 2
+  const glowMap = new THREE.CanvasTexture(glowCanvas)
+  glowMap.colorSpace = THREE.SRGBColorSpace
+  glowMap.anisotropy = map.anisotropy
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(RADIUS * 1.002, 96, 64),
+    new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, depthWrite: false }),
+  )
+  glow.visible = false
+  group.add(glow)
+  let glowStart = 0
+
+  // Vòng đánh dấu nhấp nháy quanh nước nhỏ đang được chọn (giữ cỡ gần như nhau trên màn hình).
+  const marker = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 1, 48),
+    new THREE.MeshBasicMaterial({ color: 0xff8a00, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+  )
+  marker.visible = false
+  group.add(marker)
+
+  // Vòng sáng lan ra ở chỗ chạm.
+  const rippleGeo = new THREE.RingGeometry(0.72, 1, 48)
+  type Ripple = { mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; start: number; delay: number }
+  let ripples: Ripple[] = []
+  const addRipple = (place: Place) => {
+    const normal = toVector(place).normalize()
+    for (const delay of [0, 140]) {
+      const mesh = new THREE.Mesh(
+        rippleGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+      )
+      mesh.position.copy(normal.clone().multiplyScalar(RADIUS * 1.004))
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal)
+      mesh.scale.setScalar(0.001)
+      group.add(mesh)
+      ripples.push({ mesh, start: performance.now(), delay })
+    }
+  }
+
   // Quầng sáng nhẹ quanh quả cầu.
   const halo = new THREE.Mesh(
     new THREE.SphereGeometry(RADIUS * 1.03, 64, 32),
@@ -362,6 +462,7 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       .find((h) => facing(h.object) && (h.object as THREE.Sprite).material.opacity > 0.5)
     const globeHit = raycaster.intersectObject(globe, false)[0]
     const place = globeHit ? toPlace(group.worldToLocal(globeHit.point.clone())) : null
+    if (place) addRipple(place)
     const flag = flagHit ? (flags.find((f) => f.sprite === flagHit.object)?.code ?? null) : null
     onTap({ flag, place, x, y })
   }
@@ -497,6 +598,30 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
         const s = 1 + Math.sin(Math.min(t, 1.2) * Math.PI * 2.5) * 0.25 * Math.max(0, 1 - t / 1.2) + Math.min(t * 2, 0.3)
         f.sprite.scale.copy(flagScale(s))
       }
+    }
+
+    // Vòng sáng ở chỗ chạm: to dần và mờ đi (cỡ giữ gần như nhau trên màn hình khi phóng to).
+    ripples = ripples.filter((r) => {
+      const p = (now - r.start - r.delay) / RIPPLE_MS
+      if (p >= 1) {
+        group.remove(r.mesh)
+        r.mesh.material.dispose()
+        return false
+      }
+      if (p < 0) return true
+      r.mesh.scale.setScalar((0.03 + 0.13 * (1 - (1 - p) ** 2)) * zoomShrink())
+      r.mesh.material.opacity = 0.9 * (1 - p)
+      return true
+    })
+
+    // Nước được chọn: nhấp nháy nhẹ.
+    if (glow.visible) {
+      const t = (now - glowStart) / 1000
+      glow.material.opacity = 0.72 + 0.28 * Math.cos(t * 4)
+    }
+    if (marker.visible) {
+      const t = (now - glowStart) / 1000
+      marker.scale.setScalar((0.08 + 0.015 * Math.sin(t * 5)) * zoomShrink())
     }
 
     renderer.render(scene, camera)
@@ -637,6 +762,19 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       const p = at.project(camera)
       return { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height }
     },
+    highlight(code, fill = true) {
+      const small = drawHighlight(glowCanvas, code, fill)
+      glowMap.needsUpdate = true
+      if (code && !glow.visible) glowStart = performance.now()
+      glow.visible = !!code
+      marker.visible = !!code && small && !!labels[code]
+      if (marker.visible && code) {
+        const [lon, lat] = labels[code]
+        const normal = toVector({ lon, lat }).normalize()
+        marker.position.copy(normal.clone().multiplyScalar(RADIUS * 1.004))
+        marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal)
+      }
+    },
     setIdleSpin(on) {
       idleSpin = on
       lastTouch = performance.now()
@@ -650,6 +788,13 @@ export function createGlobe(host: HTMLElement, onTap: (tap: TapInfo) => void): G
       canvas.removeEventListener('pointercancel', onUp)
       canvas.removeEventListener('wheel', onWheel)
       clearFlags()
+      for (const r of ripples) r.mesh.material.dispose()
+      rippleGeo.dispose()
+      glowMap.dispose()
+      marker.geometry.dispose()
+      marker.material.dispose()
+      glow.geometry.dispose()
+      glow.material.dispose()
       map.dispose()
       globe.geometry.dispose()
       ;(globe.material as THREE.Material).dispose()
