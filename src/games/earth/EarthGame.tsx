@@ -9,7 +9,7 @@
 // Sau khi bấm Play, đọc xong mỗi bước thì tự sang bước tiếp.
 // Kéo một ngón để xoay Trái Đất, chụm / mở hai ngón (hoặc lăn chuột) để phóng to, thu nhỏ.
 //
-// Âm thanh: earth-<bước> (giọng tiếng Việt; thiếu file thì chỉ hiện chữ), bắt đầu khi bé bấm nút Play lớn giữa
+// Âm thanh: earth-<bước> (tiếng Việt và tiếng Anh; thiếu file thì chỉ hiện chữ), bắt đầu khi bé bấm nút Play lớn giữa
 // màn hình. Nhạc nền: 5 bài theo nhóm thời kỳ (earthMusic.ts), bật / tắt bằng nút nhạc.
 // three.js chỉ được tải khi mở trò này (EarthScene.ts).
 
@@ -103,9 +103,9 @@ export function EarthGame(_props: GameProps) {
     }
   }, [lang, step, started, last, playKey])
 
-  // Tải trước mọi câu kể (hiện chỉ có tiếng Việt) khi mở trò.
+  // Tải trước mọi câu kể của ngôn ngữ đang chọn khi mở trò.
   useEffect(() => {
-    if (lang === 'vi') preloadLines(lang, STEPS.map((s) => `earth-${s.id}`))
+    preloadLines(lang, STEPS.map((s) => `earth-${s.id}`))
   }, [lang])
 
   // Tên các lớp bên trong theo ngôn ngữ.

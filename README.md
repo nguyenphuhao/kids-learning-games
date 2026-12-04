@@ -197,8 +197,8 @@ Hình vẽ bằng SVG (`src/stories/art/`): `kit.tsx` chứa dải màu dùng ch
 
 Tạo bằng ElevenLabs, đưa vào repo dưới dạng mp3:
 
-- Giọng tiếng Việt: "Han Nguyen - Warm Southern Storyteller" cho trò chơi, "Quang Toan - Deep Vietnamese Storyteller" cho lời kể trò Trái Đất ra đời (`earth-*`, chưa có bản tiếng Anh, tải khi mở trò), "Phú Hảo" cho truyện, model `eleven_v4`
-- Giọng tiếng Anh: "Lila – Upbeat Kids Learning Voice", model `eleven_v4`
+- Giọng tiếng Việt: "Han Nguyen - Warm Southern Storyteller" cho trò chơi, "Quang Toan - Deep Vietnamese Storyteller" cho lời kể trò Trái Đất ra đời (`earth-*`, tải khi mở trò), "Phú Hảo" cho truyện, model `eleven_v4`
+- Giọng tiếng Anh: "Lila – Upbeat Kids Learning Voice", "George - Warm, Captivating Storyteller" cho lời kể trò Trái Đất ra đời (`earth-*`, tải khi mở trò), model `eleven_v4`
 - Nhạc nền: model `eleven_music_v2_5`, không lời, 60 giây, thêm fade 0,4 s / 0,6 s ở hai đầu để lặp lại êm hơn
 
 Âm thanh phát bằng Web Audio API (`src/audio/audio.ts`): âm lượng chỉnh được trên mọi máy (Safari iOS bỏ qua âm lượng của thẻ `<audio>`), âm thanh được mở khoá ở lần chạm đầu tiên, và câu thoại trò chơi của ngôn ngữ đang chọn được tải trước, giải mã sẵn trong bộ nhớ (danh sách trong `src/audio/manifest.ts`); câu thoại của một truyện được tải khi mở truyện đó. File âm thanh, hình Kenney và mô hình Quaternius được trình duyệt cache 7 ngày (`vercel.json`).
