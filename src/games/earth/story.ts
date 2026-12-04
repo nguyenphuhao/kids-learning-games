@@ -1,4 +1,4 @@
-// Kịch bản của trò "Trái Đất ra đời": 12 thời kỳ, mỗi thời kỳ vài bước. Mỗi bước có một câu kể (chữ trong
+// Kịch bản của trò "Trái Đất ra đời": 12 thời kỳ và chương Trái Đất trong Hệ Mặt Trời, mỗi thời kỳ vài bước. Mỗi bước có một câu kể (chữ trong
 // i18n/strings.ts, khoá earth.lines.<id>), một góc nhìn và trạng thái hành tinh.
 //
 // Góc nhìn:
@@ -8,13 +8,15 @@
 //   surface — sát bề mặt để thấy sinh vật
 //   space   — lùi xa ra vũ trụ thấy cả quả cầu
 //   ground  — đứng trên mặt đất của thời kỳ đó, như đang sống ở đấy (GroundScene.ts, cấu hình ở groundEras.ts)
+//   cosmos  — Trái Đất trong Hệ Mặt Trời (CosmosScene.ts): `cosmos` chọn bước spin / year / planets / sizes
 //
 // `look` chỉ ghi những gì thay đổi so với bước trước (cộng dồn từ LOOK_START).
 // Mốc thời gian là số tròn, gần đúng theo hiểu biết phổ biến về lịch sử Trái Đất.
 
+import type { CosmosStage } from './CosmosScene'
 import { PLATE } from './planetData'
 
-export type View = 'nebula' | 'forming' | 'space' | 'inside' | 'surface' | 'ground'
+export type View = 'nebula' | 'forming' | 'space' | 'inside' | 'surface' | 'ground' | 'cosmos'
 
 export type Look = {
   /** Đám mây bụi khí (0…1). */
@@ -113,6 +115,8 @@ export type StepDef = {
   labels?: boolean
   /** Lệch góc nhìn sang ngang (độ), để thấy phần đêm. */
   camAz?: number
+  /** Bước của cảnh Hệ Mặt Trời (view 'cosmos'). */
+  cosmos?: CosmosStage
 }
 
 export type ChapterDef = { id: string; icon: string; steps: StepDef[] }
@@ -302,6 +306,16 @@ export const CHAPTERS: ChapterDef[] = [
       { id: 'todayGround', view: 'ground' },
       { id: 'today', view: 'space', look: { city: 1 }, camAz: 32, focus: { lon: 70, lat: 28, plate: EU } },
       { id: 'end', view: 'space' },
+    ],
+  },
+  {
+    id: 'cosmos',
+    icon: '🪐',
+    steps: [
+      { id: 'spin', view: 'cosmos', cosmos: 'spin' },
+      { id: 'year', view: 'cosmos', cosmos: 'year' },
+      { id: 'planets', view: 'cosmos', cosmos: 'planets' },
+      { id: 'sizes', view: 'cosmos', cosmos: 'sizes' },
     ],
   },
 ]
