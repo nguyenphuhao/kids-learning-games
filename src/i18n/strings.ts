@@ -112,11 +112,12 @@ export const strings = {
     },
     bricks: {
       tool: 'Công cụ',
-      tools: { place: 'Lắp', paint: 'Tô màu', erase: 'Gỡ' },
+      tools: { place: 'Lắp', move: 'Di chuyển', paint: 'Tô màu', erase: 'Gỡ' },
       hints: {
         place: 'Bé chọn gạch và màu, rồi chạm lên bàn để lắp nhé!',
         paint: 'Bé chạm vào viên gạch để tô màu nhé!',
         erase: 'Bé chạm vào viên gạch để gỡ ra nhé!',
+        move: 'Bé kéo viên gạch sang chỗ khác, chạm nhanh để xoay nhé!',
       },
       saved: 'Đã lưu ảnh công trình!',
       cantShrink: 'Có gạch ở mép bàn, chưa thu nhỏ bàn được.',
@@ -480,11 +481,12 @@ export const strings = {
     },
     bricks: {
       tool: 'Tool',
-      tools: { place: 'Build', paint: 'Paint', erase: 'Remove' },
+      tools: { place: 'Build', move: 'Move', paint: 'Paint', erase: 'Remove' },
       hints: {
         place: 'Pick a brick and a color, then tap the board to build!',
         paint: 'Tap a brick to paint it!',
         erase: 'Tap a brick to take it off!',
+        move: 'Drag a brick to a new spot, or tap it to turn it!',
       },
       saved: 'Picture saved!',
       cantShrink: 'Some bricks are near the edge, so the board cannot shrink yet.',

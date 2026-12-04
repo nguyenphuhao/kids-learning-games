@@ -16,7 +16,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DEFAULT_GRID, PLATE_H, brickType, footprint, heightMap, placeAt, type Brick, type BrickType } from './bricks'
 
-export type Tool = 'place' | 'paint' | 'erase'
+export type Tool = 'place' | 'paint' | 'erase' | 'move'
 export type Insets = { top: number; bottom: number }
 
 export type SceneEvents = {
@@ -24,6 +24,8 @@ export type SceneEvents = {
   onPlace: (brick: Omit<Brick, 'id'>) => void
   onPaint: (id: number) => void
   onErase: (id: number) => void
+  /** Công cụ Di chuyển: viên gạch `id` được kéo sang chỗ mới, hoặc chạm nhanh để xoay 90° tại chỗ. */
+  onMove: (id: number, next: Omit<Brick, 'id' | 'color'>) => void
 }
 
 export type BrickHandle = {
@@ -47,6 +49,12 @@ export type BrickHandle = {
   spin: () => void
   /** Ảnh PNG 1024 × 1024 (nền trong suốt) của công trình. */
   snapshot: () => string
+  /** Kéo viên gạch từ khay: gạch bóng ma theo ngón tay (toạ độ màn hình); `drop` thả xuống, null để huỷ. */
+  dragFromTray: (x: number, y: number) => void
+  dropFromTray: (x: number, y: number) => void
+  cancelTrayDrag: () => void
+  /** Đang cầm một viên gạch (công cụ Di chuyển) thì xoay nó 90° và trả về true. */
+  rotateCarried: () => boolean
   /** Bản dev: điểm trên màn hình (điểm ảnh CSS) của tâm mặt trên một ô bàn nền ở tầng y (tấm). */
   screenOf: (cx: number, cz: number, y: number) => { x: number; y: number }
   destroy: () => void
@@ -348,7 +356,6 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
         mesh.castShadow = true
         mesh.receiveShadow = true
         mesh.userData.id = b.id
-        mesh.rotation.y = (-b.rot * Math.PI) / 2
         group.add(mesh)
         meshes.set(b.id, mesh)
         // Gạch mới rơi xuống chỗ và nảy nhẹ (lúc mở trò thì hiện ngay).
@@ -359,6 +366,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
         }
       }
       mesh.material = materialOf(b.color)
+      mesh.rotation.y = (-b.rot * Math.PI) / 2
       mesh.position.copy(centre)
     }
     bricks = next
@@ -405,15 +413,35 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   let ghostCell: [number, number] | null = null
   let ghostBrick: Omit<Brick, 'id' | 'color'> | null = null
 
+  // Công cụ Di chuyển: viên đang cầm (ẩn khỏi bàn, gạch bóng ma theo ngón tay).
+  let carry: { brick: Brick; rot: number; top: Int16Array } | null = null
+
   function refreshGhost() {
-    ghost.geometry = geometryOf(typeId)
-    ghostMat.color.set(color)
-    ghostBrick = tool === 'place' && ghostCell ? placeAt(top, grid, typeId, rot, ghostCell[0], ghostCell[1]) : null
+    const kind = carry ? carry.brick.type : typeId
+    const r = carry ? carry.rot : rot
+    ghost.geometry = geometryOf(kind)
+    ghostMat.color.set(carry ? carry.brick.color : color)
+    ghostBrick =
+      (tool === 'place' || carry) && ghostCell ? placeAt(carry ? carry.top : top, grid, kind, r, ghostCell[0], ghostCell[1]) : null
     ghost.visible = !!ghostBrick
     if (ghostBrick) {
       ghost.position.copy(brickCentre(ghostBrick, grid)).add(new THREE.Vector3(0, 0.02, 0))
-      ghost.rotation.y = (-rot * Math.PI) / 2
+      ghost.rotation.y = (-r * Math.PI) / 2
     }
+  }
+
+  function startCarry(id: number) {
+    const brick = bricks.find((b) => b.id === id)
+    if (!brick) return
+    carry = { brick, rot: brick.rot, top: heightMap(bricks.filter((b) => b.id !== id), grid) }
+  }
+
+  function endCarry() {
+    if (carry) {
+      const mesh = meshes.get(carry.brick.id)
+      if (mesh) mesh.visible = true
+    }
+    carry = null
   }
 
   // ---------- Máy quay ----------
@@ -455,7 +483,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
   const pointers = new Map<number, { x: number; y: number }>()
-  type Gesture = 'none' | 'place' | 'brick' | 'orbit' | 'pinch'
+  type Gesture = 'none' | 'place' | 'brick' | 'orbit' | 'pinch' | 'carry'
   let gesture: Gesture = 'none'
   let downX = 0
   let downY = 0
@@ -475,7 +503,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       const g = raycaster.intersectObjects(guideGroup.children, false)[0]
       if (g) return { cell: g.object.userData.cell as [number, number], brickId: null }
     }
-    const targets: THREE.Object3D[] = [baseplate, ...meshes.values()]
+    const targets: THREE.Object3D[] = [baseplate, ...[...meshes.values()].filter((m) => m.userData.id !== carry?.brick.id)]
     if (tool === 'place') targets.push(...guideGroup.children)
     const hit = raycaster.intersectObjects(targets, false)[0]
     if (!hit) return null
@@ -509,6 +537,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       // Hai ngón: phóng to / xoay xem, bỏ thao tác một ngón đang dở.
       gesture = 'pinch'
       ghostCell = null
+      endCarry()
       refreshGhost()
       const [a, b] = [...pointers.values()]
       pinchDist = Math.hypot(a.x - b.x, a.y - b.y)
@@ -528,6 +557,10 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     else if (tool === 'place') {
       gesture = 'place'
       aimGhost(e.clientX, e.clientY)
+    } else if (tool === 'move' && hit.brickId !== null) {
+      gesture = 'carry'
+      tappedId = hit.brickId
+      startCarry(hit.brickId)
     } else if (hit.brickId !== null) {
       gesture = 'brick'
       tappedId = hit.brickId
@@ -561,6 +594,12 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
       pitch = THREE.MathUtils.clamp(pitch + dy * 0.006, 0.12, 1.4)
       placeCamera()
     } else if (gesture === 'place') aimGhost(e.clientX, e.clientY)
+    else if (gesture === 'carry' && carry && moved) {
+      // Nhấc viên gạch khỏi bàn, gạch bóng ma đi theo ngón tay.
+      const mesh = meshes.get(carry.brick.id)
+      if (mesh) mesh.visible = false
+      aimGhost(e.clientX, e.clientY)
+    }
   }
 
   function onUp(e: PointerEvent) {
@@ -569,6 +608,18 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
     if (e.type === 'pointerup') {
       if (gesture === 'place' && pointers.size === 0 && ghostBrick) events.onPlace({ ...ghostBrick, color })
+      if (gesture === 'carry' && carry && pointers.size === 0) {
+        const c = carry
+        if (moved) {
+          if (ghostBrick) events.onMove(c.brick.id, ghostBrick)
+        } else {
+          // Chạm nhanh: xoay 90° quanh ô giữa chân gạch.
+          const t = brickType(c.brick.type)
+          const [w, d] = footprint(t, c.brick.rot)
+          const next = placeAt(c.top, grid, c.brick.type, (c.brick.rot + 1) % 4, c.brick.x + Math.floor((w - 1) / 2), c.brick.z + Math.floor((d - 1) / 2))
+          if (next) events.onMove(c.brick.id, next)
+        }
+      }
       if (gesture === 'brick' && !moved && tappedId !== null) {
         const hit = hitAt(e.clientX, e.clientY)
         if (hit?.brickId === tappedId) (tool === 'paint' ? events.onPaint : events.onErase)(tappedId)
@@ -577,6 +628,7 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
     if (pointers.size === 0) {
       gesture = 'none'
       tappedId = null
+      endCarry()
       // Màn cảm ứng: ẩn gạch bóng ma sau khi thả tay (chuột thì vẫn bám theo con trỏ).
       if (e.pointerType !== 'mouse') ghostCell = null
       refreshGhost()
@@ -687,6 +739,25 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
         size,
         0.75,
       )
+    },
+    dragFromTray(x, y) {
+      aimGhost(x, y)
+    },
+    dropFromTray(x, y) {
+      aimGhost(x, y)
+      if (ghostBrick) events.onPlace({ ...ghostBrick, color })
+      ghostCell = null
+      refreshGhost()
+    },
+    cancelTrayDrag() {
+      ghostCell = null
+      refreshGhost()
+    },
+    rotateCarried() {
+      if (!carry) return false
+      carry.rot = (carry.rot + 1) % 4
+      refreshGhost()
+      return true
     },
     setTool(t, id, r, c) {
       tool = t

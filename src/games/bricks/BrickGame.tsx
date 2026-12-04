@@ -44,6 +44,8 @@ function trayIcons(scene: BrickHandle, list: { type: string; rot: number; color:
   return list.map((b) => iconCache.get(key(b))!)
 }
 
+const TOOL_ICON: Record<Tool, string> = { place: '🧱', move: '✋', paint: '🖌️', erase: '🧽' }
+
 const GROUPS: BrickGroup[] = ['basic', 'roof', 'special']
 const GROUP_ICON: Record<BrickGroup, string> = { basic: '🧱', roof: '🏠', special: '⚙️' }
 
@@ -123,6 +125,7 @@ export function BrickGame(_props: GameProps) {
     place: (_b: Omit<Brick, 'id'>) => {},
     paint: (_id: number) => {},
     erase: (_id: number) => {},
+    move: (_id: number, _next: Omit<Brick, 'id' | 'color'>) => {},
   })
   useLayoutEffect(() => {
     handlers.current = {
@@ -146,6 +149,13 @@ export function BrickGame(_props: GameProps) {
         commit(boardRef.current.bricks.filter((b) => b.id !== id))
         sfxBoing()
       },
+      move: (id, next) => {
+        const list = boardRef.current.bricks
+        const old = list.find((b) => b.id === id)
+        if (!old || (old.x === next.x && old.z === next.z && old.y === next.y && old.rot === next.rot)) return
+        commit(list.map((b) => (b.id === id ? { ...b, ...next } : b)))
+        sfxPop()
+      },
     }
   })
 
@@ -159,6 +169,7 @@ export function BrickGame(_props: GameProps) {
         onPlace: (b) => handlers.current.place(b),
         onPaint: (id) => handlers.current.paint(id),
         onErase: (id) => handlers.current.erase(id),
+        onMove: (id, next) => handlers.current.move(id, next),
       })
       sceneRef.current = handle
       drawModelPic(handle, loadValue<Guide | null>('bricks-guide', null)?.model)
@@ -305,6 +316,62 @@ export function BrickGame(_props: GameProps) {
     setGuide(null)
   }
 
+  /** Nút xoay / phím R: đang cầm viên gạch (Di chuyển) thì xoay viên đó, không thì xoay viên sắp lắp. */
+  const rotate = () => {
+    if (sceneRef.current?.rotateCarried()) return
+    setRot((r) => (r + 1) % 4)
+  }
+  const touchRotated = useRef(false)
+  const rotateRef = useRef(rotate)
+  useLayoutEffect(() => {
+    rotateRef.current = rotate
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLInputElement)) rotateRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  /**
+   * Kéo viên gạch từ khay lên bàn: kéo lên trên (ra khỏi khay) thì gạch bóng ma theo ngón tay, thả tay là lắp.
+   * Kéo ngang vẫn là cuộn khay. Ngón thứ hai bấm nút xoay để xoay viên đang kéo.
+   */
+  const trayDrag = (id: string, e: React.PointerEvent) => {
+    if (locked || (e.pointerType === 'mouse' && e.button !== 0)) return
+    const pointer = e.pointerId
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let dragging = false
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return
+      const scene = sceneRef.current
+      if (!scene) return
+      if (!dragging) {
+        const dy = y0 - ev.clientY
+        if (dy < 24 || dy < Math.abs(ev.clientX - x0)) return
+        dragging = true
+        pickBrick(id)
+        scene.setTool('place', id, rot, color)
+      }
+      ev.preventDefault()
+      scene.dragFromTray(ev.clientX, ev.clientY)
+    }
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (!dragging) return
+      if (ev.type === 'pointerup') sceneRef.current?.dropFromTray(ev.clientX, ev.clientY)
+      else sceneRef.current?.cancelTrayDrag()
+    }
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
   const pickBrick = (id: string) => {
     setTypeId(id)
     setTool('place')
@@ -383,7 +450,7 @@ export function BrickGame(_props: GameProps) {
         </button>
         <div className="bk-toolbar">
           <div className="bk-tools glass" role="group" aria-label={t.bricks.tool}>
-            {(['place', 'paint', 'erase'] as Tool[]).map((k) => (
+            {(['place', 'move', 'paint', 'erase'] as Tool[]).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -393,7 +460,7 @@ export function BrickGame(_props: GameProps) {
                 disabled={locked && k !== 'place'}
                 onClick={() => chooseTool(k)}
               >
-                <span aria-hidden="true">{k === 'place' ? '🧱' : k === 'paint' ? '🖌️' : '🧽'}</span> <span className="bk-label">{t.bricks.tools[k]}</span>
+                <span aria-hidden="true">{TOOL_ICON[k]}</span> <span className="bk-label">{t.bricks.tools[k]}</span>
               </button>
             ))}
           </div>
@@ -486,7 +553,20 @@ export function BrickGame(_props: GameProps) {
           ))}
         </div>
         <div className="bk-tray glass" role="group" aria-label={t.bricks.bricks}>
-          <button type="button" className="bk-rotate" onClick={() => setRot((rot + 1) % 4)} aria-label={t.bricks.rotate} disabled={locked}>
+          <button
+            type="button"
+            className="bk-rotate"
+            onClick={() => {
+              // Chạm bằng ngón tay đã xoay lúc chạm xuống (xem onPointerDown), chỉ chuột / bàn phím xoay ở đây.
+              if (touchRotated.current) touchRotated.current = false
+              else rotate()
+            }}
+            onPointerDown={(e) => {
+              // Ngón tay: xoay ngay khi chạm, để ngón thứ hai xoay được viên đang kéo bằng ngón kia.
+              if (e.pointerType === 'mouse') return
+              touchRotated.current = true
+              rotate()
+            }} aria-label={t.bricks.rotate} disabled={locked}>
             ⤾
           </button>
           {trayTypes.map((b, i) => (
@@ -498,6 +578,7 @@ export function BrickGame(_props: GameProps) {
               aria-label={b.id}
               disabled={locked}
               onClick={() => pickBrick(b.id)}
+              onPointerDown={(e) => trayDrag(b.id, e)}
             >
               {icons[i] ? <img src={icons[i]} alt="" draggable={false} /> : <span className="bk-thumb-wait">🧱</span>}
             </button>
