@@ -8,6 +8,7 @@
 //   - Mây: đủ to thì mưa (trời lạnh thì thành tuyết); mây đen thật đầy thì sấm chớp rồi mưa.
 //     Mây đầy nước quá thì tự đổ mưa.
 //   - Cây: bật/tắt gió (cây nghiêng, mây bay sang phải; mây gặp núi thì lên cao, lạnh đi, đổ mưa).
+//     Có gió thì các vệt gió trắng mờ (đường lượn sóng, có cái cuộn xoáy ở đuôi) bay từ biển vào đất liền.
 //   - Núi: trời lạnh / ấm. Lạnh thì mưa thành tuyết, tuyết phủ trắng núi và đất; ấm có nắng thì tuyết tan.
 //   - Hoa, hồ: nảy nhẹ và nghe một câu giải thích.
 //   - Thành phố nhỏ bên phải (nhà cao tầng, nhà mái dốc, đường có xe chạy, người đi bộ): chạm vào nhà thì bật/tắt
@@ -761,6 +762,80 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
 
   const cloudScale = (shown: number) => 0.55 + shown * 1.05
 
+  // ---------- Vệt gió: dải trắng mờ lượn sóng bay theo chiều gió ----------
+
+  /** Dải mỏng dọc theo đường lượn sóng (có thể cuộn một vòng ở cuối), mờ dần ở hai đầu. */
+  function windRibbon(len: number, amp: number, curl: boolean): THREE.BufferGeometry {
+    const pts: THREE.Vector2[] = []
+    const N = 40
+    for (let i = 0; i <= N; i++) {
+      const t = i / N
+      pts.push(new THREE.Vector2(t * len, Math.sin(t * Math.PI * 2) * amp))
+    }
+    if (curl) {
+      const end = pts[pts.length - 1]
+      const r = amp * 1.3 + 0.12
+      const cx = end.x
+      const cy = end.y + r
+      for (let i = 1; i <= 24; i++) {
+        const a = -Math.PI / 2 + (i / 24) * Math.PI * 1.6
+        pts.push(new THREE.Vector2(cx + Math.cos(a) * r, cy + Math.sin(a) * r))
+      }
+    }
+    const pos: number[] = []
+    const col: number[] = []
+    const idx: number[] = []
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)]
+      const b = pts[Math.min(pts.length - 1, i + 1)]
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      const l = Math.hypot(dx, dy) || 1
+      const t = i / (pts.length - 1)
+      const w = 0.05 * Math.sin(Math.PI * t) + 0.012
+      const nx = (-dy / l) * w
+      const ny = (dx / l) * w
+      pos.push(pts[i].x + nx, pts[i].y + ny, 0, pts[i].x - nx, pts[i].y - ny, 0)
+      const alpha = Math.sin(Math.PI * t) ** 0.7
+      col.push(1, 1, 1, alpha, 1, 1, 1, alpha)
+      if (i > 0) {
+        const k = i * 2
+        idx.push(k - 2, k - 1, k, k - 1, k + 1, k)
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4))
+    g.setIndex(idx)
+    return track(g)
+  }
+  const windGeos = [windRibbon(3.2, 0.22, false), windRibbon(2.6, 0.3, true), windRibbon(3.8, 0.16, false), windRibbon(2.8, 0.26, true)]
+  type Gust = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; span: number; speed: number; alive: boolean }
+  const gusts: Gust[] = []
+  for (let i = 0; i < 16; i++) {
+    const mat = track(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }))
+    const mesh = new THREE.Mesh(windGeos[i % windGeos.length], mat)
+    mesh.visible = false
+    mesh.renderOrder = 2
+    scene.add(mesh)
+    gusts.push({ mesh, mat, life: 0, span: 1, speed: 4, alive: false })
+  }
+  let windShown = 0
+  let gustTimer = 0
+  function spawnGust() {
+    const g = gusts.find((x) => !x.alive)
+    if (!g) return
+    const x = rand(SHORE_X - 8, 19)
+    const z = rand(-5, 10)
+    g.alive = true
+    g.life = 0
+    g.span = rand(2.2, 3.4)
+    g.speed = rand(3.5, 5)
+    g.mesh.position.set(x, Math.max(0, groundHeight(x, z)) + rand(1.2, 3.6), z)
+    g.mesh.scale.setScalar(rand(0.85, 1.25))
+    g.mesh.visible = true
+  }
+
   // ---------- Tia chớp ----------
 
   const boltMat = track(new THREE.LineBasicMaterial({ color: 0xfff7b0, transparent: true }))
@@ -1402,6 +1477,27 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
       w.group.rotation.y = w.dir === 1 ? 0 : Math.PI
       w.umbrella.scale.set(Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount), Math.max(0.001, umbrellaAmount))
     })
+
+    // Vệt gió: có gió thì liên tục thổi ra vệt mới; tắt gió thì các vệt đang bay mờ dần.
+    windShown += ((state.wind ? 1 : 0) - windShown) * Math.min(1, dt * 2)
+    if (state.wind) {
+      gustTimer -= dt
+      if (gustTimer <= 0) {
+        gustTimer = rand(0.18, 0.4)
+        spawnGust()
+      }
+    }
+    for (const g of gusts) {
+      if (!g.alive) continue
+      g.life += dt
+      g.mesh.position.x += g.speed * dt
+      g.mesh.position.y += Math.sin(clock * 2 + g.span * 3) * dt * 0.15
+      g.mat.opacity = Math.sin(Math.PI * Math.min(1, g.life / g.span)) * 0.8 * windShown
+      if (g.life >= g.span) {
+        g.alive = false
+        g.mesh.visible = false
+      }
+    }
 
     // Chớp.
     if (boltTime > 0) {
