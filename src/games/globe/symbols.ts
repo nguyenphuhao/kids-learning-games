@@ -169,6 +169,9 @@ const DATA: [string, string, string, string][] = [
   ["SO", "Bờ biển cổ Mogadishu", "Old coastal ruins and fishing boats, Mogadishu", "https://www.pexels.com/photo/fishing-boats-and-old-ruin-in-mogadishu-somalia-5702144/"],
   ["TG", "Bờ biển Lomé", "Lomé seafront", "https://www.pexels.com/photo/palm-trees-on-the-road-6056739/"],
   ["VU", "Đảo ở Vanuatu", "Island in Vanuatu", "https://www.pexels.com/photo/birds-eye-view-of-an-island-in-vanuatu-12921445/"],
+  ["BY", "Thư viện Quốc gia Belarus", "National Library of Belarus", "https://www.pexels.com/photo/the-national-library-of-the-republic-of-belarus-13086824/"],
+  ["MR", "Thủ đô Nouakchott", "Nouakchott (capital city)", "https://www.pexels.com/photo/aerial-view-of-nouakchott-mauritania-cityscape-33952949/"],
+  ["TO", "Cá voi lưng gù ở Tonga", "Humpback whales of Tonga", "https://www.pexels.com/photo/humpback-whales-underwater-4666753/"],
 ]
 
 export const SYMBOLS: Record<string, CountrySymbol[]> = Object.fromEntries(

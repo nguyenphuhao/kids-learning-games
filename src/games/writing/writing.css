@@ -150,20 +150,7 @@
 /* Điện thoại xoay ngang (màn hình thấp): khung viết / bảng chữ bên trái,
    sao, tab và các nút xếp dọc bên phải để khung viết đủ cao. */
 @media (orientation: landscape) and (max-height: 560px) {
-  /* Thanh tên trò và câu yêu cầu gọn lại cho khung viết cao hơn. */
-  .game-screen:has(.w-game) {
-    padding-top: max(8px, env(safe-area-inset-top));
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
-  .game-screen:has(.w-game) .game-header h2 {
-    font-size: 1.1rem;
-  }
-  .game-screen:has(.w-game) .back-button,
-  .game-screen:has(.w-game) .music-button {
-    width: 44px;
-    height: 44px;
-    font-size: 1.4rem;
-  }
+  /* Câu yêu cầu gọn lại cho khung viết cao hơn (thanh trên đã gọn lại ở shared/glass.css). */
   .w-game {
     gap: 8px;
   }

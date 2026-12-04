@@ -5,6 +5,7 @@
 //   3. Chọn đúng: lá cờ in lên vùng đất của nước đó trên quả cầu, hiện thẻ có lá cờ, tên nước và
 //      biểu tượng của nước (symbols.ts; nước chưa có biểu tượng thì chỉ có cờ và tên).
 //   Chạm lại nước đã in cờ thì mở thẳng thẻ đó, không hỏi lại.
+//   Chỗ chạm có vòng sáng lan ra; nước đang được chọn sáng viền nhấp nháy cho tới khi đóng thẻ.
 // Không giới hạn lượt chơi (không có sao, không có màn hình hoàn thành): bé chơi thoả thích.
 //
 // Âm thanh: flags-great, flags-retry. Câu hỏi chưa có giọng đọc (chỉ hiện chữ).
@@ -61,6 +62,12 @@ export function GlobeGame(_props: GameProps) {
   useEffect(() => {
     globeRef.current?.setIdleSpin(phase.kind === 'explore')
   }, [phase.kind, ready])
+
+  // Nước bé vừa chọn sáng viền nhấp nháy (lúc hỏi phủ thêm lớp sáng; lúc xem thẻ chỉ còn viền để thấy cờ).
+  const selected = phase.kind === 'explore' ? null : phase.country.code
+  useEffect(() => {
+    globeRef.current?.highlight(selected, phase.kind === 'ask')
+  }, [selected, phase.kind, ready])
 
   const handleTap = (tap: TapInfo) => {
     const globe = globeRef.current

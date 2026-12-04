@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { AddingGame } from './adding/AddingGame'
 import { ColorsGame } from './colors/ColorsGame'
+import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
 import { EarthGame } from './earth/EarthGame'
@@ -17,7 +18,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks'
 
 export type GameDef = {
   id: GameId
@@ -191,6 +192,24 @@ const weatherIcon = (
   </svg>
 )
 
+// Biểu tượng trò lắp gạch 3D: hai viên gạch có núm chồng lên nhau.
+const bricksIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <polygon points="14,62 50,80 86,62 86,78 50,96 14,78" fill="#0040a0" />
+    <polygon points="14,62 50,44 86,62 50,80" fill="#1e88e5" />
+    <polygon points="50,80 86,62 86,78 50,96" fill="#1565c0" />
+    <g fill="#64b5f6" stroke="#0d47a1" strokeWidth="1.5">
+      <ellipse cx="32" cy="62" rx="7" ry="4" /><ellipse cx="50" cy="71" rx="7" ry="4" /><ellipse cx="68" cy="62" rx="7" ry="4" />
+    </g>
+    <polygon points="30,30 56,17 74,26 48,39" fill="#ef5350" />
+    <polygon points="30,30 48,39 48,56 30,47" fill="#c62828" />
+    <polygon points="48,39 74,26 74,43 48,56" fill="#e53935" />
+    <g fill="#ff8a80" stroke="#b71c1c" strokeWidth="1.5">
+      <ellipse cx="44" cy="27" rx="6" ry="3.5" /><ellipse cx="60" cy="28" rx="6" ry="3.5" />
+    </g>
+  </svg>
+)
+
 // Biểu tượng trò Trái Đất ra đời: Trái Đất xanh có lục địa, quỹ đạo và Mặt Trăng, bên cạnh khủng long nhỏ.
 const earthIcon = (
   <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -213,17 +232,18 @@ const earthIcon = (
 export const GAMES: GameDef[] = [
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
-  { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame },
-  { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame },
-  { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame },
+  { id: 'bricks', color: '#bbdefb', icon: bricksIcon, component: BrickGame, immersive: true },
+  { id: 'forest', color: '#c5e8c0', icon: forestIcon, component: ForestGame, immersive: true },
+  { id: 'memory', color: '#ffccbc', icon: memoryIcon, component: MemoryGame, immersive: true },
+  { id: 'flags', color: '#d1c4e9', icon: flagsIcon, component: FlagDriveGame, immersive: true },
   { id: 'globe', color: '#b3e5fc', icon: globeIcon, component: GlobeGame },
-  { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame },
-  { id: 'counting', color: '#ffcdd2', icon: countingIcon, component: CountingGame },
-  { id: 'colors', color: '#fff9c4', icon: colorsIcon, component: ColorsGame },
-  { id: 'shapes', color: '#c8e6c9', icon: shapesIcon, component: ShapesGame },
-  { id: 'compare', color: '#bbdefb', icon: compareIcon, component: CompareGame },
-  { id: 'adding', color: '#dcedc8', icon: addingIcon, component: AddingGame },
-  { id: 'tracing', color: '#ffecb3', icon: tracingIcon, component: TracingGame },
-  { id: 'letters', color: '#f8bbd0', icon: lettersIcon, component: LettersGame },
-  { id: 'numbers', color: '#b2ebf2', icon: numbersIcon, component: NumbersGame },
+  { id: 'builder', color: '#ffe0b2', icon: builderIcon, component: FlagBuilderGame, immersive: true },
+  { id: 'counting', color: '#ffcdd2', icon: countingIcon, component: CountingGame, immersive: true },
+  { id: 'colors', color: '#fff9c4', icon: colorsIcon, component: ColorsGame, immersive: true },
+  { id: 'shapes', color: '#c8e6c9', icon: shapesIcon, component: ShapesGame, immersive: true },
+  { id: 'compare', color: '#bbdefb', icon: compareIcon, component: CompareGame, immersive: true },
+  { id: 'adding', color: '#dcedc8', icon: addingIcon, component: AddingGame, immersive: true },
+  { id: 'tracing', color: '#ffecb3', icon: tracingIcon, component: TracingGame, immersive: true },
+  { id: 'letters', color: '#f8bbd0', icon: lettersIcon, component: LettersGame, immersive: true },
+  { id: 'numbers', color: '#b2ebf2', icon: numbersIcon, component: NumbersGame, immersive: true },
 ]
