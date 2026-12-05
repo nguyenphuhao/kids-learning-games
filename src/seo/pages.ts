@@ -145,18 +145,20 @@ export function gameDescription(id: GameId, lang: Lang): string {
   return GAME_DESCRIPTIONS[id][lang]
 }
 
-/** null: landing page (/). { kind: 'play' }: danh sách trò (/play). */
-export type Page = { kind: 'play' } | { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
+/** null: landing page (/). { kind: 'play' }: danh sách trò (/play). { kind: 'donate' }: trang ủng hộ (/ung-ho). */
+export type Page = { kind: 'play' } | { kind: 'donate' } | { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
 
 export function pagePath(page: Page): string {
   if (!page) return '/'
   if (page.kind === 'play') return '/play'
+  if (page.kind === 'donate') return '/ung-ho'
   return page.kind === 'game' ? `/games/${page.id}` : `/stories/${page.id}`
 }
 
 /** Đọc trang từ đường dẫn; đường dẫn lạ thì về landing page. */
 export function pageFromPath(path: string): Page {
   if (/^\/play\/?$/.test(path)) return { kind: 'play' }
+  if (/^\/ung-ho\/?$/.test(path)) return { kind: 'donate' }
   const m = /^\/(games|stories)\/([\w-]+)\/?$/.exec(path)
   if (!m) return null
   if (m[1] === 'games') {
@@ -175,6 +177,7 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
   if (!page) return { title: SITE_NAMES[lang], description: SITE_DESCRIPTION }
   const app = strings[lang].appTitle
   if (page.kind === 'play') return { title: `${strings[lang].tabs.games} · ${app}`, description: `${PLAY_DESCRIPTION[lang]} ${SUFFIX[lang]}` }
+  if (page.kind === 'donate') return { title: `${strings[lang].donate.title} · ${app}`, description: strings[lang].donate.intro }
   if (page.kind === 'game') {
     return {
       title: `${strings[lang].games[page.id]} · ${app}`,
@@ -191,5 +194,5 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
 
 /** Mọi trang có link riêng (dùng để tạo HTML và sitemap lúc build). */
 export function allPages(): Page[] {
-  return [null, { kind: 'play' }, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
+  return [null, { kind: 'play' }, { kind: 'donate' }, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
 }

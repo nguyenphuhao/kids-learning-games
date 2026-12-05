@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { GameScreen } from './components/GameScreen'
 import { HomeScreen, type HomeTab } from './components/HomeScreen'
+import { Donate } from './landing/Donate'
 import { Landing } from './landing/Landing'
 import { useLanguage } from './i18n/useLanguage'
 import { LanguageProvider } from './i18n/LanguageContext'
@@ -17,7 +18,7 @@ export default function App() {
   )
 }
 
-/** Landing page ở /, danh sách trò ở /play. Mỗi trò chơi / truyện có link riêng (/games/<id>, /stories/<id>) để chia sẻ được. */
+/** Landing page ở /, danh sách trò ở /play, trang ủng hộ ở /ung-ho. Mỗi trò chơi / truyện có link riêng (/games/<id>, /stories/<id>) để chia sẻ được. */
 function Router() {
   const { lang } = useLanguage()
   const [view, setView] = useState<Page>(() => pageFromPath(location.pathname))
@@ -59,6 +60,8 @@ function Router() {
         <GameScreen id={view.id} onBack={back} />
       ) : view?.kind === 'story' ? (
         <StoryScreen id={view.id} onBack={back} />
+      ) : view?.kind === 'donate' ? (
+        <Donate onHome={() => open(null)} />
       ) : view?.kind === 'play' ? (
         <HomeScreen
           tab={tab}
@@ -67,7 +70,11 @@ function Router() {
           onOpenStory={(id) => open({ kind: 'story', id })}
         />
       ) : (
-        <Landing onPlay={() => open({ kind: 'play' })} onOpenGame={(id) => open({ kind: 'game', id })} />
+        <Landing
+          onPlay={() => open({ kind: 'play' })}
+          onOpenGame={(id) => open({ kind: 'game', id })}
+          onDonate={() => open({ kind: 'donate' })}
+        />
       )}
     </>
   )
