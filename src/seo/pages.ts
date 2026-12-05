@@ -65,6 +65,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé ngắm và bắn trứng màu trong cảnh 3D: ba quả cùng màu trở lên thì vỡ, gà con bay ra. Ghi điểm và phá kỷ lục của mình.',
     en: 'Aim and shoot colored eggs in 3D: match three or more of the same color to crack them and free the chicks. Score points and beat your record.',
   },
+  fish: {
+    vi: 'Bé lái cá bơi dưới biển 3D, chỉ ăn được cá mang số nhỏ hơn số của mình để lớn dần, tránh cá số lớn hơn: vừa chơi vừa tập so sánh số qua 5 màn.',
+    en: 'Steer a fish through a 3D sea and only eat fish with smaller numbers than yours to grow, dodging bigger numbers: practice comparing numbers over 5 stages.',
+  },
   basketball: {
     vi: 'Bé kéo như ná thun để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',
     en: 'Pull back like a slingshot to shoot hoops on a 3D garden court: score as many baskets as you can in 90 seconds and beat your record.',
@@ -74,8 +78,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Swipe to roll a bowling ball down a 3D garden lane, knock over 10 pins and hear how many fell.',
   },
   blocks: {
-    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: kéo sang trái phải, chạm để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất. Mức Dễ rơi chậm.',
-    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: drag left and right, tap to turn, swipe down to drop, and fill a row to clear it. Easy level falls slowly.',
+    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: chạm vào viên gạch rồi kéo sang trái phải, chạm nhanh để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất.',
+    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: touch a block and drag it, tap to turn, swipe down to drop, and fill a row to clear it.',
   },
   bricks: {
     vi: 'Bé lắp gạch có núm trên bàn nền 3D như chơi gạch thật: chọn gạch, chọn màu, xếp chồng, xoay xem và lưu ảnh công trình.',
