@@ -113,15 +113,6 @@ export const strings = {
     bricks: {
       tool: 'Công cụ',
       tools: { place: 'Lắp', move: 'Di chuyển', paint: 'Tô màu', erase: 'Gỡ' },
-      hints: {
-        place: 'Bé chọn gạch và màu, rồi chạm lên bàn để lắp nhé!',
-        paint: 'Bé chạm vào viên gạch để tô màu nhé!',
-        erase: 'Bé chạm vào viên gạch để gỡ ra nhé!',
-        move: 'Bé kéo viên gạch sang chỗ khác, chạm nhanh để xoay nhé!',
-      },
-      saved: 'Đã lưu ảnh công trình!',
-      cantShrink: 'Có gạch ở mép bàn, chưa thu nhỏ bàn được.',
-      wrongSpot: 'Chưa đúng chỗ. Bé chạm vào chỗ gạch nhấp nháy nhé!',
       size: 'Đổi cỡ bàn nền',
       modelsBtn: 'Mẫu',
       exitModel: 'Thoát mẫu',
@@ -132,12 +123,6 @@ export const strings = {
         steps: 'Mỗi lần một viên gạch nhấp nháy, khay tự chọn đúng gạch và màu. Bé chọn mẫu nhé!',
         ghost: 'Cả mẫu hiện mờ trên bàn, bé tự chọn gạch, màu và lắp vào chỗ mờ. Bé chọn mẫu nhé!',
         picture: 'Bé nhìn ảnh mẫu rồi tự xây giống, ở đâu trên bàn cũng được. Bé chọn mẫu nhé!',
-      },
-      guide: {
-        steps: 'Bước {n}/{total}: chạm vào chỗ gạch nhấp nháy nhé!',
-        ghost: 'Bé chọn gạch, màu và lắp vào các chỗ mờ nhé! ({done}/{total})',
-        picture: 'Bé nhìn ảnh và xây {name} giống mẫu nhé!',
-        done: 'Giỏi quá! Bé lắp xong {name} rồi!',
       },
       models: {
         duck: 'con vịt',
@@ -165,7 +150,6 @@ export const strings = {
       undo: 'Hoàn tác',
       save: 'Lưu ảnh',
       clear: 'Làm lại',
-      clearConfirm: 'Chạm lần nữa để xoá',
       view: 'Góc nhìn',
       turnLeft: 'Xoay trái',
       turnRight: 'Xoay phải',
@@ -490,15 +474,6 @@ export const strings = {
     bricks: {
       tool: 'Tool',
       tools: { place: 'Build', move: 'Move', paint: 'Paint', erase: 'Remove' },
-      hints: {
-        place: 'Pick a brick and a color, then tap the board to build!',
-        paint: 'Tap a brick to paint it!',
-        erase: 'Tap a brick to take it off!',
-        move: 'Drag a brick to a new spot, or tap it to turn it!',
-      },
-      saved: 'Picture saved!',
-      cantShrink: 'Some bricks are near the edge, so the board cannot shrink yet.',
-      wrongSpot: 'Not there. Tap where the brick is blinking!',
       size: 'Board size',
       modelsBtn: 'Models',
       exitModel: 'Leave model',
@@ -509,12 +484,6 @@ export const strings = {
         steps: 'One brick blinks at a time, and the right brick and color are picked for you. Choose a model!',
         ghost: 'The whole model shows faintly on the board. Pick bricks and colors and fill it in. Choose a model!',
         picture: 'Look at the picture and build the same thing anywhere on the board. Choose a model!',
-      },
-      guide: {
-        steps: 'Step {n}/{total}: tap where the brick is blinking!',
-        ghost: 'Pick bricks and colors and fill in the see-through spots! ({done}/{total})',
-        picture: 'Look at the picture and build the {name}!',
-        done: 'Great job! You built the {name}!',
       },
       models: {
         duck: 'duck',
@@ -542,7 +511,6 @@ export const strings = {
       undo: 'Undo',
       save: 'Save picture',
       clear: 'Start over',
-      clearConfirm: 'Tap again to clear',
       view: 'View',
       turnLeft: 'Turn left',
       turnRight: 'Turn right',

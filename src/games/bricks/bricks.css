@@ -47,47 +47,32 @@
   text-shadow: var(--glass-text-shadow);
 }
 
-/* ---------- Trên: câu gợi ý, công cụ ---------- */
+/* ---------- Trên: công cụ, Mẫu, hoàn tác, lưu ảnh, làm lại (chỉ có hình) ---------- */
 .bk-top {
   position: absolute;
   z-index: 4;
   top: calc(max(14px, env(safe-area-inset-top)) + 64px + 8px);
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
-  max-width: 900px;
-  margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   pointer-events: none;
 }
 
 .bk-top > *,
-.bk-toolbar > *,
+.bk-actions > *,
 .bk-view > *,
-.bk-bottom > * {
+.bk-dock > *,
+.bk-pieces > * {
   pointer-events: auto;
 }
 
-.bk-hint {
-  flex: 1 1 320px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 16px;
-  border-radius: 20px;
-  font-weight: 700;
-  font-size: clamp(0.95rem, 3.4vw, 1.25rem);
-  text-align: left;
-}
-
-.bk-toolbar {
-  flex: 1 1 auto;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  pointer-events: none !important;
+.bk-icon {
+  display: block;
+  flex: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
 }
 
 .bk-tools {
@@ -98,13 +83,13 @@
 }
 
 .bk-tools button {
-  min-height: 44px;
-  padding: 0 12px;
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 46px;
+  padding: 0 8px;
   border-radius: 999px;
   background: transparent;
-  font-weight: 800;
-  font-size: 0.95rem;
-  white-space: nowrap;
 }
 
 .bk-tools button.active {
@@ -115,28 +100,40 @@
 .bk-actions {
   display: flex;
   gap: 6px;
+  pointer-events: none;
 }
 
 .bk-actions button,
 .bk-view button {
-  min-width: 52px;
-  min-height: 52px;
-  padding: 0 10px;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  padding: 0;
   border-radius: 18px;
-  font-size: 1.35rem;
-  font-weight: 800;
 }
 
 .bk-actions button:disabled {
   opacity: 0.45;
 }
 
+/* Làm lại: chạm lần đầu thì nút đỏ lên và nhấp nháy, chạm lần nữa mới xoá. */
 .bk-actions button.armed {
-  font-size: 0.85rem;
   background: rgb(229 57 53 / 85%);
+  animation: bk-armed 0.5s ease-in-out infinite alternate;
 }
 
-/* ---------- Phải: xoay, phóng to góc nhìn ---------- */
+@keyframes bk-armed {
+  to {
+    transform: scale(1.1);
+  }
+}
+
+.bk-actions button.ok {
+  background: rgb(67 160 71 / 80%);
+}
+
+/* ---------- Nút xem: xoay, phóng to góc nhìn ---------- */
 .bk-view {
   position: absolute;
   z-index: 4;
@@ -149,30 +146,120 @@
   pointer-events: none;
 }
 
-/* ---------- Dưới: màu, khay gạch ---------- */
-.bk-bottom {
+.bk-view .bk-size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.bk-view .bk-size.shake {
+  animation: bk-shake 0.35s ease-in-out 2;
+  background: rgb(229 57 53 / 75%);
+}
+
+@keyframes bk-shake {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+/* ---------- Khay: màu, nhóm gạch, gạch (màn hình dọc: ở dưới) ----------
+   Bảng màu và khay gạch là thanh trượt một hàng: ô nằm trong khung chọn (.bk-slot) ở giữa thanh là ô được chọn
+   (useSnapStrip.ts đặt khoảng đệm --strip-pad hai đầu để ô đầu, ô cuối cũng vào được khung). */
+.bk-dock {
   position: absolute;
   z-index: 4;
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
-  max-width: 900px;
+  max-width: 640px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.bk-groups {
+  order: 1;
+  display: flex;
+  justify-content: center;
   align-items: center;
   gap: 8px;
   pointer-events: none;
 }
 
-.bk-colors {
-  display: flex;
-  gap: 6px;
-  max-width: 100%;
-  padding: 6px 10px;
+.bk-groups > * {
+  pointer-events: auto;
+}
+
+.bk-colors-strip {
+  order: 0;
+}
+
+.bk-tray-strip {
+  order: 2;
+}
+
+.bk-groups .bk-rotate {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
   border-radius: 999px;
-  overflow-x: auto;
+  background: var(--glass-active);
+}
+
+.bk-groups .bk-rotate:disabled {
+  opacity: 0.4;
+}
+
+.bk-tabs button {
+  width: 56px;
+  min-height: 44px;
+  padding: 2px 6px;
+}
+
+.bk-tabs img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.bk-strip {
+  --item: 34px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.bk-tray-strip {
+  --item: 64px;
+  border-radius: 24px;
+}
+
+.bk-colors,
+.bk-tray {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px var(--strip-pad, 0);
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
   scrollbar-width: none;
+  touch-action: pan-x;
 }
 
 .bk-colors::-webkit-scrollbar,
@@ -180,47 +267,28 @@
   display: none;
 }
 
-.bk-colors button {
+.bk-colors > button,
+.bk-tray > button {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--item);
+  height: var(--item);
+  scroll-snap-align: center;
+}
+
+.bk-colors > button {
   border-radius: 50%;
   border: 2px solid rgb(255 255 255 / 80%);
   box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
-  transition: transform 0.15s;
 }
 
-.bk-colors button.active {
-  transform: scale(1.18);
-  border: 3px solid #fff;
-  outline: 3px solid #ffb300;
-}
-
-.bk-tray {
-  display: flex;
-  gap: 6px;
-  max-width: 100%;
-  padding: 6px;
-  border-radius: 22px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  touch-action: pan-x;
-}
-
-.bk-tray button {
-  flex: none;
-  width: 64px;
-  height: 64px;
+.bk-tray > button {
   padding: 4px;
   border-radius: 16px;
   background: rgb(255 255 255 / 20%);
-  transition: transform 0.15s;
 }
 
-.bk-tray button.active {
+.bk-tray > button.active {
   background: rgb(255 255 255 / 55%);
-  box-shadow: inset 0 0 0 3px #ffb300;
-  transform: translateY(-3px);
 }
 
 .bk-tray button img {
@@ -237,42 +305,35 @@
   height: 100%;
 }
 
-.bk-tabs button {
-  min-height: 40px;
+/* Khung chọn ở giữa thanh. */
+.bk-slot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--item) + 10px);
+  height: calc(var(--item) + 10px);
+  transform: translate(-50%, -50%);
+  border: 3px solid #ffb300;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 70%),
+    0 0 12px rgb(255 179 0 / 60%);
+  pointer-events: none;
 }
 
-.bk-tray .bk-rotate {
-  background: var(--glass-active);
-  font-size: 1.8rem;
-  font-weight: 800;
+.bk-tray-strip .bk-slot {
+  border-radius: 19px;
 }
 
-.bk-actions button .bk-label {
-  margin-left: 4px;
-  font-size: 0.95rem;
+/* Chế độ Từng bước: khay đã tự chọn đúng gạch và màu, không trượt được. */
+.bk-dock.locked .bk-colors,
+.bk-dock.locked .bk-tray {
+  overflow: hidden;
 }
 
 .bk-tools button:disabled,
 .bk-view button:disabled {
   opacity: 0.4;
-}
-
-.bk-hint.done {
-  background: rgb(67 160 71 / 70%);
-}
-
-.bk-view .bk-size {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  font-size: 0.95rem;
-  line-height: 1;
-}
-
-.bk-view .bk-size span {
-  font-size: 0.9rem;
 }
 
 /* ---------- Trái: ảnh mẫu đang lắp ---------- */
@@ -302,9 +363,14 @@
 }
 
 /* Chế độ Từng bước: khay đã tự chọn đúng gạch và màu, bé chỉ cần chạm lên bàn. */
-.bk-bottom.locked .bk-colors button:not(.active),
-.bk-bottom.locked .bk-tray button:not(.active) {
+.bk-dock.locked .bk-colors button:not(.active),
+.bk-dock.locked .bk-tray button:not(.active) {
   opacity: 0.35;
+}
+
+.bk-colors > button:disabled,
+.bk-tray > button:disabled {
+  cursor: default;
 }
 
 /* ---------- Bảng chọn mẫu ---------- */
@@ -401,24 +467,23 @@
 }
 
 @media (max-width: 599px) {
-  .bk-toolbar {
-    justify-content: space-between;
+  .bk-top {
+    gap: 6px;
   }
 
   .bk-tools button {
-    padding: 0 9px;
-    font-size: 0.85rem;
+    min-width: 42px;
+    min-height: 42px;
+    padding: 0 4px;
   }
 
-  /* Màn hẹp: nút công cụ chỉ có hình, nút đang chọn thì hiện thêm chữ. */
-  .bk-tools button:not(.active) .bk-label {
-    display: none;
+  .bk-actions {
+    gap: 5px;
   }
 
   .bk-actions button {
-    min-width: 46px;
-    min-height: 46px;
-    font-size: 1.15rem;
+    width: 46px;
+    height: 46px;
   }
 
   .bk-view {
@@ -429,28 +494,21 @@
   }
 
   .bk-view button {
-    min-width: 44px;
-    min-height: 44px;
-    font-size: 1.1rem;
+    width: 44px;
+    height: 44px;
   }
 
-  .bk-colors {
-    gap: 4px;
-    padding: 5px 8px;
+  .bk-colors-strip {
+    --item: 30px;
   }
 
-  .bk-colors button {
-    width: 26px;
-    height: 26px;
+  .bk-tray-strip {
+    --item: 56px;
   }
 
-  .bk-tray button {
-    width: 54px;
-    height: 54px;
-  }
-
-  .bk-actions button .bk-label {
-    display: none;
+  .bk-groups .bk-rotate {
+    width: 46px;
+    height: 46px;
   }
 
   .bk-model {
@@ -467,5 +525,143 @@
 
   .bk-picker-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ---------- Màn hình ngang: khay gạch và bảng màu ở cột bên phải, nút xem ở góc dưới bên trái ----------
+   (BrickGame.tsx dùng cùng điều kiện để biết kéo gạch ra khỏi khay theo hướng nào.) */
+@media (orientation: landscape) {
+  .bk-dock {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    top: calc(max(14px, env(safe-area-inset-top)) + 64px + 8px);
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: none;
+    margin: 0;
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .bk-groups {
+    order: 0;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  .bk-tabs {
+    flex-direction: column;
+    border-radius: 28px;
+  }
+
+  .bk-colors-strip {
+    order: 1;
+  }
+
+  .bk-tray-strip {
+    order: 2;
+  }
+
+  .bk-colors,
+  .bk-tray {
+    flex-direction: column;
+    height: 100%;
+    padding: var(--strip-pad, 0) 6px;
+    overflow: hidden auto;
+    scroll-snap-type: y mandatory;
+    touch-action: pan-y;
+  }
+
+  .bk-strip {
+    border-radius: 28px;
+  }
+
+  /* Thanh trên chừa chỗ cho cột bên phải. */
+  .bk-top {
+    right: calc(max(12px, env(safe-area-inset-right)) + 230px);
+  }
+
+  .bk-view {
+    right: auto;
+    left: max(12px, env(safe-area-inset-left));
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: none;
+    flex-direction: row;
+  }
+
+  .bk-model {
+    top: calc(max(14px, env(safe-area-inset-top)) + 64px + 70px);
+    transform: none;
+  }
+}
+
+/* Màn hình ngang thấp (điện thoại nằm ngang): nút và ô gạch nhỏ lại cho vừa chiều cao. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .bk-top {
+    top: calc(max(10px, env(safe-area-inset-top)) + 4px);
+    left: calc(max(12px, env(safe-area-inset-left)) + 230px);
+    right: calc(max(12px, env(safe-area-inset-right)) + 130px);
+    gap: 6px;
+  }
+
+  .bk-dock {
+    top: calc(max(10px, env(safe-area-inset-top)) + 64px);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  .bk-colors-strip {
+    --item: 30px;
+  }
+
+  .bk-tray-strip {
+    --item: 54px;
+  }
+
+  .bk-groups {
+    gap: 6px;
+  }
+
+  .bk-groups .bk-rotate {
+    width: 46px;
+    height: 46px;
+  }
+
+  .bk-tabs button {
+    width: 46px;
+    min-height: 40px;
+  }
+
+  .bk-tabs img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .bk-tools button {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 4px;
+  }
+
+  .bk-actions button,
+  .bk-view button {
+    width: 44px;
+    height: 44px;
+    border-radius: 15px;
+  }
+
+  .bk-view {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  .bk-model {
+    top: calc(max(10px, env(safe-area-inset-top)) + 70px);
+    padding: 4px;
+  }
+
+  .bk-model img {
+    width: 88px;
+    height: 88px;
   }
 }
