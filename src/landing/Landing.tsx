@@ -23,10 +23,12 @@ function inApp(go: () => void) {
 export function Landing({
   onPlay,
   onOpenGame,
+  onIdeas,
   onDonate,
 }: {
   onPlay: () => void
   onOpenGame: (id: GameId) => void
+  onIdeas: () => void
   onDonate: () => void
 }) {
   const { lang, t } = useLanguage()
@@ -40,6 +42,9 @@ export function Landing({
         <nav className="ld-links">
           <a href="#games">{l.navGames}</a>
           <a href="#parents">{l.navParents}</a>
+          <a href="/ideas" onClick={inApp(onIdeas)}>
+            {t.ideas.nav}
+          </a>
           <a href="/ung-ho" onClick={inApp(onDonate)}>
             {l.navDonate}
           </a>
@@ -108,6 +113,15 @@ export function Landing({
                 <p>{f.text}</p>
               </div>
             ))}
+          </div>
+          <div className="pn-card ld-ideas">
+            <div>
+              <h2>{t.ideas.ctaTitle}</h2>
+              <p>{t.ideas.ctaText}</p>
+            </div>
+            <a href="/ideas" className="pn-btn pn-btn-secondary" onClick={inApp(onIdeas)}>
+              {t.ideas.nav}
+            </a>
           </div>
         </section>
 
