@@ -1,19 +1,23 @@
 // Trò "Lắp gạch 3D": lắp gạch có núm như ngoài đời. Không có sao, cúp hay mức chơi.
-// Cảnh 3D (three.js) phủ kín màn hình; mọi nút nổi trên cảnh dạng kính mờ (AGENTS.md).
-//   - Khay gạch (dưới): 23 loại chia ba nhóm Gạch / Mái và vòm / Mảnh đặc biệt (bricks.ts); hình trong khay chụp
-//     từ cảnh 3D; nút xoay gạch; hàng 13 màu.
-//   - Công cụ (trên): Lắp, Tô màu, Gỡ; Mẫu; Hoàn tác; Lưu ảnh (PNG nền trong suốt); Làm lại (chạm hai lần).
-//   - Nút xem (bên phải): xoay trái/phải 45°, phóng to/thu nhỏ, xoay một vòng; bàn tự xây có thêm nút đổi cỡ
+// Cảnh 3D (three.js) phủ kín màn hình; mọi nút nổi trên cảnh dạng kính mờ (AGENTS.md). Nút chỉ có hình
+// (icons.tsx, tên nút để ở aria-label / title), không có dòng chữ hướng dẫn.
+//   - Khay: bảng màu (13 màu) và khay gạch là thanh trượt một hàng, ô nằm trong khung chọn ở giữa thanh là ô được
+//     chọn (useSnapStrip.ts); nút xoay gạch và ba nhóm gạch Gạch / Mái và vòm / Mảnh đặc biệt (bricks.ts) có hình
+//     chụp từ cảnh 3D. Màn hình dọc: khay ở dưới. Màn hình ngang: khay ở cột bên phải, nút xem ở góc dưới bên trái.
+//   - Công cụ (trên): Lắp, Di chuyển, Tô màu, Gỡ; Mẫu; Hoàn tác; Lưu ảnh (PNG nền trong suốt); Làm lại (chạm hai lần).
+//   - Nút xem: xoay trái/phải 45°, phóng to/thu nhỏ, xoay một vòng; bàn tự xây có thêm nút đổi cỡ
 //     bàn nền 16 → 24 → 32 núm (gạch dời theo để vẫn ở giữa; thu nhỏ khi mọi gạch còn nằm gọn trong bàn).
 //   - Mẫu: bé chọn một mô hình (models.ts; nhóm Dễ và Khó) và cách lắp: Từng bước, Mẫu mờ, Nhìn ảnh. Lắp mẫu dùng một bàn
-//     riêng, nên công trình tự xây vẫn còn nguyên; "Thoát mẫu" để về bàn tự xây. Lắp xong thì mô hình xoay
+//     riêng, nên công trình tự xây vẫn còn nguyên; nút ✕ để về bàn tự xây. Lắp xong thì mô hình xoay
 //     một vòng ăn mừng; bé lắp thêm tự do tiếp được.
 // Cả hai bàn và mẫu đang lắp lưu trên máy (localStorage), mở lại vẫn còn.
 //
 // Âm thanh: tiếng "bụp" khi lắp / tô màu, tiếng "boing" khi gỡ (tổng hợp, sfx.ts).
-// Câu gợi ý bricks-<place|paint|erase> chưa có file giọng đọc (thiếu file thì chỉ hiện chữ); lắp xong mẫu dùng
-// common-great, lắp sai chỗ ở chế độ Từng bước dùng common-retry.
-// three.js chỉ được tải khi mở trò (BrickScene.ts).
+// Câu đọc bricks-<place|move|paint|erase> khi đổi công cụ chưa có file giọng đọc (thiếu file thì im lặng); lắp xong
+// mẫu dùng common-great, lắp sai chỗ ở chế độ Từng bước dùng common-retry.
+// three.js chỉ được tải khi mở trò (BrickScene.ts). Lúc tải (theo AGENTS.md): thẻ kính giữa màn hình có thanh tiến độ,
+// bước đang làm (tải trò, dựng bàn) và phần trăm; các nút ẩn đi. Đứng yên quá STALL_MS hoặc dựng cảnh lỗi thì tự thử lại
+// một lần (kẹt lúc tải code thì tải lại trang để huỷ lượt tải đang treo), vẫn lỗi thì báo kèm nút "Thử lại".
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { playLine } from '../../audio/audio'
@@ -23,17 +27,29 @@ import { loadValue, saveValue } from '../../lib/storage'
 import type { GameProps } from '../shared/session'
 import type { BrickHandle, Tool } from './BrickScene'
 import { BRICK_TYPES, COLORS, DEFAULT_GRID, GRID_SIZES, brickType, resizeBoard, sameBrick, type Brick, type BrickGroup } from './bricks'
+import { Icon, type IconName } from './icons'
+import { useSnapStrip } from './useSnapStrip'
 import { MODELS, builtAnywhere, matchedTargets, modelBricks, modelById, type GuideMode, type ModelId } from './models'
 import './bricks.css'
 
 type Board = { bricks: Brick[]; nextId: number; grid: number }
 type Guide = { model: ModelId; mode: GuideMode }
-type Note = 'saved' | 'cantShrink' | 'wrongSpot' | null
+/** Phản hồi ngắn trên nút (không có chữ): dấu ✓ trên nút lưu ảnh, nút đổi cỡ bàn lắc khi chưa thu nhỏ được. */
+type Note = 'saved' | 'cantShrink' | null
 
 const EMPTY: Board = { bricks: [], nextId: 1, grid: DEFAULT_GRID }
 const GUIDE_MODES: GuideMode[] = ['steps', 'ghost', 'picture']
 
 const HISTORY = 50
+
+/** Tiến độ tải không nhích trong chừng này thì tự thử lại một lần, rồi báo kẹt (kèm tên bước). */
+const STALL_MS = 20000
+
+/** Bước tải: tải code (three.js), dựng cảnh. Code không đếm được byte nên thanh tiến độ nhích dần theo thời gian. */
+type LoadStep = 'download' | 'scene'
+
+/** Dấu (sessionStorage) cho biết trang vừa tự tải lại vì kẹt lúc tải, để không tải lại mãi. */
+const RELOAD_FLAG = 'klg:bricks-stall-reload'
 
 // ---------- Hình gạch trong khay: chụp từ cảnh 3D, nhớ lại theo loại, hướng xoay, màu ----------
 const iconCache = new Map<string, string>()
@@ -44,19 +60,49 @@ function trayIcons(scene: BrickHandle, list: { type: string; rot: number; color:
   return list.map((b) => iconCache.get(key(b))!)
 }
 
-const TOOL_ICON: Record<Tool, string> = { place: '🧱', move: '✋', paint: '🖌️', erase: '🧽' }
+const TOOLS: Tool[] = ['place', 'move', 'paint', 'erase']
+const TOOL_ICON: Record<Tool, IconName> = { place: 'place', move: 'move', paint: 'paint', erase: 'erase' }
 
 const GROUPS: BrickGroup[] = ['basic', 'roof', 'special']
-const GROUP_ICON: Record<BrickGroup, string> = { basic: '🧱', roof: '🏠', special: '⚙️' }
+/** Hình nút nhóm gạch: một viên tiêu biểu của nhóm, chụp từ cảnh 3D như hình trong khay. */
+const GROUP_BRICK: Record<BrickGroup, string> = { basic: '2x2', roof: 'arch1x4', special: 'wheel' }
+
+/** Màn hình ngang: khay gạch và bảng màu nằm ở cột bên phải (khớp với bricks.css). */
+const SIDEBAR_QUERY = '(orientation: landscape)'
 
 export function BrickGame(_props: GameProps) {
   const { lang, t } = useLanguage()
+  const textRef = useRef(t)
+  useLayoutEffect(() => {
+    textRef.current = t
+  })
   const hostRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<HTMLDivElement>(null)
+  const colorsRef = useRef<HTMLDivElement>(null)
+  const trayRef = useRef<HTMLDivElement>(null)
+  const [sidebar, setSidebar] = useState(() => window.matchMedia(SIDEBAR_QUERY).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(SIDEBAR_QUERY)
+    const on = () => setSidebar(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
   const sceneRef = useRef<BrickHandle | null>(null)
   const [scene, setScene] = useState<BrickHandle | null>(null)
   const ready = !!scene
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number }>({ step: 'download', progress: 0 })
+  const [failed, setFailed] = useState(false)
+  // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
+  const [errorText, setErrorText] = useState('')
+  // Đổi số này để dựng lại cảnh 3D (tự thử lại, hoặc bấm "Thử lại").
+  const [attempt, setAttempt] = useState(0)
+  // Đã tự thử lại một lần chưa. Kẹt khi tải code thì phải tải lại trang mới huỷ được lượt tải đang treo (trình duyệt
+  // giữ lượt tải module dở dang), nên dấu "đã tự thử lại" được giữ qua lần tải lại trang đó.
+  const autoRetried = useRef(sessionStorage.getItem(RELOAD_FLAG) === '1')
+  const stalled = useRef(false)
+  useEffect(() => sessionStorage.removeItem(RELOAD_FLAG), [])
 
   // Hai bàn: tự xây và lắp mẫu. Bàn đang dùng tuỳ có đang lắp mẫu hay không.
   const [free, setFree] = useState<Board>(() => ({ ...EMPTY, ...loadValue<Partial<Board>>('bricks-build', {}) }))
@@ -131,7 +177,6 @@ export function BrickGame(_props: GameProps) {
     handlers.current = {
       place: (b) => {
         if (step && !sameBrick(step, b)) {
-          flash('wrongSpot')
           playLine(lang, 'common-retry')
           return
         }
@@ -160,27 +205,87 @@ export function BrickGame(_props: GameProps) {
   })
 
   // Dựng cảnh một lần (tải three.js khi mở trò), huỷ khi rời trò.
+  // Dựng cảnh 3D (tải three.js khi mở trò), huỷ khi rời trò hoặc khi thử lại. Một bước đứng quá STALL_MS, hoặc dựng
+  // cảnh lỗi, thì tự dựng lại một lần; lần sau mới báo lỗi kèm nút "Thử lại" (theo AGENTS.md, mục "Màn hình tải").
   useEffect(() => {
     let cancelled = false
     let handle: BrickHandle | null = null
-    import('./BrickScene').then(({ createBrickScene }) => {
-      if (cancelled || !hostRef.current) return
-      handle = createBrickScene(hostRef.current, {
-        onPlace: (b) => handlers.current.place(b),
-        onPaint: (id) => handlers.current.paint(id),
-        onErase: (id) => handlers.current.erase(id),
-        onMove: (id, next) => handlers.current.move(id, next),
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let watch = 0
+    const fail = (e: unknown, stall = false) => {
+      if (cancelled) return
+      cancelled = true
+      stalled.current = stall
+      window.clearInterval(watch)
+      console.error('Lắp gạch 3D: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
+      sceneRef.current = null
+      setScene(null)
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        if (stall) {
+          sessionStorage.setItem(RELOAD_FLAG, '1')
+          window.location.reload()
+        } else window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    const tick = () => {
+      const now = performance.now()
+      const k = 1 - Math.exp(-(now - stepStart) / (step === 'download' ? 2500 : 1200))
+      const progress = step === 'download' ? 0.85 * k : 0.85 + 0.13 * k
+      setLoad({ step, progress })
+      if (now - stepStart > STALL_MS) {
+        const tb = textRef.current.bricks
+        fail(new Error(`${tb.stuck}: ${tb.steps[step]} (${Math.round(progress * 100)}%)`), step === 'download')
+      }
+    }
+    tick()
+    watch = window.setInterval(tick, 250)
+    import('./BrickScene')
+      .then(async ({ createBrickScene }) => {
+        if (cancelled) return
+        step = 'scene'
+        stepStart = performance.now()
+        tick()
+        // Đợi hai khung hình cho màn hình tải kịp hiện bước "dựng bàn" (dựng cảnh chạy liền một mạch).
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        if (cancelled || !hostRef.current) return
+        handle = createBrickScene(hostRef.current, {
+          onPlace: (b) => handlers.current.place(b),
+          onPaint: (id) => handlers.current.paint(id),
+          onErase: (id) => handlers.current.erase(id),
+          onMove: (id, next) => handlers.current.move(id, next),
+        })
+        window.clearInterval(watch)
+        sceneRef.current = handle
+        drawModelPic(handle, loadValue<Guide | null>('bricks-guide', null)?.model)
+        setScene(handle)
       })
-      sceneRef.current = handle
-      drawModelPic(handle, loadValue<Guide | null>('bricks-guide', null)?.model)
-      setScene(handle)
-    })
+      .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
       handle?.destroy()
       sceneRef.current = null
     }
-  }, [])
+  }, [attempt])
+
+  const retryLoad = () => {
+    // Kẹt khi tải code: tải lại trang để huỷ lượt tải đang treo.
+    if (stalled.current) {
+      window.location.reload()
+      return
+    }
+    setFailed(false)
+    setErrorText('')
+    setLoad({ step: 'download', progress: 0 })
+    setAttempt((a) => a + 1)
+  }
 
   useEffect(() => {
     if (!ready) return
@@ -215,22 +320,32 @@ export function BrickGame(_props: GameProps) {
 
   // Vùng màn hình bị các nút che, để cảnh đặt bàn nền vào phần còn trống.
   const lastInsets = useRef('')
+  const insetScene = useRef<BrickHandle | null>(null)
   const measure = () => {
     const host = hostRef.current
     const scene = sceneRef.current
     if (!host || !scene) return
     const box = host.getBoundingClientRect()
     const top = topRef.current ? topRef.current.getBoundingClientRect().bottom - box.top : 0
-    const bottom = bottomRef.current ? box.bottom - bottomRef.current.getBoundingClientRect().top : 0
-    const key = `${Math.round(top)}:${Math.round(bottom)}`
-    if (key === lastInsets.current) return
+    const dock = dockRef.current?.getBoundingClientRect()
+    // Khay ở cột bên phải (màn hình ngang) thì chừa bên phải, khay ở dưới thì chừa phía dưới.
+    const side = !!dock && dock.left > box.left + box.width / 2
+    // Nút xem: cột dọc bên phải (màn hình dọc) thì chừa bên phải, hàng ngang ở góc dưới thì chừa phía dưới.
+    const view = viewRef.current?.getBoundingClientRect()
+    const viewCol = !!view && view.height > view.width
+    const right = Math.max(dock && side ? box.right - dock.left : 0, view && viewCol ? box.right - view.left : 0)
+    const bottom = Math.max(dock && !side ? box.bottom - dock.top : 0, view && !viewCol ? box.bottom - view.top : 0)
+    const key = `${Math.round(top)}:${Math.round(bottom)}:${Math.round(right)}`
+    // Cảnh mới (sau khi thử lại) thì đo lại dù số đo không đổi.
+    if (key === lastInsets.current && scene === insetScene.current) return
     lastInsets.current = key
-    scene.setInsets({ top, bottom })
+    insetScene.current = scene
+    scene.setInsets({ top, bottom, left: 0, right })
   }
   useLayoutEffect(measure)
   useEffect(() => {
     const ro = new ResizeObserver(() => measure())
-    for (const el of [hostRef.current, topRef.current, bottomRef.current]) if (el) ro.observe(el)
+    for (const el of [hostRef.current, topRef.current, dockRef.current, viewRef.current]) if (el) ro.observe(el)
     return () => ro.disconnect()
   })
 
@@ -343,14 +458,17 @@ export function BrickGame(_props: GameProps) {
     const pointer = e.pointerId
     const x0 = e.clientX
     const y0 = e.clientY
+    // Khay dưới: kéo lên trên để lấy gạch. Khay ở cột bên phải: kéo sang trái.
+    const sidebar = window.matchMedia(SIDEBAR_QUERY).matches
     let dragging = false
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return
       const scene = sceneRef.current
       if (!scene) return
       if (!dragging) {
-        const dy = y0 - ev.clientY
-        if (dy < 24 || dy < Math.abs(ev.clientX - x0)) return
+        const out = sidebar ? x0 - ev.clientX : y0 - ev.clientY
+        const across = sidebar ? Math.abs(ev.clientY - y0) : Math.abs(ev.clientX - x0)
+        if (out < 24 || out < across) return
         dragging = true
         pickBrick(id)
         scene.setTool('place', id, rot, color)
@@ -370,6 +488,13 @@ export function BrickGame(_props: GameProps) {
     window.addEventListener('pointermove', move, { passive: false })
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
+  }
+
+  /** Đổi nhóm gạch: chọn luôn viên đầu tiên của nhóm (viên nằm trong khung chọn). */
+  const chooseTab = (g: BrickGroup) => {
+    setTab(g)
+    const first = BRICK_TYPES.find((b) => b.group === g)
+    if (first && brickType(typeId).group !== g) pickBrick(first.id)
   }
 
   const pickBrick = (id: string) => {
@@ -392,6 +517,7 @@ export function BrickGame(_props: GameProps) {
       const file = new File([blob], name, { type: 'image/png' })
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] })
+        flash('saved')
         return
       }
     } catch {
@@ -404,17 +530,6 @@ export function BrickGame(_props: GameProps) {
     flash('saved')
   }
 
-  const fill = (text: string) =>
-    text
-      .replace('{name}', model ? t.bricks.models[model.id] : '')
-      .replace('{n}', String(Math.min(targets.length, doneCount + 1)))
-      .replace('{done}', String(doneCount))
-      .replace('{total}', String(targets.length))
-  const hint = note
-    ? t.bricks[note]
-    : guide
-      ? fill(done ? t.bricks.guide.done : t.bricks.guide[guide.mode])
-      : t.bricks.hints[tool]
   const locked = !!step
 
   // Khay: chỉ hiện gạch của nhóm đang chọn (chế độ Từng bước: nhóm của viên gạch cần lắp).
@@ -427,63 +542,98 @@ export function BrickGame(_props: GameProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scene, shownTab, eff.typeId, eff.rot, eff.color],
   )
+  // Bảng màu và khay gạch: thanh trượt, ô nằm trong khung chọn là ô được chọn.
+  const axis = sidebar ? 'y' : 'x'
+  useSnapStrip(colorsRef, axis, COLORS.indexOf(eff.color), (i) => pickColor(COLORS[i]), 'colors', locked)
+  useSnapStrip(trayRef, axis, trayTypes.findIndex((b) => b.id === eff.typeId), (i) => pickBrick(trayTypes[i].id), shownTab, locked)
+
+  const groupIcons = useMemo(
+    () => (scene ? trayIcons(scene, GROUPS.map((g) => ({ type: GROUP_BRICK[g], rot: 0, color: eff.color }))) : []),
+    [scene, eff.color],
+  )
 
   return (
-    <div className="bricks-game">
-      <div ref={hostRef} className="bk-host" />
-      {!ready && (
-        <div className="bk-loading" aria-hidden="true">
-          🧱
+    <div className={`bricks-game${ready ? '' : ' loading'}`}>
+      <div key={attempt} ref={hostRef} className="bk-host" />
+      {!ready && !failed && (
+        <div
+          className="glass bk-loading"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(load.progress * 100)}
+          aria-label={t.bricks.loading}
+        >
+          <span className="bk-loading-icon">
+            <Icon name="place" size={52} />
+          </span>
+          <span className="bk-loading-title">{t.bricks.loading}</span>
+          <span className="bk-loading-bar">
+            <span style={{ width: `${Math.round(load.progress * 100)}%` }} />
+          </span>
+          <span className="bk-loading-step">
+            {t.bricks.steps[load.step]} · {Math.round(load.progress * 100)}%
+          </span>
+        </div>
+      )}
+      {failed && (
+        <div className="glass bk-loading bk-failed" role="alert">
+          <span className="bk-loading-title">{t.bricks.failed}</span>
+          <button type="button" className="glass bk-retry" onClick={retryLoad}>
+            {t.bricks.retry}
+          </button>
+          {errorText && <small className="bk-error">{errorText}</small>}
         </div>
       )}
 
       <div ref={topRef} className="bk-top">
-        <button
-          type="button"
-          className={`bk-hint glass${done && !note ? ' done' : ''}`}
-          onClick={() => playLine(lang, guide ? 'common-great' : `bricks-${tool}`)}
-          aria-label={t.common.replay}
-          aria-live="polite"
-        >
-          <span aria-hidden="true">{done ? '🎉' : '🔊'}</span>
-          <span>{hint}</span>
-        </button>
-        <div className="bk-toolbar">
-          <div className="bk-tools glass" role="group" aria-label={t.bricks.tool}>
-            {(['place', 'move', 'paint', 'erase'] as Tool[]).map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={eff.tool === k ? 'active' : ''}
-                aria-pressed={eff.tool === k}
-                aria-label={t.bricks.tools[k]}
-                disabled={locked && k !== 'place'}
-                onClick={() => chooseTool(k)}
-              >
-                <span aria-hidden="true">{TOOL_ICON[k]}</span> <span className="bk-label">{t.bricks.tools[k]}</span>
-              </button>
-            ))}
-          </div>
-          <div className="bk-actions">
-            {guide ? (
-              <button type="button" className="glass bk-exit" onClick={exitModel}>
-                ✕ <span className="bk-label">{t.bricks.exitModel}</span>
-              </button>
-            ) : (
-              <button type="button" className="glass bk-models-btn" onClick={openPicker}>
-                📘 <span className="bk-label">{t.bricks.modelsBtn}</span>
-              </button>
-            )}
-            <button type="button" className="glass" disabled={!canUndo} onClick={undo} aria-label={t.bricks.undo}>
-              ↶
+        <div className="bk-tools glass" role="group" aria-label={t.bricks.tool}>
+          {TOOLS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={eff.tool === k ? 'active' : ''}
+              aria-pressed={eff.tool === k}
+              aria-label={t.bricks.tools[k]}
+              title={t.bricks.tools[k]}
+              disabled={locked && k !== 'place'}
+              onClick={() => chooseTool(k)}
+            >
+              <Icon name={TOOL_ICON[k]} />
             </button>
-            <button type="button" className="glass" onClick={saveImage} aria-label={t.bricks.save}>
-              📷
+          ))}
+        </div>
+        <div className="bk-actions">
+          {guide ? (
+            <button type="button" className="glass" onClick={exitModel} aria-label={t.bricks.exitModel} title={t.bricks.exitModel}>
+              <Icon name="exit" />
             </button>
-            <button type="button" className={`glass${clearArmed ? ' armed' : ''}`} onClick={clearAll} aria-label={t.bricks.clear}>
-              {clearArmed ? t.bricks.clearConfirm : '🗑️'}
+          ) : (
+            <button type="button" className="glass" onClick={openPicker} aria-label={t.bricks.modelsBtn} title={t.bricks.modelsBtn}>
+              <Icon name="models" />
             </button>
-          </div>
+          )}
+          <button type="button" className="glass" disabled={!canUndo} onClick={undo} aria-label={t.bricks.undo} title={t.bricks.undo}>
+            <Icon name="undo" />
+          </button>
+          <button
+            type="button"
+            className={`glass${note === 'saved' ? ' ok' : ''}`}
+            onClick={saveImage}
+            aria-label={t.bricks.save}
+            title={t.bricks.save}
+          >
+            <Icon name={note === 'saved' ? 'check' : 'camera'} />
+          </button>
+          <button
+            type="button"
+            className={`glass${clearArmed ? ' armed' : ''}`}
+            onClick={clearAll}
+            aria-label={t.bricks.clear}
+            title={t.bricks.clear}
+          >
+            <Icon name="trash" />
+          </button>
         </div>
       </div>
 
@@ -498,64 +648,40 @@ export function BrickGame(_props: GameProps) {
         </figure>
       )}
 
-      <div className="bk-view" role="group" aria-label={t.bricks.view}>
+      <div ref={viewRef} className="bk-view" role="group" aria-label={t.bricks.view}>
         <button type="button" className="glass" onClick={() => sceneRef.current?.turn(-1)} aria-label={t.bricks.turnLeft}>
-          ⟲
+          <Icon name="turnLeft" />
         </button>
         <button type="button" className="glass" onClick={() => sceneRef.current?.turn(1)} aria-label={t.bricks.turnRight}>
-          ⟳
+          <Icon name="turnRight" />
         </button>
         <button type="button" className="glass" onClick={() => sceneRef.current?.zoom(1)} aria-label={t.bricks.zoomIn}>
-          ＋
+          <Icon name="zoomIn" />
         </button>
         <button type="button" className="glass" onClick={() => sceneRef.current?.zoom(-1)} aria-label={t.bricks.zoomOut}>
-          －
+          <Icon name="zoomOut" />
         </button>
         <button type="button" className="glass" onClick={() => sceneRef.current?.spin()} aria-label={t.bricks.spin}>
-          🔄
+          <Icon name="spin" />
         </button>
         {!guide && (
-          <button type="button" className="glass bk-size" onClick={nextSize} aria-label={t.bricks.size}>
-            <span aria-hidden="true">⬛</span>
+          <button
+            type="button"
+            className={`glass bk-size${note === 'cantShrink' ? ' shake' : ''}`}
+            onClick={nextSize}
+            aria-label={t.bricks.size}
+          >
+            <Icon name="size" size={20} />
             {free.grid}
           </button>
         )}
       </div>
 
-      <div ref={bottomRef} className={`bk-bottom${locked ? ' locked' : ''}`}>
-        <div className="bk-colors glass" role="group" aria-label={t.bricks.colors}>
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={eff.color === c ? 'active' : ''}
-              style={{ background: c }}
-              aria-pressed={eff.color === c}
-              aria-label={c}
-              disabled={locked}
-              onClick={() => pickColor(c)}
-            />
-          ))}
-        </div>
-        <div className="bk-tools bk-tabs glass" role="tablist" aria-label={t.bricks.groupsLabel}>
-          {GROUPS.map((g) => (
-            <button
-              key={g}
-              type="button"
-              role="tab"
-              className={shownTab === g ? 'active' : ''}
-              aria-selected={shownTab === g}
-              disabled={locked}
-              onClick={() => setTab(g)}
-            >
-              <span aria-hidden="true">{GROUP_ICON[g]}</span> <span className="bk-label">{t.bricks.groups[g]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="bk-tray glass" role="group" aria-label={t.bricks.bricks}>
+      <div ref={dockRef} className={`bk-dock${locked ? ' locked' : ''}`}>
+        <div className="bk-groups">
           <button
             type="button"
-            className="bk-rotate"
+            className="glass bk-rotate"
             onClick={() => {
               // Chạm bằng ngón tay đã xoay lúc chạm xuống (xem onPointerDown), chỉ chuột / bàn phím xoay ở đây.
               if (touchRotated.current) touchRotated.current = false
@@ -566,23 +692,66 @@ export function BrickGame(_props: GameProps) {
               if (e.pointerType === 'mouse') return
               touchRotated.current = true
               rotate()
-            }} aria-label={t.bricks.rotate} disabled={locked}>
-            ⤾
+            }}
+            aria-label={t.bricks.rotate}
+            title={t.bricks.rotate}
+            disabled={locked}
+          >
+            <Icon name="rotate" size={28} />
           </button>
-          {trayTypes.map((b, i) => (
-            <button
-              key={b.id}
-              type="button"
-              className={eff.tool === 'place' && eff.typeId === b.id ? 'active' : ''}
-              aria-pressed={eff.tool === 'place' && eff.typeId === b.id}
-              aria-label={b.id}
-              disabled={locked}
-              onClick={() => pickBrick(b.id)}
-              onPointerDown={(e) => trayDrag(b.id, e)}
-            >
-              {icons[i] ? <img src={icons[i]} alt="" draggable={false} /> : <span className="bk-thumb-wait">🧱</span>}
-            </button>
-          ))}
+          <div className="bk-tools bk-tabs glass" role="tablist" aria-label={t.bricks.groupsLabel}>
+            {GROUPS.map((g, i) => (
+              <button
+                key={g}
+                type="button"
+                role="tab"
+                className={shownTab === g ? 'active' : ''}
+                aria-selected={shownTab === g}
+                aria-label={t.bricks.groups[g]}
+                title={t.bricks.groups[g]}
+                disabled={locked}
+                onClick={() => chooseTab(g)}
+              >
+                {groupIcons[i] ? <img src={groupIcons[i]} alt="" draggable={false} /> : <Icon name="place" />}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="bk-strip bk-colors-strip glass">
+          <div ref={colorsRef} className="bk-colors" role="group" aria-label={t.bricks.colors}>
+            {COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={eff.color === c ? 'active' : ''}
+                style={{ background: c }}
+                aria-pressed={eff.color === c}
+                aria-label={c}
+                disabled={locked}
+                onClick={() => pickColor(c)}
+              />
+            ))}
+          </div>
+          <span className="bk-slot" aria-hidden="true" />
+        </div>
+        <div className="bk-strip bk-tray-strip glass">
+          <div ref={trayRef} className="bk-tray" role="group" aria-label={t.bricks.bricks}>
+            {trayTypes.map((b, i) => (
+              <button
+                key={b.id}
+                type="button"
+                className={eff.typeId === b.id ? 'active' : ''}
+                aria-pressed={eff.tool === 'place' && eff.typeId === b.id}
+                aria-label={b.id}
+                disabled={locked}
+                onClick={() => pickBrick(b.id)}
+                onPointerDown={(e) => trayDrag(b.id, e)}
+              >
+                {icons[i] ? <img src={icons[i]} alt="" draggable={false} /> : <span className="bk-thumb-wait">🧱</span>}
+              </button>
+            ))}
+          </div>
+          <span className="bk-slot" aria-hidden="true" />
         </div>
       </div>
 

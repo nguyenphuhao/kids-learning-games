@@ -1,0 +1,238 @@
+/* Trò "Xếp gạch rơi 3D": cảnh phủ kín màn hình (khung .game-screen.immersive), khung bảng gần đầy màn hình.
+   Không có nút điều khiển, thẻ hướng dẫn hay thanh sao: bé chạm và kéo thẳng viên gạch. Thẻ điểm, kỷ lục, kết quả,
+   thẻ tải và thẻ báo lỗi dùng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md). */
+.bl-game {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 12%, rgb(255 255 255 / 55%) 0 8%, transparent 9%),
+    radial-gradient(circle at 82% 22%, rgb(255 255 255 / 40%) 0 6%, transparent 7%),
+    linear-gradient(180deg, #8ec5ff 0%, #b9a7ff 55%, #ffc2e2 100%);
+}
+
+.bl-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Chạm và kéo viên gạch trên cảnh, không cuộn trang. */
+  touch-action: none;
+  outline: none;
+}
+
+/* ---------- Thẻ điểm và kỷ lục: hai thẻ kính nhỏ dưới thanh trên, không chặn ngón tay ---------- */
+.bl-hud {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--imm-pad-top, max(14px, env(safe-area-inset-top))) + var(--imm-btn, 64px) + 6px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.bl-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-chip b {
+  display: inline-block;
+  min-width: 1.3em;
+  text-align: center;
+  font-weight: 800;
+}
+
+.bl-chip b.pop {
+  animation: bl-pop 0.45s ease;
+}
+
+@keyframes bl-pop {
+  40% {
+    transform: scale(1.5);
+  }
+}
+
+/* Màn ngang (bảng gạch hẹp ở giữa): thẻ điểm xếp dọc ở bên phải, dưới nút chia sẻ, nhạc. */
+@media (min-aspect-ratio: 7/5) {
+  .bl-hud {
+    left: auto;
+    right: max(14px, env(safe-area-inset-right));
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+/* ---------- Thẻ kết quả khi hết ván ---------- */
+.bl-result {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 22px 22px 20px;
+  border-radius: 26px;
+  text-align: center;
+  animation: bl-in 0.35s ease-out;
+}
+
+.bl-result-title {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.bl-result-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.bl-result-best {
+  font-size: 0.95rem;
+  opacity: 0.9;
+}
+
+.bl-result .bl-retry {
+  margin-top: 4px;
+  min-height: 52px;
+  padding: 10px 26px;
+  font-size: 1.15rem;
+}
+
+@keyframes bl-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bl-chip b.pop,
+  .bl-result {
+    animation: none;
+  }
+}
+
+/* Báo lỗi tải: chi tiết lỗi chữ nhỏ, nút Thử lại. */
+.bl-error {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.bl-retry {
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+  color: #fff;
+  font-weight: 800;
+  text-shadow: var(--glass-text-shadow);
+}
+
+/* ---------- Màn hình tải ---------- */
+.bl-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+}
+
+/* Ba ô gạch nhỏ lần lượt rơi xuống. */
+.bl-loading-icon {
+  display: flex;
+  gap: 6px;
+  height: 46px;
+  align-items: flex-end;
+}
+
+.bl-loading-icon i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 60%), 0 2px 4px rgb(0 0 0 / 25%);
+  animation: bl-fall 1.5s ease-in infinite;
+}
+
+.bl-loading-icon i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.bl-loading-icon i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+@keyframes bl-fall {
+  0% {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+  35%,
+  80% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+
+.bl-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.bl-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 22%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.bl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd54f, #ff9800);
+  transition: width 0.3s ease-out;
+}
+
+.bl-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bl-loading-icon i {
+    animation: none;
+  }
+}

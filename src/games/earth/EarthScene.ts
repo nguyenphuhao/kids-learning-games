@@ -16,7 +16,7 @@
 import * as THREE from 'three'
 import { sfxOutput } from '../../audio/audio'
 import { createCosmos, type CosmosHandle, type CosmosNames } from './CosmosScene'
-import { createGround, type GroundHandle } from './GroundScene'
+import { createGround, type GroundHandle, type ModelLoadState } from './GroundScene'
 import { buildPlanetData, dirOf, PLATE_COUNT, Plates } from './planetData'
 import {
   ATMO_FRAG,
@@ -45,6 +45,12 @@ export type EarthHandle = {
   setLabels: (labels: SceneLabels) => void
   /** Chỗ bị thẻ chữ (trên, hoặc bên trái khi màn ngang thấp) và thanh thời kỳ (dưới) che, để đặt Trái Đất vào giữa phần còn lại. */
   setInsets: (top: number, bottom: number, left?: number) => void
+  /** Đang ở cảnh mặt đất: tình trạng tải mô hình của thời kỳ (cho màn hình tải); cảnh khác: null. */
+  groundLoad: () => ModelLoadState | null
+  /** Tải lại các mô hình của cảnh mặt đất bị kẹt hoặc lỗi. */
+  retryGround: () => void
+  /** Mô hình cảnh mặt đất của chương (id trong story.ts) đã tải xong. */
+  groundReady: (chapterId: string) => boolean
   destroy: () => void
 }
 
@@ -1243,6 +1249,9 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
       }
     },
     setLabels,
+    groundLoad: () => (groundOn && ground ? ground.loadState() : null),
+    retryGround: () => ground?.retryModels(),
+    groundReady: (chapterId) => getGround().modelsReady(chapterId),
     setInsets(top, bottom, left = 0) {
       insetTop = top
       insetBottom = bottom

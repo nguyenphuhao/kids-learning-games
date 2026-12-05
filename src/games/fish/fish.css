@@ -1,0 +1,306 @@
+/* Trò "Cá lớn cá bé". Cảnh 3D (Babylon.js) phủ kín màn hình; câu nhắc, thẻ màn chơi, thanh tiến độ và số của cá bé
+   là thẻ kính nổi lên trên (biến kính mờ trong src/games/shared/glass.css, theo AGENTS.md). */
+
+/* Thắng luật chia cột của glass.css, để cảnh phủ cả khung chứ không nằm trong một cột. */
+.game-screen.immersive .game-body .g-game.fi-game.fi-game {
+  display: block;
+}
+
+.game-screen.immersive .game-body .g-game.fi-game > .fi-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 0;
+  background: #0b5d78;
+  pointer-events: auto;
+}
+
+.fi-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* Câu nhắc: thẻ kính góc dưới bên trái (không che cá đang bơi ở giữa và phía trên), hiện vài giây khi số của cá bé
+   đổi. Không chặn ngón tay. */
+.game-screen.immersive .game-body .g-game.fi-game > .fi-hint {
+  position: absolute;
+  z-index: 2;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  max-width: calc(100% - 230px);
+  padding: 10px 18px;
+  border-radius: 22px;
+  font-size: clamp(0.95rem, 3.6vw, 1.2rem);
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+  animation: fi-hint 3.5s ease forwards;
+}
+
+@keyframes fi-hint {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  10%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Thẻ góc dưới bên phải: 5 màn, thanh tiến độ, số của cá bé. Chỗ trống không chặn ngón tay. */
+.game-screen.immersive .game-body .g-game.fi-game > .fi-hud {
+  position: absolute;
+  z-index: 2;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.fi-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.fi-stages {
+  display: flex;
+  gap: 6px;
+}
+
+.fi-stages span {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgb(255 255 255 / 70%);
+  background: rgb(255 255 255 / 12%);
+  box-shadow: inset -2px -2px 0 rgb(0 0 0 / 20%);
+}
+
+.fi-stages span.now {
+  transform: scale(1.25);
+  border-color: #fff;
+}
+
+.fi-stages span.done {
+  border-color: #ffc107;
+}
+
+.fi-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fi-bar-icon {
+  display: grid;
+  width: 24px;
+  height: 16px;
+}
+
+.fi-bar-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.fi-bar-track {
+  position: relative;
+  width: clamp(80px, 22vw, 120px);
+  height: 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 35%);
+  border: 1px solid rgb(255 255 255 / 50%);
+  overflow: hidden;
+}
+
+.fi-bar-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #66bb6a, #c5e1a5);
+  transition: transform 0.25s ease;
+}
+
+/* Số của cá bé: hình tròn vàng giống số trên lưng cá, nảy lên khi số đổi. */
+.fi-num {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #ffd54f;
+  border: 4px solid #ff6f00;
+  color: #4e2600;
+  font-size: 1.5rem;
+  font-weight: 900;
+  box-shadow: var(--glass-shadow);
+  animation: g-bounce 0.6s ease;
+}
+
+/* Màn hình tải: thẻ kính giữa màn hình, con cá bơi qua lại, thanh tiến độ, bước đang làm. */
+.game-screen.immersive .game-body .g-game.fi-game > .fi-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.fi-loading-icon {
+  display: grid;
+  width: 64px;
+  height: 44px;
+  animation: fi-swim 1.8s ease-in-out infinite;
+}
+
+.fi-loading-icon.still {
+  animation: none;
+}
+
+.fi-loading-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes fi-swim {
+  0%,
+  100% {
+    transform: translate(-10px, 2px) rotate(-6deg);
+  }
+  50% {
+    transform: translate(10px, -2px) rotate(6deg);
+  }
+}
+
+.fi-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.fi-loading-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 28%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.fi-loading-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4dd0e1, #66bb6a);
+  transition: width 0.3s ease-out;
+}
+
+.fi-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.fi-loading-error {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.fi-loading-retry {
+  min-height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffb300;
+  color: #3e2723;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fi-loading-retry:active {
+  transform: scale(0.95);
+}
+
+/* Qua màn: dấu tích nảy lên giữa màn hình. */
+.game-screen.immersive .game-body .g-game.fi-game > .fi-clear {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.fi-clear-badge {
+  display: grid;
+  place-items: center;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 5px solid #fff;
+  box-shadow:
+    inset -14px -14px 0 rgb(0 0 0 / 18%),
+    0 0 50px rgb(255 255 255 / 60%);
+  animation: fi-clear 2.6s ease forwards;
+}
+
+.fi-clear-badge svg {
+  width: 70%;
+  height: 70%;
+}
+
+@keyframes fi-clear {
+  0% {
+    transform: scale(0) rotate(-30deg);
+    opacity: 0;
+  }
+  20% {
+    transform: scale(1.15) rotate(0);
+    opacity: 1;
+  }
+  30%,
+  80% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fi-loading-icon,
+  .fi-hint,
+  .fi-num {
+    animation: none;
+  }
+}

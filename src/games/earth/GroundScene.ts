@@ -42,8 +42,17 @@ export type GroundHandle = {
   look: (dx: number, dy: number) => void
   /** Phóng to / thu nhỏ (nhân góc nhìn). */
   zoom: (factor: number) => void
+  /** Tình trạng tải mô hình của thời kỳ đang xem (cho màn hình tải). */
+  loadState: () => ModelLoadState
+  /** Huỷ các mô hình đang tải dở (mạng treo) rồi tải lại; mô hình tải lỗi cũng tải lại. */
+  retryModels: () => void
+  /** Mọi mô hình của thời kỳ (id trong story.ts) đã tải xong. */
+  modelsReady: (id: string) => boolean
   dispose: () => void
 }
+
+/** Byte đã tải / tổng byte (total = 0 khi chưa biết cỡ, ví dụ máy chủ gửi file nén) của các mô hình còn thiếu. */
+export type ModelLoadState = { pending: boolean; failed: boolean; loaded: number; total: number }
 
 const MODEL_URL = (id: ModelId) => `/assets/quaternius/${id}.glb`
 const SKY_R = 1500
@@ -57,16 +66,68 @@ const clamp = THREE.MathUtils.clamp
 
 // ---------- Tải mô hình (nhớ lại để dùng tiếp) ----------
 
+// Tải bằng fetch đọc theo luồng để đếm byte (thanh tiến độ của màn hình tải), rồi GLTFLoader đọc từ bộ nhớ.
 const loader = new GLTFLoader()
-const modelCache = new Map<ModelId, Promise<GLTF>>()
-function loadModel(id: ModelId): Promise<GLTF> {
-  let p = modelCache.get(id)
-  if (!p) {
-    p = loader.loadAsync(MODEL_URL(id))
-    p.catch(() => modelCache.delete(id))
-    modelCache.set(id, p)
+type ModelEntry = { promise: Promise<GLTF>; loaded: number; total: number; done: boolean; failed: boolean; ctrl: AbortController }
+const modelCache = new Map<ModelId, ModelEntry>()
+
+async function fetchModel(id: ModelId, entry: ModelEntry): Promise<GLTF> {
+  const r = await fetch(MODEL_URL(id), { signal: entry.ctrl.signal })
+  if (!r.ok) throw new Error(`${id}.glb: HTTP ${r.status}`)
+  // Không nén thì Content-Length là cỡ thật; có nén thì không biết cỡ thật.
+  const len = Number(r.headers.get('content-length'))
+  if (len && !r.headers.get('content-encoding')) entry.total = len
+  let buf: ArrayBuffer
+  if (!r.body) {
+    buf = await r.arrayBuffer()
+    entry.loaded = buf.byteLength
+  } else {
+    const reader = r.body.getReader()
+    const chunks: Uint8Array[] = []
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      entry.loaded += value.length
+    }
+    const out = new Uint8Array(entry.loaded)
+    let at = 0
+    for (const c of chunks) {
+      out.set(c, at)
+      at += c.length
+    }
+    buf = out.buffer
   }
-  return p
+  entry.total = entry.loaded
+  return loader.parseAsync(buf, '/assets/quaternius/')
+}
+
+function loadModel(id: ModelId): Promise<GLTF> {
+  let entry = modelCache.get(id)
+  if (!entry) {
+    const e: ModelEntry = { promise: Promise.resolve(null as unknown as GLTF), loaded: 0, total: 0, done: false, failed: false, ctrl: new AbortController() }
+    e.promise = fetchModel(id, e).then(
+      (g) => {
+        e.done = true
+        return g
+      },
+      (err) => {
+        e.failed = true
+        throw err
+      },
+    )
+    entry = e
+    modelCache.set(id, e)
+  }
+  return entry.promise
+}
+
+/** Bỏ mô hình đang tải dở hoặc tải lỗi, để lần gọi loadModel sau tải lại từ đầu. */
+function resetModel(id: ModelId) {
+  const e = modelCache.get(id)
+  if (!e || e.done) return
+  e.ctrl.abort()
+  modelCache.delete(id)
 }
 
 function modelsOf(era: Era): ModelId[] {
@@ -581,6 +642,25 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
     meteors = []
     bolt = null
     world = null
+  }
+
+  // ---------- Mô hình của thời kỳ đang xem ----------
+  /** Mô hình đã đặt vào cảnh của thời kỳ đang xem. */
+  const added = new Set<ModelId>()
+  /** Đặt một mô hình đã tải vào cảnh (build gán lại cho mỗi thời kỳ). */
+  let placeModel: (id: ModelId, gltf: GLTF) => void = () => {}
+  const loadEraModels = (e: Era, my: number) => {
+    for (const id2 of modelsOf(e)) {
+      if (added.has(id2)) continue
+      loadModel(id2).then(
+        (gltf) => {
+          if (my !== token || added.has(id2)) return
+          added.add(id2)
+          placeModel(id2, gltf)
+        },
+        () => {},
+      )
+    }
   }
 
   // ---------- Dựng một thời kỳ ----------
@@ -1170,17 +1250,13 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
     if (e.extras.includes('dragonflies')) flock('dragonfly', 6)
 
     // Mô hình tải về: cây cỏ, đá (đặt nhiều cái bằng InstancedMesh), con vật có chuyển động.
-    for (const id2 of modelsOf(e)) {
-      loadModel(id2).then(
-        (gltf) => {
-          if (my !== token) return
-          const flora = e.flora.find((f) => f.kind === id2)
-          if (flora) addModelFlora(gltf, flora.kind as ModelId, flora.count, flora.near, flora.far, flora.scale)
-          for (const fa of e.fauna.filter((f) => f.model === id2)) addFauna(gltf, fa)
-        },
-        () => {},
-      )
+    added.clear()
+    placeModel = (id2, gltf) => {
+      const flora = e.flora.find((f) => f.kind === id2)
+      if (flora) addModelFlora(gltf, flora.kind as ModelId, flora.count, flora.near, flora.far, flora.scale)
+      for (const fa of e.fauna.filter((f) => f.model === id2)) addFauna(gltf, fa)
     }
+    loadEraModels(e, my)
 
     function addModelFlora(gltf: GLTF, kind: ModelId, count: number, near: number, far: number, scale: [number, number]) {
       // Một mô hình có thể gồm nhiều khối (thân, tán lá): gộp hết, mỗi vật liệu một nhóm.
@@ -1788,6 +1864,32 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
     preload(id) {
       const e = ERAS[id]
       if (e) for (const m of modelsOf(e)) void loadModel(m).catch(() => {})
+    },
+    loadState() {
+      const st: ModelLoadState = { pending: false, failed: false, loaded: 0, total: 0 }
+      if (!era) return st
+      let known = true
+      for (const id of modelsOf(era)) {
+        if (added.has(id)) continue
+        const m = modelCache.get(id)
+        st.pending = true
+        if (!m) continue
+        if (m.failed) st.failed = true
+        st.loaded += m.loaded
+        if (m.total) st.total += m.total
+        else known = false
+      }
+      if (!known) st.total = 0
+      return st
+    },
+    modelsReady(id) {
+      const e = ERAS[id]
+      return !e || modelsOf(e).every((m) => modelCache.get(m)?.done)
+    },
+    retryModels() {
+      if (!era) return
+      for (const id of modelsOf(era)) if (!added.has(id)) resetModel(id)
+      loadEraModels(era, token)
     },
     render,
     resize(w, h) {

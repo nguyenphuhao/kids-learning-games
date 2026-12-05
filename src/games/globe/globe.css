@@ -40,22 +40,6 @@
   cursor: grabbing;
 }
 
-.gl-loading {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 72px;
-  animation: gl-spin 2s linear infinite;
-  pointer-events: none;
-}
-
-@keyframes gl-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ---------- Toàn màn hình + kính mờ (liquid glass) ----------
    Chỉ áp dụng cho màn chơi có trò quả địa cầu. Khung PlayScreen (nút ←, tên, chia sẻ, nhạc) và
    thanh câu hỏi, mức chơi, sao nổi trên quả cầu; chỗ trống giữa các nút để ngón tay xoay quả cầu. */

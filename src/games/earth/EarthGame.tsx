@@ -12,6 +12,9 @@
 // Âm thanh: earth-<bước> (tiếng Việt và tiếng Anh; thiếu file thì chỉ hiện chữ), bắt đầu khi bé bấm nút Play lớn giữa
 // màn hình. Nhạc nền: 5 bài theo nhóm thời kỳ (earthMusic.ts), bật / tắt bằng nút nhạc.
 // three.js chỉ được tải khi mở trò này (EarthScene.ts).
+// Lúc tải (theo AGENTS.md): thẻ kính giữa màn hình có thanh tiến độ và bước đang làm (tải trò, dựng cảnh); cảnh mặt
+// đất còn đang tải mô hình cũng hiện thẻ này (kèm số MB). Đứng yên quá STALL_MS thì tự thử lại một lần, vẫn kẹt
+// thì báo lỗi kèm nút "Thử lại" và tên bước bị kẹt.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine, preloadLines, setMusicProvider } from '../../audio/audio'
@@ -29,11 +32,30 @@ const AUTO_PAUSE_MS = 2500
 const AUTO_MIN_MS = 7000
 /** Màn ngang thấp (điện thoại nằm ngang): thẻ chữ thành cột bên trái. Khớp với earth.css. */
 const SIDE_MQ = '(orientation: landscape) and (max-height: 500px)'
+/** Tiến độ tải không nhích trong chừng này thì tự thử lại một lần, rồi báo kẹt (kèm tên bước). */
+const STALL_MS = 20000
+
+type LoadStep = 'download' | 'scene' | 'models'
+type LoadInfo = { step: LoadStep; progress: number; mb: string }
+
+/** "1.3/2.1 MB" (tổng = 0 thì chỉ ghi số đã tải). */
+const mbText = (loaded: number, total: number) =>
+  total ? `${(loaded / 1e6).toFixed(1)}/${(total / 1e6).toFixed(1)} MB` : `${(loaded / 1e6).toFixed(1)} MB`
 
 export function EarthGame(_props: GameProps) {
   const { lang, t } = useLanguage()
   const [index, setIndex] = useState(0)
   const [ready, setReady] = useState(false)
+  // Màn hình tải lúc mở trò: bước đang làm, tiến độ; kẹt hoặc lỗi thì báo kèm nút "Thử lại".
+  const [load, setLoad] = useState<LoadInfo>({ step: 'download', progress: 0, mb: '' })
+  const [failed, setFailed] = useState(false)
+  const [errorText, setErrorText] = useState('')
+  // Đổi số này để dựng lại cảnh 3D từ đầu (bấm "Thử lại").
+  const [attempt, setAttempt] = useState(0)
+  const autoRetried = useRef(false)
+  // Cảnh mặt đất: mô hình (cây, con vật) của thời kỳ còn đang tải.
+  const [groundLoad, setGroundLoad] = useState<LoadInfo | null>(null)
+  const [groundFailed, setGroundFailed] = useState('')
   // Lời kể chỉ bắt đầu khi bé bấm nút Play lớn giữa màn hình.
   const [started, setStarted] = useState(false)
   // Thu thẻ chữ lại chỉ còn tên thời kỳ, để bé xem cảnh rộng hơn (giọng kể vẫn đọc). Nhớ lựa chọn trên máy.
@@ -69,22 +91,132 @@ export function EarthGame(_props: GameProps) {
     music.setMood(chapter.id)
   }, [music, chapter.id])
 
-  // Dựng cảnh 3D một lần (tải three.js khi mở trò), huỷ khi rời trò.
+  const textRef = useRef(t)
+  useLayoutEffect(() => {
+    textRef.current = t
+  })
+
+  // Dựng cảnh 3D (tải three.js khi mở trò), huỷ khi rời trò hoặc khi thử lại.
+  // Bước tải code không đếm được byte nên thanh tiến độ nhích dần theo thời gian; một bước đứng quá STALL_MS
+  // thì coi là kẹt. Lỗi hoặc kẹt lần đầu thì tự dựng lại một lần, lần sau mới hiện nút "Thử lại".
   useEffect(() => {
     let cancelled = false
     let handle: EarthHandle | null = null
-    import('./EarthScene').then(({ createEarthScene }) => {
-      if (cancelled || !hostRef.current) return
-      handle = createEarthScene(hostRef.current)
-      sceneRef.current = handle
-      setReady(true)
-    })
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let watch = 0
+    const fail = (e: unknown) => {
+      if (cancelled) return
+      cancelled = true
+      window.clearInterval(watch)
+      console.error('Trái Đất: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
+      sceneRef.current = null
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    const tick = () => {
+      const now = performance.now()
+      const k = 1 - Math.exp(-(now - stepStart) / (step === 'download' ? 3000 : 1500))
+      const progress = step === 'download' ? 0.85 * k : 0.85 + 0.13 * k
+      setLoad({ step, progress, mb: '' })
+      if (now - stepStart > STALL_MS) {
+        const te = textRef.current.earth
+        fail(new Error(`${te.stuck}: ${te.steps[step]} (${Math.round(progress * 100)}%)`))
+      }
+    }
+    tick()
+    watch = window.setInterval(tick, 250)
+    import('./EarthScene')
+      .then(async ({ createEarthScene }) => {
+        if (cancelled) return
+        step = 'scene'
+        stepStart = performance.now()
+        tick()
+        // Đợi hai khung hình cho màn hình tải kịp hiện bước "dựng cảnh" (dựng cảnh chạy liền một mạch).
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        if (cancelled || !hostRef.current) return
+        handle = createEarthScene(hostRef.current)
+        sceneRef.current = handle
+        firstStep.current = true
+        window.clearInterval(watch)
+        setReady(true)
+      })
+      .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
       handle?.destroy()
       sceneRef.current = null
     }
-  }, [])
+  }, [attempt])
+
+  const retryLoad = () => {
+    setFailed(false)
+    setErrorText('')
+    setReady(false)
+    setLoad({ step: 'download', progress: 0, mb: '' })
+    setAttempt((a) => a + 1)
+  }
+
+  // Cảnh mặt đất: theo dõi mô hình của thời kỳ đang tải (đếm byte khi biết cỡ file). Lỗi hoặc đứng yên quá
+  // STALL_MS thì tự tải lại một lần, vẫn kẹt thì báo kèm nút "Thử lại". Cảnh vẫn xem được trong lúc chờ.
+  const groundRetried = useRef(false)
+  useEffect(() => {
+    if (!ready) return
+    groundRetried.current = false
+    let lastSig = ''
+    let lastChange = performance.now()
+    let since = 0
+    const id = window.setInterval(() => {
+      const scene = sceneRef.current
+      const st = scene?.groundLoad()
+      const now = performance.now()
+      if (!scene || !st || !st.pending) {
+        setGroundLoad(null)
+        setGroundFailed('')
+        groundRetried.current = false
+        since = 0
+        lastSig = ''
+        return
+      }
+      if (!since) {
+        since = now
+        lastChange = now
+      }
+      const progress = st.total ? Math.min(0.99, st.loaded / st.total) : 0.9 * (1 - Math.exp(-(now - since) / 4000))
+      setGroundLoad({ step: 'models', progress, mb: st.loaded ? mbText(st.loaded, st.total) : '' })
+      const sig = String(st.loaded)
+      if (sig !== lastSig) {
+        lastSig = sig
+        lastChange = now
+      }
+      if (st.failed || now - lastChange > STALL_MS) {
+        if (!groundRetried.current) {
+          groundRetried.current = true
+          lastChange = now
+          lastSig = ''
+          scene.retryGround()
+        } else {
+          const te = textRef.current.earth
+          setGroundFailed(`${te.stuck}: ${te.steps.models} (${Math.round(progress * 100)}%)`)
+        }
+      }
+    }, 300)
+    return () => window.clearInterval(id)
+  }, [ready, attempt])
+
+  const retryGround = () => {
+    setGroundFailed('')
+    groundRetried.current = false
+    sceneRef.current?.retryGround()
+  }
 
   // Chuyển bước: cảnh 3D chuyển theo, đọc câu kể.
   useEffect(() => {
@@ -96,20 +228,35 @@ export function EarthGame(_props: GameProps) {
 
   // Đọc câu kể của bước; đọc xong thì nghỉ một chút rồi tự sang bước tiếp (bước cuối thì dừng).
   // Chạm thẻ chữ (replay) đọc lại từ đầu và tính giờ lại.
+  // Bước mặt đất mà mô hình (cây, con vật) còn đang tải thì chờ tải xong mới đọc và tính giờ, để lời kể khớp
+  // với cảnh; tải lỗi thì chờ tới khi bấm "Thử lại" tải được (hoặc bé tự bấm sang bước khác).
   const [playKey, setPlayKey] = useState(0)
   useEffect(() => {
     if (!started) return
-    const t0 = performance.now()
     let timer = 0
+    let poll = 0
     let alive = true
-    playLine(lang, `earth-${step.id}`, () => {
-      if (!alive || last) return
-      const wait = Math.max(AUTO_PAUSE_MS, t0 + AUTO_MIN_MS - performance.now())
-      timer = window.setTimeout(() => setIndex((i) => Math.min(STEPS.length - 1, i + 1)), wait)
-    })
+    const chapterId = CHAPTERS[step.chapter].id
+    const modelsReady = () => step.view !== 'ground' || (sceneRef.current?.groundReady(chapterId) ?? true)
+    const begin = () => {
+      const t0 = performance.now()
+      playLine(lang, `earth-${step.id}`, () => {
+        if (!alive || last) return
+        const wait = Math.max(AUTO_PAUSE_MS, t0 + AUTO_MIN_MS - performance.now())
+        timer = window.setTimeout(() => setIndex((i) => Math.min(STEPS.length - 1, i + 1)), wait)
+      })
+    }
+    if (modelsReady()) begin()
+    else
+      poll = window.setInterval(() => {
+        if (!modelsReady()) return
+        window.clearInterval(poll)
+        begin()
+      }, 300)
     return () => {
       alive = false
       window.clearTimeout(timer)
+      window.clearInterval(poll)
     }
   }, [lang, step, started, last, playKey])
 
@@ -192,84 +339,156 @@ export function EarthGame(_props: GameProps) {
 
   return (
     <div ref={gameRef} className="ea-game">
-      <div ref={hostRef} className="ea-canvas" />
+      <div key={attempt} ref={hostRef} className="ea-canvas" />
 
-      <div ref={cardRef} className={`ea-cardwrap${collapsed ? ' collapsed' : ''}`}>
-        <button type="button" className="glass ea-card" onClick={replay} aria-label={t.common.replay}>
-          <span className="ea-head">
-            <span className="ea-icon" aria-hidden="true">
-              {chapter.icon}
-            </span>
-            <span className="ea-title">{chapterText.title}</span>
-            <span className="ea-when">{chapterText.when}</span>
-          </span>
-          <span className="ea-line" aria-live="polite">
-            <span className="ea-speaker" aria-hidden="true">
-              🔊
-            </span>
-            {line}
-          </span>
-          {stepsInChapter.length > 1 && (
-            <span className="ea-dots" aria-hidden="true">
-              {stepsInChapter.map((s, i) => (
-                <span key={s.id} className={i === posInChapter ? 'on' : undefined} />
-              ))}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          className="glass ea-fold"
-          onClick={toggleText}
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? t.earth.showText : t.earth.hideText}
-          title={collapsed ? t.earth.showText : t.earth.hideText}
-        >
-          <span aria-hidden="true">{collapsed ? '▾' : '▴'}</span>
-        </button>
-      </div>
+      {!ready && !failed && (
+        <LoadCard title={t.earth.loading} label={t.earth.steps[load.step]} info={load} lang={lang} />
+      )}
+      {failed && <FailCard text={t.earth.failed} retry={t.earth.retry} detail={errorText} onRetry={retryLoad} />}
+      {ready && groundFailed && (
+        <FailCard text={t.earth.failedGround} retry={t.earth.retry} detail={groundFailed} onRetry={retryGround} />
+      )}
+      {ready && !groundFailed && groundLoad && started && (
+        <LoadCard title={t.earth.loadingGround} label={t.earth.steps.models} info={groundLoad} lang={lang} />
+      )}
 
-      <div ref={barRef} className="ea-bar">
-        <button type="button" className="glass ea-nav" onClick={prev} disabled={index === 0} aria-label={t.earth.prev}>
-          ◀
-        </button>
-        <div ref={timelineRef} className="glass ea-timeline" role="list">
-          {CHAPTERS.map((ch, c) => {
-            const text = t.earth.chapters[ch.id as keyof typeof t.earth.chapters]
-            const current = c === step.chapter
-            return (
-              <button
-                key={ch.id}
-                type="button"
-                role="listitem"
-                className={`ea-chip${current ? ' on' : ''}${c < step.chapter ? ' done' : ''}`}
-                aria-current={current ? 'step' : undefined}
-                aria-label={text.title}
-                title={text.title}
-                onClick={() => go(firstStepOf(c))}
-              >
-                <span aria-hidden="true">{ch.icon}</span>
-              </button>
-            )
-          })}
+      {ready && (
+        <div ref={cardRef} className={`ea-cardwrap${collapsed ? ' collapsed' : ''}`}>
+          <button type="button" className="glass ea-card" onClick={replay} aria-label={t.common.replay}>
+            <span className="ea-head">
+              <span className="ea-icon" aria-hidden="true">
+                {chapter.icon}
+              </span>
+              <span className="ea-title">{chapterText.title}</span>
+              <span className="ea-when">{chapterText.when}</span>
+            </span>
+            <span className="ea-line" aria-live="polite">
+              <span className="ea-speaker" aria-hidden="true">
+                🔊
+              </span>
+              {line}
+            </span>
+            {stepsInChapter.length > 1 && (
+              <span className="ea-dots" aria-hidden="true">
+                {stepsInChapter.map((s, i) => (
+                  <span key={s.id} className={i === posInChapter ? 'on' : undefined} />
+                ))}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="glass ea-fold"
+            onClick={toggleText}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? t.earth.showText : t.earth.hideText}
+            title={collapsed ? t.earth.showText : t.earth.hideText}
+          >
+            <span aria-hidden="true">{collapsed ? '▾' : '▴'}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          className={`glass ea-nav ea-next${ready ? ' ready' : ''}`}
-          onClick={next}
-          aria-label={last ? t.earth.restart : t.earth.next}
-        >
-          {last ? '↺' : '▶'}
-        </button>
-      </div>
+      )}
 
-      {!started && (
+      {ready && (
+        <div ref={barRef} className="ea-bar">
+          <button
+            type="button"
+            className="glass ea-nav"
+            onClick={prev}
+            disabled={index === 0}
+            aria-label={t.earth.prev}
+          >
+            ◀
+          </button>
+          <div ref={timelineRef} className="glass ea-timeline" role="list">
+            {CHAPTERS.map((ch, c) => {
+              const text = t.earth.chapters[ch.id as keyof typeof t.earth.chapters]
+              const current = c === step.chapter
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  role="listitem"
+                  className={`ea-chip${current ? ' on' : ''}${c < step.chapter ? ' done' : ''}`}
+                  aria-current={current ? 'step' : undefined}
+                  aria-label={text.title}
+                  title={text.title}
+                  onClick={() => go(firstStepOf(c))}
+                >
+                  <span aria-hidden="true">{ch.icon}</span>
+                </button>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            className={`glass ea-nav ea-next${ready ? ' ready' : ''}`}
+            onClick={next}
+            aria-label={last ? t.earth.restart : t.earth.next}
+          >
+            {last ? '↺' : '▶'}
+          </button>
+        </div>
+      )}
+
+      {ready && !started && (
         <div className="ea-start">
-          <button type="button" className="glass ea-play" onClick={start} disabled={!ready} aria-label={t.earth.start}>
+          <button type="button" className="glass ea-play" onClick={start} aria-label={t.earth.start}>
             <span aria-hidden="true">▶</span>
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Thẻ kính giữa màn hình lúc tải: biểu tượng xoay nhẹ, tiêu đề, thanh tiến độ, bước đang làm (kèm MB, phần trăm). */
+function LoadCard({ title, label, info, lang }: { title: string; label: string; info: LoadInfo; lang: string }) {
+  const pct = Math.round(info.progress * 100)
+  const mb = info.mb ? ` · ${lang === 'vi' ? info.mb.replace(/\./g, ',') : info.mb}` : ''
+  return (
+    <div
+      className="glass ea-loading"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      aria-label={title}
+    >
+      <span className="ea-loading-icon" aria-hidden="true">
+        🌍
+      </span>
+      <span className="ea-loading-title">{title}</span>
+      <span className="ea-loading-bar">
+        <span style={{ width: `${pct}%` }} />
+      </span>
+      <span className="ea-loading-step">
+        {label}
+        {mb} · {pct}%
+      </span>
+    </div>
+  )
+}
+
+/** Báo tải không được: câu báo, nút "Thử lại", chi tiết lỗi chữ nhỏ để người lớn báo lại. */
+function FailCard({
+  text,
+  retry,
+  detail,
+  onRetry,
+}: {
+  text: string
+  retry: string
+  detail: string
+  onRetry: () => void
+}) {
+  return (
+    <div className="glass ea-loading ea-failed" role="alert">
+      <span className="ea-loading-title">{text}</span>
+      <button type="button" className="glass ea-retry" onClick={onRetry}>
+        ↻ {retry}
+      </button>
+      {detail && <small className="ea-error">{detail}</small>}
     </div>
   )
 }

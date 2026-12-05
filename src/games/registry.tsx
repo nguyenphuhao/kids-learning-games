@@ -3,14 +3,18 @@
 import type { ComponentType, ReactNode } from 'react'
 import { AddingGame } from './adding/AddingGame'
 import { BasketballGame } from './basketball/BasketballGame'
+import { BlocksGame } from './blocks/BlocksGame'
 import { BowlingGame } from './bowling/BowlingGame'
 import { ColorsGame } from './colors/ColorsGame'
 import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
 import { EarthGame } from './earth/EarthGame'
+import { EggGame } from './eggs/EggGame'
+import { FishGame } from './fish/FishGame'
 import { FlagBuilderGame } from './flag-builder/FlagBuilderGame'
 import { MemoryGame } from './memory/MemoryGame'
+import { RaceGame } from './race/RaceGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
 import { ForestGame } from './forest/ForestGame'
 import { GlobeGame } from './globe/GlobeGame'
@@ -22,7 +26,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'fish' | 'eggs' | 'race'
 
 export type GameDef = {
   id: GameId
@@ -149,6 +153,22 @@ const forestIcon = (
     <path d="M80 50 Q78 66 82 86" stroke="#90a4ae" strokeWidth="1.5" fill="none" />
     <ellipse cx="80" cy="34" rx="13" ry="16" fill="#ff8a80" />
     <path d="M85,30 C79,26 73,30 73,35 C73,40 77,42 80,42 C83,42 85,38 85,34 M85,28 L85,40 C85,43 87,43 89,40" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+  </svg>
+)
+
+// Biểu tượng trò cá lớn cá bé: cá cam to mang số 5 đuổi theo cá xanh nhỏ mang số 2.
+const fishIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="46" fill="#4fc3f7" />
+    <circle cx="22" cy="28" r="3" fill="#e1f5fe" />
+    <circle cx="30" cy="18" r="2" fill="#e1f5fe" />
+    <path d="M12 60 Q26 38 52 44 Q66 48 70 60 Q66 72 52 76 Q26 82 12 60 Z" fill="#ff8a3d" stroke="#fff" strokeWidth="3" />
+    <path d="M16 60 L4 48 L6 60 L4 72 Z" fill="#ff8a3d" stroke="#fff" strokeWidth="2.5" strokeLinejoin="round" />
+    <circle cx="60" cy="56" r="3.5" fill="#222" />
+    <circle cx="36" cy="60" r="11" fill="#ffd54f" stroke="#ff6f00" strokeWidth="2.5" />
+    <text x="36" y="66" textAnchor="middle" fontSize="15" fontWeight="900" fill="#4e2600">5</text>
+    <path d="M74 34 Q82 24 92 30 Q94 34 92 38 Q82 44 74 34 Z" fill="#66bb6a" stroke="#fff" strokeWidth="2" />
+    <text x="84" y="38" textAnchor="middle" fontSize="10" fontWeight="900" fill="#fff">2</text>
   </svg>
 )
 
@@ -300,9 +320,69 @@ const basketballIcon = (
   </svg>
 )
 
+// Biểu tượng trò đua thú: đường đua uốn lượn, cờ đích ca rô, bạn khủng long xanh đang chạy và quả táo.
+const raceIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M6 92 C30 70 18 50 46 44 C70 38 70 22 94 14" fill="none" stroke="#c99a63" strokeWidth="18" strokeLinecap="round" />
+    <path d="M6 92 C30 70 18 50 46 44 C70 38 70 22 94 14" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="6 7" />
+    <rect x="80" y="4" width="2.5" height="26" fill="#5d4037" />
+    <g>
+      <rect x="82.5" y="4" width="14" height="10" fill="#fff" />
+      <rect x="82.5" y="4" width="3.5" height="3.3" fill="#222" /><rect x="89.5" y="4" width="3.5" height="3.3" fill="#222" />
+      <rect x="86" y="7.3" width="3.5" height="3.3" fill="#222" /><rect x="93" y="7.3" width="3.5" height="3.3" fill="#222" />
+      <rect x="82.5" y="10.6" width="3.5" height="3.4" fill="#222" /><rect x="89.5" y="10.6" width="3.5" height="3.4" fill="#222" />
+    </g>
+    <path d="M22 70 C26 58 36 54 46 56 L56 50 C62 46 70 48 70 54 C70 58 66 60 62 60 L56 62 C54 70 48 74 40 74 L26 76 Z" fill="#43a047" />
+    <path d="M30 74 L26 86 M44 72 L48 84" stroke="#2e7d32" strokeWidth="5" strokeLinecap="round" />
+    <circle cx="64" cy="53" r="2.2" fill="#fff" /><circle cx="64.5" cy="53" r="1.1" fill="#222" />
+    <path d="M50 60 L56 66" stroke="#2e7d32" strokeWidth="3" strokeLinecap="round" />
+    <path d="M12 60 H20 M8 66 H18" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity="0.8" />
+    <circle cx="80" cy="76" r="9" fill="#e53935" />
+    <path d="M80 67 C80 64 82 62 84 62" stroke="#5d4037" strokeWidth="2" fill="none" />
+    <ellipse cx="85" cy="65" rx="3.5" ry="1.8" fill="#43a047" />
+  </svg>
+)
+
+// Biểu tượng trò bắn trứng: ba quả trứng màu, một quả vỡ có gà con nhô ra.
+const eggsIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M28 10 C38 10 44 24 44 34 C44 44 37 50 28 50 C19 50 12 44 12 34 C12 24 18 10 28 10 Z" fill="#ef4444" />
+    <circle cx="23" cy="26" r="3" fill="#fff3e0" /><circle cx="33" cy="36" r="3.5" fill="#fff3e0" />
+    <path d="M72 10 C82 10 88 24 88 34 C88 44 81 50 72 50 C63 50 56 44 56 34 C56 24 62 10 72 10 Z" fill="#3b82f6" />
+    <path d="M58 40 L80 16 M62 46 L86 22" stroke="#fff" strokeWidth="3" />
+    <circle cx="50" cy="60" r="15" fill="#ffd23f" />
+    <circle cx="45" cy="57" r="2.2" fill="#2b2d42" /><circle cx="55" cy="57" r="2.2" fill="#2b2d42" />
+    <path d="M47 62 L53 62 L50 66 Z" fill="#ff8a00" />
+    <path d="M30 66 L36 60 L42 66 L50 59 L58 66 L64 60 L70 66 C70 82 62 92 50 92 C38 92 30 82 30 66 Z" fill="#22c55e" />
+    <path d="M42 80 l2 4 4 0.5 -3 3 1 4 -4 -2 -4 2 1 -4 -3 -3 4 -0.5 Z" fill="#fff59d" />
+  </svg>
+)
+
+// Biểu tượng trò xếp gạch rơi: bảng có vài ô gạch đã xếp, một viên chữ L đang rơi xuống.
+const blocksIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="18" y="8" width="64" height="84" rx="8" fill="#ede7ff" stroke="#7c6cf0" strokeWidth="4" />
+    <g stroke="#fff" strokeWidth="2">
+      <rect x="24" y="74" width="13" height="13" rx="3" fill="#7ed957" />
+      <rect x="37" y="74" width="13" height="13" rx="3" fill="#7ed957" />
+      <rect x="63" y="74" width="13" height="13" rx="3" fill="#4cc9f0" />
+      <rect x="63" y="61" width="13" height="13" rx="3" fill="#4cc9f0" />
+      <rect x="24" y="61" width="13" height="13" rx="3" fill="#ff6b8b" />
+      <rect x="43" y="22" width="13" height="13" rx="3" fill="#ffb347" />
+      <rect x="43" y="35" width="13" height="13" rx="3" fill="#ffb347" />
+      <rect x="56" y="35" width="13" height="13" rx="3" fill="#ffb347" />
+    </g>
+    <rect x="50" y="74" width="13" height="13" rx="3" fill="none" stroke="#ffb347" strokeWidth="2" strokeDasharray="3 2" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
+  { id: 'race', color: '#dcedc8', icon: raceIcon, component: RaceGame, immersive: true },
+  { id: 'eggs', color: '#fff3c4', icon: eggsIcon, component: EggGame, immersive: true },
+  { id: 'blocks', color: '#e1d8ff', icon: blocksIcon, component: BlocksGame, immersive: true },
   { id: 'basketball', color: '#ffe0b2', icon: basketballIcon, component: BasketballGame, immersive: true },
   { id: 'space', color: '#d1c4e9', icon: spaceIcon, component: SpaceGame, immersive: true },
+  { id: 'fish', color: '#b2ebf2', icon: fishIcon, component: FishGame, immersive: true },
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'bowling', color: '#e1bee7', icon: bowlingIcon, component: BowlingGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
