@@ -1,18 +1,18 @@
-// Cảnh 3D của trò "Đua thú vui" (three.js): đường đua 3 làn uốn lượn giữa đồng cỏ, bé là một bạn thú tự chạy về
-// phía trước, chuyển làn, nhảy qua khúc gỗ, nhặt táo, chạy qua tấm tăng tốc, bay lên từ dốc nhảy, và chạy qua cổng
-// có câu trả lời đúng để được tăng tốc thật mạnh. Ba bạn thú máy chạy cùng, luôn bám sát bé (lúc vượt lúc bị vượt)
+// Cảnh 3D của trò "Đua thú vui" (three.js): đường đua 3 làn uốn lượn giữa đồng cỏ. Bé là một bạn thú lái xe tự chạy
+// về phía trước, chuyển làn, nhảy qua khúc gỗ, nhặt táo, chạy qua tấm tăng tốc, bay lên từ dốc nhảy, và chạy qua cổng
+// có câu trả lời đúng để được tăng tốc thật mạnh. Ba bạn máy chạy cùng, luôn bám sát bé (lúc vượt lúc bị vượt)
 // nhưng về cuối bé gần như luôn về nhất hoặc nhì.
 //
-// Tài nguyên (CC0, có sẵn trong repo): mô hình bạn thú, cây, bụi, đá của Quaternius (/assets/quaternius/), ảnh trời,
-// cỏ, gỗ của Poly Haven (/assets/bowling/). Mô hình bạn thú chỉ có động tác "Walk": khi chạy thì phát nhanh lên.
+// Tài nguyên (CC0, có sẵn trong repo): xe Kenney Car Kit (/assets/race/car/), cây, bụi, đá của Quaternius
+// (/assets/quaternius/), ảnh trời, cỏ, gỗ của Poly Haven (/assets/bowling/). Bạn thú vẽ bằng code (racerModels.ts).
 //
 // Toạ độ: đường đua là một đường cong nằm trên mặt đất (y = 0). `s` là quãng đường (m) tính từ đầu đường cong.
 // Làn: -1 (trái), 0 (giữa), 1 (phải) theo hướng chạy; vị trí ngang = làn × LANE_W, dương là bên phải.
 
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { RACERS, racerById, type RacerId } from './characters'
+import { buildRacerModel, CAR_LEN, disposeRacerModels, type CarId, type RacerModel } from './racerModels'
 import { COLOR_HEX, type Choice, type Question } from './questions'
 
 // ---------- Thông số ----------
@@ -44,13 +44,15 @@ export const ASK_AHEAD = 100
 const SAMPLE = 0.5
 
 const MODEL_BASE = '/assets/quaternius/'
+const CAR_BASE = '/assets/race/car/'
+const CARS = [...new Set(RACERS.map((r) => r.car).filter((c) => c !== 'kart'))] as Exclude<CarId, 'kart'>[]
 const TEX_BASE = '/assets/bowling/'
 const SCENERY = ['tree1', 'tree2', 'tree3', 'tree4', 'bush1', 'bush2', 'rock1', 'rock2', 'rock3'] as const
 type SceneryId = (typeof SCENERY)[number]
 
 /** Cỡ file (byte) để tính tiến độ khi máy chủ gửi file nén (không biết cỡ thật). */
 const KNOWN_SIZE: Record<string, number> = {
-  trex: 537_600, velociraptor: 443_400, triceratops: 466_900, horse: 812_000, fox: 741_400, deer: 870_400,
+  'sedan-sports': 177_700, suv: 207_600, taxi: 175_600, van: 175_700, police: 195_400,
   tree1: 41_000, tree2: 50_200, tree3: 33_800, tree4: 65_500, bush1: 8_200, bush2: 18_400, rock1: 3_100, rock2: 3_100, rock3: 3_100,
 }
 
@@ -303,11 +305,11 @@ type Runner = {
   id: RacerId
   me: boolean
   holder: THREE.Group
-  body: THREE.Object3D
-  mixer: THREE.AnimationMixer
-  walk?: THREE.AnimationAction
-  idle?: THREE.AnimationAction
-  stride: number
+  model: RacerModel
+  /** Góc quay bánh xe, vòng xoay khi đâm khúc gỗ (giây còn lại), vui khi qua cổng đúng. */
+  wheelA: number
+  spinT: number
+  happyT: number
   s: number
   x: number
   lane: number
@@ -341,18 +343,18 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   loading.signal.addEventListener('abort', onAbort)
   const loader = new GLTFLoader()
 
-  const loadGlb = async (name: string): Promise<GLTF> => {
+  const loadGlb = async (name: string, base = MODEL_BASE): Promise<GLTF> => {
     const f: Fetching = { loaded: 0, total: KNOWN_SIZE[name] ?? 50_000, ctrl: new AbortController() }
     fetches.set(name, f)
     if (destroyed) f.ctrl.abort()
-    const buf = await fetchBuffer(`${MODEL_BASE}${name}.glb`, f)
-    return loader.parseAsync(buf, MODEL_BASE)
+    const buf = await fetchBuffer(`${base}${name}.glb`, f)
+    return loader.parseAsync(buf, base)
   }
 
   const loadProgress = () => {
     let loaded = 0
     let total = 0
-    for (const name of [...RACERS.map((r) => r.id), ...SCENERY]) {
+    for (const name of [...CARS, ...SCENERY]) {
       const f = fetches.get(name)
       const t = f ? Math.max(f.total, f.loaded) : (KNOWN_SIZE[name] ?? 50_000)
       total += t
@@ -390,7 +392,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       if (srgb) t.colorSpace = THREE.SRGBColorSpace
       return keep(t)
     })
-  const racerGltfP = Promise.all(RACERS.map((r) => loadGlb(r.id)))
+  const carGltfP = Promise.all(CARS.map((c) => loadGlb(c, CAR_BASE)))
   const sceneryP = Promise.all(SCENERY.map((n) => loadGlb(n)))
   const texP = Promise.all([
     loadTex('sky.jpg', true),
@@ -400,15 +402,16 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   ])
   let loaded: [GLTF[], GLTF[], THREE.Texture[]]
   try {
-    loaded = await Promise.all([racerGltfP, sceneryP, texP])
+    loaded = await Promise.all([carGltfP, sceneryP, texP])
     if (destroyed) throw new Error('destroyed')
   } catch (e) {
     onAbort()
     for (const d of disposables) d.dispose()
+    disposeRacerModels()
     renderer.dispose()
     throw e
   }
-  const [racerGltfs, sceneryGltfs, [skyTex, grassTex, grassNor, woodTex]] = loaded
+  const [carGltfs, sceneryGltfs, [skyTex, grassTex, grassNor, woodTex]] = loaded
   cb.onStage('scene')
 
   // ---- Trời, ánh sáng ----
@@ -594,47 +597,46 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     })
   }
 
-  // ---- Bạn thú ----
+  // ---- Bạn đua: bạn thú trên xe ----
   const makeRunner = (id: RacerId, me: boolean): Runner => {
     const r = racerById(id)
-    const gltf = racerGltfs[RACERS.indexOf(r)]
-    const body = cloneSkinned(gltf.scene)
-    body.traverse((o) => {
-      const m = o as THREE.Mesh
-      if (m.isMesh) {
-        m.castShadow = true
-        m.receiveShadow = true
-        m.frustumCulled = false
-      }
-    })
-    body.updateMatrixWorld(true)
-    const box = new THREE.Box3().setFromObject(body)
-    const size = box.getSize(new THREE.Vector3())
-    const k = r.length / Math.max(size.x, size.z)
-    body.scale.multiplyScalar(k)
-    body.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k, -((box.min.z + box.max.z) / 2) * k)
+    const carGltf = r.car === 'kart' ? null : carGltfs[CARS.indexOf(r.car)]
+    const model = buildRacerModel(id, r.car, carGltf)
     const holder = new THREE.Group()
-    holder.add(body)
-    const mixer = new THREE.AnimationMixer(body)
-    const clip = (name: string) => gltf.animations.find((a) => a.name === name)
-    const walkClip = clip('Walk')
-    const idleClip = clip('Idle')
-    const walk = walkClip ? mixer.clipAction(walkClip) : undefined
-    const idle = idleClip ? mixer.clipAction(idleClip) : undefined
-    idle?.play()
+    holder.add(model.root)
     return {
-      id, me, holder, body, mixer, walk, idle, stride: r.stride,
+      id, me, holder, model, wheelA: 0, spinT: 0, happyT: 0,
       s: START_S, x: 0, lane: 0, y: 0, vy: 0, speed: 0, boostT: 0, boostMult: 1, bumpT: 0,
       finished: false, finishOrder: 0, thinkT: 1, gap: 0, phase: Math.random() * 10, lastRamp: -1,
     }
   }
 
+  /** Bạn thú lắc lư, gật gù; xe nảy nhẹ; bánh quay. */
+  const animateRunner = (r: Runner, dt: number, airborne: boolean) => {
+    const m = r.model
+    r.wheelA += (r.speed * dt) / Math.max(0.15, m.wheelR)
+    for (const w of m.wheels) w.rotation.x = r.wheelA
+    const t = time + r.phase
+    const moving = r.speed > 1
+    m.car.position.y = !airborne && moving ? Math.abs(Math.sin(t * 9)) * 0.04 : 0
+    m.head.rotation.z = Math.sin(t * (moving ? 5 : 2)) * (moving ? 0.08 : 0.12)
+    m.head.rotation.x = Math.sin(t * 3.1) * 0.05 - (airborne ? 0.2 : 0)
+    m.rider.rotation.z = Math.sin(t * 2.3) * 0.04
+    // Qua cổng đúng: nhảy cẫng lên trên xe. Đâm khúc gỗ: xe xoay một vòng, đầu lắc.
+    if (r.happyT > 0) {
+      r.happyT -= dt
+      m.rider.position.y = (m.rider.userData.baseY as number) + Math.abs(Math.sin(r.happyT * 14)) * 0.25
+    } else m.rider.position.y = m.rider.userData.baseY as number
+    if (r.spinT > 0) {
+      r.spinT = Math.max(0, r.spinT - dt)
+      m.root.rotation.y = (1 - r.spinT / BUMP.time) * Math.PI * 2
+      m.head.rotation.z += Math.sin(r.spinT * 30) * 0.3
+    } else m.root.rotation.y = 0
+  }
+
   let runners: Runner[] = []
   const clearRunners = () => {
-    for (const r of runners) {
-      r.mixer.stopAllAction()
-      scene.remove(r.holder)
-    }
+    for (const r of runners) scene.remove(r.holder)
     runners = []
   }
 
@@ -881,15 +883,15 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     runners = [me, ...others.map((r) => makeRunner(r.id, false))]
     const starts = [
       { lane: 0, ds: 0 },
-      { lane: -1, ds: -1.5 },
-      { lane: 1, ds: -1.5 },
-      { lane: 0, ds: -5.5 },
+      { lane: -1, ds: 0 },
+      { lane: 1, ds: 0 },
+      { lane: 1, ds: -5.5 },
     ]
     runners.forEach((r, i) => {
       r.lane = starts[i].lane
       r.x = r.lane * LANE_W
       r.s = START_S + starts[i].ds - 0.8
-      r.gap = [0, -1, 1.5, 4][i]
+      r.gap = [0, -1.5, 0, 2.5][i]
       scene.add(r.holder)
       placeRunner(r)
     })
@@ -903,10 +905,6 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   const go = () => {
     if (mode !== 'ready') return
     mode = 'race'
-    for (const r of runners) {
-      r.idle?.fadeOut(0.25)
-      r.walk?.reset().fadeIn(0.25).play()
-    }
   }
 
   const placeRunner = (r: Runner) => {
@@ -986,6 +984,16 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
         if (ok.length && Math.random() < 0.5) r.lane = ok[Math.floor(Math.random() * ok.length)]
         r.thinkT = 1.5 + Math.random() * 2.5
       }
+      // Không chồng lên xe khác cùng làn: tránh sang làn trống, không có làn trống thì chạy chậm sau xe trước.
+      const crowd = (lane: number) => runners.some((o) => o !== r && o.lane === lane && Math.abs(o.s - r.s) < CAR_LEN * 1.5)
+      if (crowd(r.lane)) {
+        const free = [-1, 0, 1].filter((l) => Math.abs(l - r.lane) === 1 && !crowd(l) && !hasLogAhead(r.s, l, -2, 10))
+        if (free.length) r.lane = free[Math.floor(Math.random() * free.length)]
+        else {
+          const ahead = runners.find((o) => o !== r && o.lane === r.lane && o.s > r.s && o.s - r.s < CAR_LEN * 1.3)
+          if (ahead) r.speed = Math.min(r.speed, ahead.speed * 0.97)
+        }
+      }
       // Gần khúc gỗ mà vẫn ở làn đó thì nhảy.
       if (hasLogAhead(r.s, r.lane, 0.5, 3.2) && r.y <= groundY(r.s) + 0.05) r.vy = JUMP_V
     }
@@ -1015,11 +1023,13 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
 
     // Hình: vị trí, quay theo đường, nghiêng khi đổi làn, nhún khi chạy.
     const yaw = trackAt(track, r.s, r.x, tmp)
-    const bob = r.y <= gy + 0.01 && r.speed > 1 ? Math.abs(Math.sin(time * r.stride * 3.2 + r.phase)) * 0.12 : 0
-    r.holder.position.set(tmp.x, r.y + bob, tmp.z)
-    r.holder.rotation.set(r.y > gy + 0.2 ? -Math.min(0.35, r.vy * 0.03) : 0, yaw - dx * 0.08, -dx * 0.05, 'YXZ')
-    if (r.walk) r.walk.timeScale = r.y > gy + 0.2 ? 0.6 : (r.stride * Math.max(0.3, r.speed)) / BASE_SPEED
-    r.mixer.update(dt)
+    const airborne = r.y > gy + 0.2
+    r.holder.position.set(tmp.x, r.y, tmp.z)
+    // Nghiêng theo dốc khi đang trên dốc nhảy, ngóc đầu khi bay lên, chúi xuống khi rơi.
+    const onRamp = ramps.some((rp) => r.s >= rp && r.s <= rp + RAMP_LEN) && !airborne
+    const pitch = onRamp ? -Math.atan(RAMP_H / RAMP_LEN) : airborne ? -THREE.MathUtils.clamp(r.vy * 0.025, -0.3, 0.3) : 0
+    r.holder.rotation.set(pitch, yaw - dx * 0.1, -dx * 0.04, 'YXZ')
+    animateRunner(r, dt, airborne)
 
     // Về đích.
     if (!r.finished && r.s >= FINISH_S) {
@@ -1063,7 +1073,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     if (!me || mode !== 'race') return
     const lanePos = me.x / LANE_W
     for (const it of items) {
-      if (it.done || Math.abs(it.s - me.s) > 1.3) continue
+      if (it.done || Math.abs(it.s - me.s) > CAR_LEN * 0.45) continue
       if (Math.abs(it.lane - lanePos) > 0.55) continue
       if (it.kind === 'apple') {
         if (Math.abs(me.y + 0.9 - it.y) > 1.5) continue
@@ -1078,6 +1088,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
         it.done = true
         bumps++
         me.bumpT = BUMP.time
+        me.spinT = BUMP.time
         me.vy = 4
         cb.onBump()
         if (it.mesh) it.mesh.visible = false
@@ -1105,6 +1116,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
         const ok = lane === g.q.answer
         if (ok) {
           correct++
+          me.happyT = 1.2
           me.boostT = GATE_BOOST.time
           me.boostMult = GATE_BOOST.mult
           trackAt(track, g.s, (g.q.answer - 1) * LANE_W, tmp)
@@ -1208,7 +1220,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     for (let k = 0; k < steps; k++) {
       time += dt
       if (mode === 'race' || mode === 'done') for (const r of runners) stepRunner(r, dt)
-      else for (const r of runners) r.mixer.update(dt)
+      else for (const r of runners) animateRunner(r, dt, false)
       stepItems()
     }
     stepSparks(frameDt)
