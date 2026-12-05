@@ -75,6 +75,8 @@ export type BasketballEvents = {
   onThrow: () => void
   /** Một quả vừa rơi vào rổ. */
   onScore: () => void
+  /** Đang chuyển sang bước tải: khởi động vật lý, dựng cảnh (cho màn hình tải). */
+  onStage?: (stage: 'physics' | 'scene') => void
 }
 
 /** Vận tốc ném chuẩn để bóng từ `from` rơi đúng `to`, đi qua đỉnh cao APEX. */
@@ -153,7 +155,9 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     ground.isPickable = false
   }
 
+  events.onStage?.('physics')
   const havok = await havokReady
+  events.onStage?.('scene')
   scene.enablePhysics(new Vector3(0, -G, 0), new HavokPlugin(true, havok))
   // Máy chậm (khung hình dài) thì chia một bước vật lý thành nhiều bước nhỏ ≤ 1/60 giây. Một bước dài làm bóng rơi
   // sớm hơn đường bay tính trước (ném chuẩn vẫn trượt) và có thể xuyên qua vành.
