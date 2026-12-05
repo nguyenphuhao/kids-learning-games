@@ -5,7 +5,7 @@
 // Bảng điểm 10 frame nổi ở dưới màn hình. Cứ xong 2 frame được một sao; hết frame 10 thì hiện màn hình hoàn thành
 // kèm tổng điểm và cộng một cúp.
 // Babylon.js chỉ được tải khi mở trò này; file vật lý (wasm) bắt đầu tải ngay khi mở, song song với code.
-// Tải lỗi hoặc mất WebGL thì hiện câu báo lỗi và nút "Thử lại" thay vì đứng ở màn hình chờ.
+// Dựng cảnh lỗi thì hiện câu báo lỗi (kèm chi tiết lỗi, chữ nhỏ) và nút "Thử lại" thay vì đứng ở màn hình chờ.
 //
 // Âm thanh: bowling-intro (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ), number-1 … number-10,
 // common-great, common-retry. Tiếng ki va nhau, chuông khi đổ hết 10 ki tổng hợp bằng Web Audio.
@@ -40,6 +40,8 @@ export function BowlingGame({ id, onExit }: GameProps) {
   const [message, setMessage] = useState<Message>({ kind: 'intro' })
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
+  const [errorText, setErrorText] = useState('')
   // Đổi số này để dựng lại canvas và cảnh 3D (bấm "Thử lại").
   const [attempt, setAttempt] = useState(0)
   const [rolls, setRolls] = useState<number[]>([])
@@ -93,11 +95,13 @@ export function BowlingGame({ id, onExit }: GameProps) {
   useEffect(() => {
     let cancelled = false
     let handle: BowlingHandle | null = null
-    const fail = () => {
+    const fail = (e: unknown) => {
       if (cancelled) return
+      console.error('Bowling: không dựng được cảnh', e)
       handle?.destroy()
       handle = null
       handleRef.current = null
+      setErrorText(e instanceof Error ? e.message : String(e))
       setFailed(true)
     }
     // Bắt đầu tải wasm ngay, không đợi code Babylon.js (lỗi được xử lý trong createBowling).
@@ -108,7 +112,6 @@ export function BowlingGame({ id, onExit }: GameProps) {
         return createBowling(canvasRef.current, {
           onRoll: () => setMessage({ kind: 'rolling' }),
           onResult: (n) => resultRef.current(n),
-          onLost: fail,
         })
       })
       .then((h) => {
@@ -179,6 +182,7 @@ export function BowlingGame({ id, onExit }: GameProps) {
         </span>
         <span>{text}</span>
         {failed && <span className="bw-retry">{t.bowling.retry}</span>}
+        {failed && errorText && <small className="bw-error">{errorText}</small>}
       </button>
       <div className="glass bw-score" aria-label={`${t.bowling.total}: ${total}`}>
         {frames.map((f, i) => (

@@ -41,7 +41,7 @@ import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { Scene } from '@babylonjs/core/scene'
 import { sfxPop } from '../../audio/sfx'
-import { loadHavokWasm } from './havokWasm'
+import { havokWasmUrl, loadHavokWasm } from './havokWasm'
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/bowling`
 /** Đợi ảnh và shader tối đa chừng này rồi vẽ cảnh luôn (ảnh tải xong sau sẽ tự hiện). */
@@ -75,8 +75,6 @@ export type BowlingEvents = {
   onRoll: () => void
   /** Ki đã nằm yên: số ki đổ trong lần lăn này (0 tới số ki đang đứng). */
   onResult: (down: number) => void
-  /** Mất WebGL (máy thiếu bộ nhớ đồ hoạ…): cảnh không vẽ được nữa. */
-  onLost: () => void
 }
 
 // Dáng ki (bán kính, độ cao), theo số đo ki thật: cao 38,1 cm, bụng to nhất 12,1 cm ở độ cao 11,4 cm.
@@ -129,10 +127,30 @@ function smoothProfile(points: [number, number][], steps: number): Vector3[] {
 }
 
 export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEvents): Promise<BowlingHandle> {
-  // File vật lý (wasm, nặng nhất) đã được BowlingGame bắt đầu tải; khởi tạo song song với ảnh bên dưới.
-  const havokReady = loadHavokWasm().then((wasmBinary) => HavokPhysics({ wasmBinary }))
+  // Mất WebGL giữa chừng (iPhone, iPad thiếu bộ nhớ đồ hoạ…) thì Babylon tự dựng lại khi trình duyệt trả WebGL,
+  // nên không coi là lỗi. Lỗi thật khi dựng cảnh thì giải phóng WebGL rồi báo ra để trò hiện nút "Thử lại".
   const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false }, false)
-  engine.onContextLostObservable.add(() => events.onLost())
+  try {
+    return await buildScene(engine, canvas, events)
+  } catch (e) {
+    engine.dispose()
+    throw e
+  }
+}
+
+/** Khởi tạo Havok: dùng file wasm BowlingGame đã tải trước; lỗi thì để Havok tự tải như cách cũ. */
+function initHavok() {
+  return loadHavokWasm()
+    .then((wasmBinary) => HavokPhysics({ wasmBinary }))
+    .catch((e) => {
+      console.warn('Bowling: Havok từ wasm tải trước lỗi, thử tải lại', e)
+      return HavokPhysics({ locateFile: () => havokWasmUrl })
+    })
+}
+
+async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: BowlingEvents): Promise<BowlingHandle> {
+  // File vật lý (wasm, nặng nhất) đã được BowlingGame bắt đầu tải; khởi tạo song song với ảnh bên dưới.
+  const havokReady = initHavok()
   // Nét trên màn hình sắc nét nhưng không quá nặng: tối đa 2 điểm ảnh thật cho mỗi điểm CSS.
   engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2))
 
@@ -218,12 +236,7 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   const grassTex = pbrTex('grass', 70, 70)
   const laneTex = pbrTex('wood', 1.2, 10)
   const darkWoodTex = pbrTex('wood', 2, 1)
-  const havok = await havokReady.catch((e) => {
-    // Tải wasm lỗi (mạng chập chờn): giải phóng WebGL rồi báo lỗi để trò hiện nút "Thử lại".
-    engine.dispose()
-    throw e
-  })
-  scene.enablePhysics(GRAVITY, new HavokPlugin(true, havok))
+  scene.enablePhysics(GRAVITY, new HavokPlugin(true, await havokReady))
 
   // Mặt cỏ quanh đường lăn.
   const grass = pbr('grass', grassTex)

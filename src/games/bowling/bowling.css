@@ -66,6 +66,20 @@
   white-space: nowrap;
 }
 
+/* Chi tiết lỗi: chữ nhỏ, xuống dòng dưới câu báo lỗi. */
+.bw-prompt:has(.bw-error) {
+  flex-wrap: wrap;
+  border-radius: 18px;
+}
+
+.bw-error {
+  flex-basis: 100%;
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
 /* Bảng điểm 10 frame: thẻ kính ngay trên thanh sao. Không nhận ngón tay để vuốt xuyên qua được. */
 .bw-score {
   position: absolute;

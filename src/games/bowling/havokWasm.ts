@@ -4,6 +4,8 @@
 
 import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url'
 
+export { havokWasmUrl }
+
 let pending: Promise<ArrayBuffer> | null = null
 
 export function loadHavokWasm(): Promise<ArrayBuffer> {
