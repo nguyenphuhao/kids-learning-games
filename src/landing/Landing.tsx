@@ -123,6 +123,15 @@ export function Landing({
               {t.ideas.nav}
             </a>
           </div>
+          <div className="pn-card ld-donate">
+            <div>
+              <h2>{l.donateTitle}</h2>
+              <p>{l.donateText}</p>
+            </div>
+            <a href="/ung-ho" className="pn-btn pn-btn-sun pn-btn-lg ld-donate-btn" onClick={inApp(onDonate)}>
+              {l.donateButton}
+            </a>
+          </div>
         </section>
 
         <section className="ld-cta">

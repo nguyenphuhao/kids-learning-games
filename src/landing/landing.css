@@ -535,3 +535,30 @@ html:has(.ld) {
   margin-top: var(--pn-space-2);
   color: var(--pn-slate);
 }
+
+/* Thẻ ủng hộ (dưới thẻ góp ý tưởng): viền Nắng, nút Nắng chữ Đêm cho khác màu thẻ ý tưởng. */
+.ld-donate {
+  margin-top: var(--pn-space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-5);
+  padding: var(--pn-space-6);
+  border: 2px solid var(--pn-sun);
+  box-shadow: var(--pn-shadow-soft);
+}
+
+.ld-donate h2 {
+  font-size: var(--pn-text-h2);
+}
+
+.ld-donate p {
+  max-width: 36em;
+  margin-top: var(--pn-space-2);
+  color: var(--pn-slate);
+}
+
+.ld-donate-btn {
+  flex: none;
+}

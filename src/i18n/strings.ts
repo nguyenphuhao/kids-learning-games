@@ -88,6 +88,9 @@ export const strings = {
       ],
       ctaTitle: 'Sẵn sàng chơi chưa?',
       navDonate: 'Ủng hộ',
+      donateTitle: 'Ủng hộ Playnika',
+      donateText: 'Playnika miễn phí và phi lợi nhuận. Nếu hoan hỷ, bạn có thể góp một chút để duy trì dự án.',
+      donateButton: 'Ủng hộ dự án',
     },
     donate: {
       title: 'Ủng hộ Playnika',
@@ -678,6 +681,9 @@ export const strings = {
       ],
       ctaTitle: 'Ready to play?',
       navDonate: 'Support',
+      donateTitle: 'Support Playnika',
+      donateText: 'Playnika is free and non-profit. If you would like to, you can chip in to keep the project running.',
+      donateButton: 'Support the project',
     },
     donate: {
       title: 'Support Playnika',
