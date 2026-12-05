@@ -5,7 +5,8 @@
 //
 // Điều khiển: kéo ngón tay sang ngang trên cảnh (gạch bám theo từng ô), chạm nhanh để xoay, vuốt xuống để thả.
 // Bốn nút lớn ở dưới: ◀ ▶ (giữ để đi tiếp), xoay, thả. Bàn phím: ← → di chuyển, ↑ xoay, ↓ rơi một ô, Space thả.
-// Mức chơi: Dễ (gạch 1–3 ô, rơi chậm), Vừa (2–4 ô), Khó (toàn gạch 4 ô, rơi nhanh hơn). Tốc độ không tăng dần.
+// Gạch là bảy viên 4 ô hình chữ I, O, T, S, Z, J, L (ra theo túi 7 viên). Mức chơi chỉ khác tốc độ rơi:
+// Dễ 1,1 giây một ô, Vừa 0,85 giây, Khó 0,65 giây. Tốc độ không tăng dần.
 // Mỗi lần xếp đầy hàng (một hay nhiều hàng cùng lúc) được một sao; đủ 5 sao thì hiện màn hình hoàn thành, cộng một cúp.
 // Đầy bảng không thua: gạch được dọn đi, bé chơi tiếp, sao vẫn giữ.
 //
@@ -61,12 +62,10 @@ export function BlocksGame({ id, onExit }: GameProps) {
     busy: false,
     over: false,
   })
-  const levelRef = useRef(level)
   const langRef = useRef(lang)
   const sessionRef = useRef(session)
   const textRef = useRef(t)
   useLayoutEffect(() => {
-    levelRef.current = level
     langRef.current = lang
     sessionRef.current = session
     textRef.current = t
@@ -81,7 +80,7 @@ export function BlocksGame({ id, onExit }: GameProps) {
   const spawnRef = useRef<() => void>(() => {})
   const newPiece = useCallback(() => {
     const g = game.current
-    const piece = spawn(g.board, levelRef.current, g.piece?.color)
+    const piece = spawn(g.board, g.piece?.color)
     if (piece) {
       g.piece = piece
       draw()

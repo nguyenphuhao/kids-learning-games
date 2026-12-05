@@ -1,7 +1,8 @@
 // Luật chơi của trò "Xếp gạch rơi 3D" (không phụ thuộc giao diện).
 // Bảng COLS × ROWS ô, hàng 0 ở dưới cùng. Mỗi viên gạch là vài ô vuông dính nhau, rơi từ trên xuống;
 // đầy một hàng ngang thì hàng đó biến mất, các hàng phía trên rơi xuống.
-// Bảng hẹp và thấp hơn kiểu chơi thường gặp (8 × 14) để bé 5 tuổi dễ lấp đầy hàng.
+// Gạch là bảy viên 4 ô quen thuộc (I, O, T, S, Z, J, L). Bảng hẹp và thấp hơn kiểu thường gặp (8 × 14)
+// để bé 5 tuổi dễ lấp đầy hàng.
 
 import type { Level } from '../shared/useLevel'
 
@@ -31,28 +32,31 @@ export const COLORS = ['#ff6b8b', '#ffb347', '#ffe066', '#7ed957', '#4cc9f0', '#
 
 type Shape = { cells: Cell[]; noRotate?: boolean }
 
-const SHAPES: Record<string, Shape> = {
-  one: { cells: [[0, 0]], noRotate: true },
-  two: { cells: [[0, 0], [1, 0]] },
-  line3: { cells: [[-1, 0], [0, 0], [1, 0]] },
-  corner3: { cells: [[0, 0], [1, 0], [0, 1]] },
-  square: { cells: [[0, 0], [1, 0], [0, 1], [1, 1]], noRotate: true },
-  line4: { cells: [[-1, 0], [0, 0], [1, 0], [2, 0]] },
-  tee: { cells: [[-1, 0], [0, 0], [1, 0], [0, 1]] },
-  hookL: { cells: [[-1, 0], [0, 0], [1, 0], [1, 1]] },
-  hookR: { cells: [[-1, 0], [0, 0], [1, 0], [-1, 1]] },
-  stepL: { cells: [[-1, 0], [0, 0], [0, 1], [1, 1]] },
-  stepR: { cells: [[-1, 1], [0, 1], [0, 0], [1, 0]] },
+/** Bảy viên 4 ô quen thuộc, gọi theo chữ cái giống hình: I, O, T, S, Z, J, L. */
+const SHAPES: Shape[] = [
+  { cells: [[-1, 0], [0, 0], [1, 0], [2, 0]] }, // I
+  { cells: [[0, 0], [1, 0], [0, 1], [1, 1]], noRotate: true }, // O
+  { cells: [[-1, 0], [0, 0], [1, 0], [0, 1]] }, // T
+  { cells: [[-1, 0], [0, 0], [0, 1], [1, 1]] }, // S
+  { cells: [[-1, 1], [0, 1], [0, 0], [1, 0]] }, // Z
+  { cells: [[-1, 0], [0, 0], [1, 0], [-1, 1]] }, // J
+  { cells: [[-1, 0], [0, 0], [1, 0], [1, 1]] }, // L
+]
+
+/** Túi 7 viên: mỗi lượt 7 viên ra đủ cả bảy hình theo thứ tự ngẫu nhiên, không phải chờ lâu một hình. */
+let bag: number[] = []
+function nextShape(): Shape {
+  if (!bag.length) {
+    bag = SHAPES.map((_, i) => i)
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[bag[i], bag[j]] = [bag[j], bag[i]]
+    }
+  }
+  return SHAPES[bag.pop()!]
 }
 
-/** Mức Dễ: viên nhỏ 1–3 ô, rơi chậm. Vừa: 2–4 ô. Khó: toàn viên 4 ô, rơi nhanh hơn. */
-const LEVEL_SHAPES: Record<Level, string[]> = {
-  easy: ['one', 'two', 'two', 'line3', 'line3', 'corner3', 'corner3', 'square'],
-  medium: ['two', 'line3', 'corner3', 'square', 'tee', 'hookL', 'hookR', 'line4'],
-  hard: ['square', 'line4', 'tee', 'hookL', 'hookR', 'stepL', 'stepR'],
-}
-
-/** Thời gian rơi một ô (ms). */
+/** Mọi mức đều có đủ bảy viên; mức chỉ khác tốc độ rơi một ô (ms). */
 export const FALL_MS: Record<Level, number> = { easy: 1100, medium: 850, hard: 650 }
 
 export function emptyBoard(): Board {
@@ -62,9 +66,8 @@ export function emptyBoard(): Board {
 let nextId = 1
 
 /** Viên mới ở giữa mép trên. Không còn chỗ thì trả về null (bảng đầy). */
-export function spawn(board: Board, level: Level, lastColor?: string): Piece | null {
-  const names = LEVEL_SHAPES[level]
-  const shape = SHAPES[names[Math.floor(Math.random() * names.length)]]
+export function spawn(board: Board, lastColor?: string): Piece | null {
+  const shape = nextShape()
   const colors = COLORS.filter((c) => c !== lastColor)
   const top = Math.max(...shape.cells.map(([, y]) => y))
   const piece: Piece = {
