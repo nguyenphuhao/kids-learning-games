@@ -201,6 +201,8 @@ export const strings = {
       finish: 'Xong 10 frame! Bé được {n} điểm!',
       failed: 'Chưa tải được đường lăn.',
       retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', physics: 'Đang khởi động', scene: 'Đang dựng đường lăn' },
     },
     weather: {
       lines: {
@@ -590,6 +592,8 @@ export const strings = {
       finish: 'All 10 frames done! You scored {n}!',
       failed: "Couldn't load the lane.",
       retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Downloading', physics: 'Starting up', scene: 'Building the lane' },
     },
     weather: {
       lines: {

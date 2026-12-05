@@ -74,6 +74,8 @@ export type BowlingEvents = {
   onRoll: () => void
   /** Ki đã nằm yên: số ki đổ trong lần lăn này (0 tới số ki đang đứng). */
   onResult: (down: number) => void
+  /** Bước đang làm khi dựng cảnh, để màn hình chờ hiện tiến độ: đợi vật lý (wasm), rồi dựng cảnh, ảnh, shader. */
+  onStage?: (stage: 'physics' | 'scene') => void
 }
 
 // Dáng ki (bán kính, độ cao), theo số đo ki thật: cao 38,1 cm, bụng to nhất 12,1 cm ở độ cao 11,4 cm.
@@ -233,7 +235,10 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
   const grassTex = pbrTex('grass', 70, 70)
   const laneTex = pbrTex('wood', 1.2, 10)
   const darkWoodTex = pbrTex('wood', 2, 1)
-  scene.enablePhysics(GRAVITY, new HavokPlugin(true, await havokReady))
+  events.onStage?.('physics')
+  const havok = await havokReady
+  events.onStage?.('scene')
+  scene.enablePhysics(GRAVITY, new HavokPlugin(true, havok))
 
   // Mặt cỏ quanh đường lăn.
   const grass = pbr('grass', grassTex)
