@@ -473,9 +473,22 @@ export class EggBoard {
     this.aiming = false
   }
 
+  /** Bàn phím: -1 xoay đường ngắm sang trái, 1 sang phải, 0 dừng. */
+  keyTurn = 0
+
+  /** Bàn phím: bắn quả đang chờ (phím cách). Trả về false khi trò không nhận phím. */
+  keyFire(): boolean {
+    if (!this.enabled || this.over) return false
+    this.fire()
+    return true
+  }
+
   setEnabled(on: boolean) {
     this.enabled = on
-    if (!on) this.aiming = false
+    if (!on) {
+      this.aiming = false
+      this.keyTurn = 0
+    }
   }
 
   // ---------- Cập nhật ----------
@@ -485,6 +498,10 @@ export class EggBoard {
     if (this.slide > 0) this.slide = Math.max(0, this.slide - dt * 3)
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.5)
     if (this.swapAnim > 0) this.swapAnim = Math.max(0, this.swapAnim - dt * 5)
+    if (this.keyTurn !== 0 && this.enabled && !this.over) {
+      const a = this.aimAngle + this.keyTurn * dt * ((Math.PI * 100) / 180) // 100 độ mỗi giây
+      this.aimAngle = Math.min(EggBoard.MAX_A, Math.max(EggBoard.MIN_A, a))
+    }
     if (this.shot) {
       const s = this.shot
       const steps = Math.ceil((Math.hypot(s.vx, s.vy) * dt) / (R * 0.3))
