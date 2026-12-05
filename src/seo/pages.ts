@@ -52,6 +52,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé lái phi thuyền ngoài vũ trụ qua 5 màn 3D: bắn vỡ thiên thạch, nhặt vật phẩm để đổi đạn (ba tia, cầu lửa, tia sét) và bắn hạ trùm cuối mỗi màn.',
     en: 'Fly a spaceship through 5 stages in 3D: blast space rocks, grab power-ups that change your shots (triple, fireball, lightning) and beat the boss of each stage.',
   },
+  basketball: {
+    vi: 'Bé vuốt để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',
+    en: 'Swipe to shoot hoops on a 3D garden court: score as many baskets as you can in 90 seconds and beat your record.',
+  },
   bowling: {
     vi: 'Bé vuốt để lăn bóng bowling trên đường lăn 3D ngoài vườn, đổ 10 ki trắng sọc đỏ và nghe đếm số ki đổ.',
     en: 'Swipe to roll a bowling ball down a 3D garden lane, knock over 10 pins and hear how many fell.',
