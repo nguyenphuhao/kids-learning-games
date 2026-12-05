@@ -1,24 +1,26 @@
 // Trò "Xếp gạch rơi 3D" cho bé khoảng 5 tuổi: bảy viên gạch 4 ô (I, O, T, S, Z, J, L) rơi từ trên xuống bảng 8 × 14 ô;
 // bé xếp cho đầy hàng ngang, đầy hàng thì hàng biến mất (luật trong blocks.ts).
 // Cảnh 3D (three.js, BlocksScene.ts) phủ kín màn hình, khung bảng gần đầy màn hình. Không có nút điều khiển, không có
-// thẻ chữ hướng dẫn, không chia mức, không có sao hay cúp: chơi mãi, chỉ có bảng gạch.
+// thẻ chữ hướng dẫn, không chia mức, không có sao. Ở trên có hai thẻ kính nhỏ: số hàng đã xếp và kỷ lục (AGENTS.md).
 //
 // Điều khiển: bé chạm vào viên gạch đang rơi rồi kéo, viên gạch đi theo ngón tay sang trái / phải và xuống dưới
 // (không kéo lên được). Đang giữ thì gạch tạm ngừng rơi. Chạm nhanh vào viên gạch để xoay; vuốt nhanh xuống thì
 // gạch rơi thẳng xuống đáy. Chạm chỗ khác trên bảng không làm gì. Bàn phím: ← → di chuyển, ↑ xoay, ↓ rơi một ô,
 // Space thả.
-// Đầy bảng không thua: gạch được dọn đi, bé chơi tiếp.
+// Điểm: mỗi hàng xếp đầy được 1 điểm. Đầy bảng (viên mới không còn chỗ) thì hết ván: hiện thẻ kết quả (số hàng,
+// kỷ lục mới nếu có) và nút Chơi lại. Kỷ lục lưu trên máy (localStorage, khoá RECORD_KEY).
 //
 // Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò, dựng bảng gạch). Bước nào quá STALL_MS,
 // hoặc dựng cảnh lỗi, thì tự thử lại một lần; vẫn lỗi thì hiện thẻ báo lỗi (kèm chi tiết, chữ nhỏ) và nút "Thử lại".
 //
-// Âm thanh: common-great khi đầy hàng. Tiếng "bụp" khi gạch chạm đáy, chuông khi đầy hàng, "boing" khi đầy bảng
-// (tổng hợp, sfx.ts).
+// Âm thanh: common-great khi đầy hàng và khi có kỷ lục mới. Tiếng "bụp" khi gạch chạm đáy, chuông khi đầy hàng,
+// "boing" khi hết ván (tổng hợp, sfx.ts).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { playLine } from '../../audio/audio'
 import { sfxBoing, sfxChime, sfxPop } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
+import { loadValue, saveValue } from '../../lib/storage'
 import type { GameProps } from '../shared/session'
 import type { BlocksHandle } from './BlocksScene'
 import { FALL_MS, ROWS, absCells, clearRows, dropped, emptyBoard, fullRows, lock, move, rotate, spawn, type Board, type Piece } from './blocks'
@@ -32,6 +34,8 @@ const FLASH_MS = 420
 const GRAB_CELLS = 1.1
 /** Thả tay khi đang kéo xuống nhanh hơn chừng này (ô mỗi giây) thì gạch rơi thẳng xuống đáy. */
 const FLICK_SPEED = 12
+/** Kỷ lục số hàng xếp được trong một ván, lưu trên máy. */
+const RECORD_KEY = 'record-blocks'
 
 type LoadStep = 'download' | 'scene'
 type Action = 'left' | 'right' | 'rotate' | 'down' | 'drop'
@@ -44,6 +48,12 @@ export function BlocksGame(_props: GameProps) {
   const [load, setLoad] = useState<{ step: LoadStep; progress: number }>({ step: 'download', progress: 0 })
   const [attempt, setAttempt] = useState(0)
   const autoRetried = useRef(false)
+  const [score, setScore] = useState(0)
+  const [record, setRecord] = useState(() => loadValue<number>(RECORD_KEY, 0))
+  // Kết quả khi hết ván (null: đang chơi).
+  const [result, setResult] = useState<{ score: number; isRecord: boolean } | null>(null)
+  const scoreRef = useRef(0)
+  const hudRef = useRef<HTMLDivElement>(null)
 
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -51,10 +61,11 @@ export function BlocksGame(_props: GameProps) {
 
   // Trạng thái chơi giữ trong ref: vòng rơi và cử chỉ đọc / ghi trực tiếp, không cần vẽ lại React.
   // held: bé đang giữ viên gạch (gạch tạm ngừng rơi).
-  const game = useRef<{ board: Board; piece: Piece | null; busy: boolean; held: boolean }>({
+  const game = useRef<{ board: Board; piece: Piece | null; busy: boolean; over: boolean; held: boolean }>({
     board: emptyBoard(),
     piece: null,
     busy: false,
+    over: false,
     held: false,
   })
   const langRef = useRef(lang)
@@ -69,8 +80,6 @@ export function BlocksGame(_props: GameProps) {
     sceneRef.current?.setState(g.board, g.piece, g.piece ? dropped(g.board, g.piece) : null)
   }, [])
 
-  // newPiece gọi lại chính nó (sau khi dọn bảng đầy) qua ref này.
-  const spawnRef = useRef<() => void>(() => {})
   const newPiece = useCallback(() => {
     const g = game.current
     const piece = spawn(g.board, g.piece?.color)
@@ -79,22 +88,24 @@ export function BlocksGame(_props: GameProps) {
       draw()
       return
     }
-    // Đầy bảng: dọn hết gạch rồi chơi tiếp, không tính là thua.
+    // Đầy bảng: hết ván. Bảng giữ nguyên để bé nhìn lại, hiện thẻ kết quả.
     g.piece = null
-    g.busy = true
-    const rows = g.board.flatMap((row, y) => (row.some(Boolean) ? [y] : []))
+    g.over = true
     draw()
-    sceneRef.current?.flashRows(rows)
     sfxBoing()
-    window.setTimeout(() => {
-      g.board = emptyBoard()
-      g.busy = false
-      spawnRef.current()
-    }, FLASH_MS + 300)
+    const n = scoreRef.current
+    const best = loadValue<number>(RECORD_KEY, 0)
+    const isRecord = n > 0 && n > best
+    if (isRecord) {
+      saveValue(RECORD_KEY, n)
+      setRecord(n)
+      window.setTimeout(() => {
+        sfxChime()
+        playLine(langRef.current, 'common-great')
+      }, 500)
+    }
+    setResult({ score: n, isRecord })
   }, [draw])
-  useLayoutEffect(() => {
-    spawnRef.current = newPiece
-  }, [newPiece])
 
   /** Viên gạch chạm đáy: gắn vào bảng, xoá hàng đầy, ra viên mới. */
   const land = useCallback(() => {
@@ -111,6 +122,8 @@ export function BlocksGame(_props: GameProps) {
       return
     }
     g.busy = true
+    scoreRef.current += rows.length
+    setScore(scoreRef.current)
     draw()
     sceneRef.current?.flashRows(rows)
     sfxChime()
@@ -126,7 +139,7 @@ export function BlocksGame(_props: GameProps) {
   const act = useCallback(
     (kind: Action): boolean => {
       const g = game.current
-      if (!sceneRef.current || !g.piece || g.busy) return false
+      if (!sceneRef.current || !g.piece || g.busy || g.over) return false
       if (kind === 'drop') {
         g.piece = dropped(g.board, g.piece)
         g.busy = true
@@ -202,7 +215,7 @@ export function BlocksGame(_props: GameProps) {
         const g = game.current
         g.busy = false
         g.held = false
-        if (!g.piece) newPiece()
+        if (!g.piece && !g.over) newPiece()
         else draw()
       })
       .catch(fail)
@@ -224,23 +237,22 @@ export function BlocksGame(_props: GameProps) {
     return () => window.clearInterval(timer)
   }, [loading, failed, act, land])
 
-  // ---------- Chừa chỗ cho thanh trên (← tên trò, chia sẻ, nhạc) ----------
+  // ---------- Chừa chỗ cho thẻ điểm, kỷ lục (dưới thanh trên) ----------
   useEffect(() => {
     if (loading) return
     const host = hostRef.current
-    const bar = host?.closest('.game-screen')?.querySelector('.game-header')
     if (!host) return
     const update = () => {
       const box = host.getBoundingClientRect()
-      // Màn ngang: các nút của thanh trên nằm sát hai mép, bảng gạch ở giữa nên cao được tới mép trên.
+      // Màn ngang: thẻ điểm xếp ở bên phải (CSS), bảng gạch ở giữa nên cao được tới mép trên.
       const wide = box.width > box.height * 1.4
-      const top = bar && !wide ? bar.getBoundingClientRect().bottom - box.top : 0
+      const top = hudRef.current && !wide ? hudRef.current.getBoundingClientRect().bottom - box.top : 0
       sceneRef.current?.setInsets({ top: Math.max(0, top) + 6, bottom: 4 })
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(host)
-    if (bar) ro.observe(bar)
+    if (hudRef.current) ro.observe(hudRef.current)
     return () => ro.disconnect()
   }, [loading])
 
@@ -281,7 +293,7 @@ export function BlocksGame(_props: GameProps) {
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const g = game.current
     const scene = sceneRef.current
-    if (drag.current || !scene || !g.piece || g.busy) return
+    if (drag.current || !scene || !g.piece || g.busy || g.over) return
     const p = scene.toBoard(e.clientX, e.clientY)
     if (!p) return
     const grabbed = absCells(g.piece).some(([x, y]) => Math.abs(p.x - x) <= GRAB_CELLS && Math.abs(p.y - y) <= GRAB_CELLS)
@@ -339,6 +351,19 @@ export function BlocksGame(_props: GameProps) {
     else if (!d.moved && now - d.t < 350) act('rotate')
   }
 
+  const replay = () => {
+    const g = game.current
+    g.board = emptyBoard()
+    g.piece = null
+    g.busy = false
+    g.over = false
+    g.held = false
+    scoreRef.current = 0
+    setScore(0)
+    setResult(null)
+    newPiece()
+  }
+
   const retry = () => {
     game.current.busy = true
     setLoading(true)
@@ -377,6 +402,36 @@ export function BlocksGame(_props: GameProps) {
           <span className="bl-loading-step">
             {t.blocks.steps[load.step]} · {pct}%
           </span>
+        </div>
+      )}
+
+      {!loading && !failed && (
+        <div ref={hudRef} className="bl-hud">
+          <div className="glass bl-chip" aria-label={t.blocks.score} aria-live="polite">
+            <span aria-hidden="true">🧱</span>
+            <b key={score} className={score ? 'pop' : ''}>
+              {score}
+            </b>
+          </div>
+          <div className="glass bl-chip" aria-label={t.blocks.record}>
+            <span aria-hidden="true">🏆</span>
+            <b>{record}</b>
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <div className="glass bl-result" role="dialog" aria-label={t.blocks.over}>
+          <span className="bl-result-title">{result.isRecord ? `🏆 ${t.blocks.newRecord}` : t.blocks.over}</span>
+          <span className="bl-result-score">{t.blocks.result.replace('{n}', String(result.score))}</span>
+          {!result.isRecord && record > 0 && (
+            <span className="bl-result-best">
+              {t.blocks.record}: {record}
+            </span>
+          )}
+          <button type="button" className="bl-retry" onClick={replay}>
+            ↻ {t.blocks.playAgain}
+          </button>
         </div>
       )}
 
