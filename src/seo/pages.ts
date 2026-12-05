@@ -185,7 +185,7 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
   const app = strings[lang].appTitle
   if (page.kind === 'play') return { title: `${strings[lang].tabs.games} · ${app}`, description: `${PLAY_DESCRIPTION[lang]} ${SUFFIX[lang]}` }
   if (page.kind === 'ideas') return { title: `${strings[lang].ideas.title} · ${app}`, description: IDEAS_DESCRIPTION[lang] }
-  if (page.kind === 'donate') return { title: `${strings[lang].donate.title} · ${app}`, description: strings[lang].donate.intro }
+  if (page.kind === 'donate') return { title: `${strings[lang].donate.title} · ${app}`, description: strings[lang].donate.paragraphs[0] }
   if (page.kind === 'game') {
     return {
       title: `${strings[lang].games[page.id]} · ${app}`,
