@@ -287,6 +287,8 @@ export const strings = {
       next: 'Tiếp theo',
       restart: 'Xem lại từ đầu',
       start: 'Bắt đầu kể chuyện',
+      hideText: 'Thu gọn chữ',
+      showText: 'Hiện chữ',
       labels: {
         core: 'Lõi',
         mantle: 'Lớp phủ',
@@ -662,6 +664,8 @@ export const strings = {
       next: 'Next',
       restart: 'Watch again from the start',
       start: 'Start the story',
+      hideText: 'Hide the text',
+      showText: 'Show the text',
       labels: {
         core: 'Core',
         mantle: 'Mantle',
