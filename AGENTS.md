@@ -13,6 +13,16 @@ Mọi trò đã làm theo kiểu này. Các trò dùng `.g-game` / `.flag-drive`
 - Chừa vùng an toàn của máy (`env(safe-area-inset-*)`) cho các nút sát mép.
 - Phần dùng chung nằm ở `src/games/shared/glass.css` (biến kính mờ, lớp `.glass`, khung toàn màn hình, câu hỏi, mức chơi, sao, nút trả lời của `.g-game`). Trò mới dùng lại các lớp này thay vì chép lại.
 
+## Design system Playnika (ngoài màn chơi)
+
+Landing page (`/`, `src/landing/`), danh sách trò (`/play`, `HomeScreen`) và các phần giao diện ngoài màn chơi dùng design system "Trời xanh". Xem trước: `/#design-system`.
+
+- Biến màu, chữ, khoảng cách, bo góc, bóng nằm ở `src/styles/tokens.css` (tiền tố `--pn-`). Dùng biến, không ghi thẳng mã màu.
+- Lớp dùng chung: `.pn-btn` (+ `.pn-btn-primary` / `-secondary` / `-sun`, `.pn-btn-lg`), `.pn-chip`, `.pn-card`, `.pn-wordmark`. Logo: `src/components/Logo.tsx` (cùng hình với `public/logo.svg`).
+- Màu Nắng (`--pn-sun`) và Lá (`--pn-leaf`) chỉ đi với chữ Đêm (`--pn-night`); chữ trắng chỉ đặt trên Trời (`--pn-sky`, `--pn-sky-dark`). Màu mới phải đạt tương phản 4,5:1.
+- Font: Grandstander (tiêu đề), Be Vietnam Pro (thân chữ), tự lưu trong `public/fonts/` (chỉ bộ latin và vietnamese), không tải từ Google Fonts lúc chạy.
+- Màn chơi vẫn theo mục kính mờ ở trên; màu ô từng trò lấy từ `color` trong `src/games/registry.tsx`.
+
 ## Màn hình tải: thanh tiến độ, tên bước, không đứng mãi
 
 Trò phải tải nặng (cảnh 3D, file wasm, ảnh lớn) có màn hình tải, không để bé nhìn màn hình trống. Mẫu: trò bowling (`src/games/bowling/BowlingGame.tsx`, lớp `.bw-loading` trong `bowling.css`, đếm byte tải trong `havokWasm.ts`).
