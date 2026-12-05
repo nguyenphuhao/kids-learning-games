@@ -2,7 +2,7 @@
 Đã thu nhỏ, chuyển sang ảnh chi tiết xám / ghép kênh pháp tuyến và nén lại (xem chú thích ở src/games/weather/terrainDetail.ts).
 
 sky-light.hdr          kloofendal_48d_partly_cloudy_puresky   https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky   (thu còn 256×128, chặn độ sáng mặt trời)
-sky-light.env          tạo từ sky-light.hdr (Babylon.js CreateEnvTextureAsync, cube 128, PNG), ánh sáng trời lọc sẵn
+sky-light.env          tạo từ sky-light.hdr: ánh sáng trời lọc sẵn (CreateEnvTextureAsync, cube 128, PNG) cho máy iPad, iPhone
 ground-albedo.jpg R    leafy_grass                            https://polyhaven.com/a/leafy_grass
 ground-albedo.jpg G    coast_sand_01                          https://polyhaven.com/a/coast_sand_01
 ground-albedo.jpg B    aerial_rocks_02                        https://polyhaven.com/a/aerial_rocks_02
