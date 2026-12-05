@@ -53,8 +53,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Fly a spaceship through 5 stages in 3D: blast space rocks, grab power-ups that change your shots (triple, fireball, lightning, spread) and beat the boss of each stage.',
   },
   eggs: {
-    vi: 'Bé ngắm và bắn trứng màu lên lưới: ba quả cùng màu trở lên thì vỡ, gà con nhảy ra. Có đường chấm chỉ hướng, mỗi màu một hoa văn.',
-    en: 'Aim and shoot colored eggs: match three or more of the same color to crack them and free the chicks. A dotted guide shows the path and each color has its own pattern.',
+    vi: 'Bé ngắm và bắn trứng màu trong cảnh 3D: ba quả cùng màu trở lên thì vỡ, gà con bay ra. Ghi điểm và phá kỷ lục của mình.',
+    en: 'Aim and shoot colored eggs in 3D: match three or more of the same color to crack them and free the chicks. Score points and beat your record.',
   },
   basketball: {
     vi: 'Bé kéo như ná thun để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',

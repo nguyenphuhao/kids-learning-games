@@ -1,150 +1,120 @@
-// Cảnh trò "Bắn trứng" vẽ bằng canvas 2D (không cần thư viện, không phải tải gì thêm).
-//   - Trứng màu xếp thành lưới tổ ong ở phía trên. Mỗi màu có hoa văn riêng (chấm, sóng, sọc, sao, tim) để bé
-//     phân biệt được cả khi khó nhìn màu.
-//   - Bạn chim tròn ở dưới cùng giữ quả trứng sắp bắn trong tổ. Bé chạm hoặc kéo để ngắm (có đường chấm chỉ hướng,
-//     tính cả nảy tường), nhấc tay thì bắn. Chạm vào tổ thì đổi quả đang bắn với quả kế tiếp.
-//   - Trứng bắn lên dính vào lưới. Từ 3 quả cùng màu nối nhau trở lên thì vỡ: vỏ tách đôi, chú gà con nhảy ra bay đi.
-//     Trứng không còn nối lên trần thì rơi xuống.
-//   - Bắn trượt (không vỡ quả nào) đủ số lần thì một hàng trứng mới trượt xuống từ trên. Trứng chạm vạch đỏ dưới
-//     cùng là thua ván; bắn hết trứng là thắng ván.
-// Vùng chơi phủ cả màn hình; lưới trứng đặt vào chỗ trống dưới các thẻ kính (câu hỏi, mức chơi, sao), vị trí các
-// thẻ đó do EggGame truyền vào qua getInsets.
+// Cảnh 3D trò "Bắn trứng" dựng bằng Babylon.js. Chỉ được tải khi mở trò. Luật chơi nằm trong EggBoard.ts; file này
+// chỉ dựng hình theo trạng thái của nó.
+//   - Camera nhìn thẳng (orthographic), 1 đơn vị = 1 px CSS, nên chỗ chạm trên màn hình trùng toạ độ của luật chơi.
+//   - Ánh sáng từ ảnh 360° trời thật (IBL, sky.env lọc sẵn) và ảnh trời làm nền, ảnh cỏ, ảnh gỗ (Poly Haven, CC0,
+//     dùng chung bản thu nhỏ của trò bowling trong public/assets/bowling/). Bụi cây, cây là mô hình Quaternius (CC0,
+//     public/assets/quaternius/).
+//   - Trứng là khối tiện (lathe) hình quả trứng, chất liệu PBR bóng có lớp phủ (clear coat), mỗi màu một hoa văn vẽ
+//     trên ảnh (chấm, sóng, sọc, sao, tim). Trứng vỡ thì tách hai nửa vỏ, gà con bay ra.
+//   - Bạn chim, gà con, tổ dựng từ khối tròn bo mềm (chưa tải được mô hình chim CC0 trong phiên làm trò).
+// Theo AGENTS.md (iPad): không dùng DefaultRenderingPipeline; màu ACES đặt ở imageProcessingConfiguration; khử răng
+// cưa của canvas; mất WebGL không coi là lỗi.
 
-import { sfxBoing, sfxBump, sfxPop } from '../../audio/sfx'
-import { sfxOutput } from '../../audio/audio'
+import { Camera } from '@babylonjs/core/Cameras/camera'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import { Engine } from '@babylonjs/core/Engines/engine'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight'
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator'
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent'
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader'
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration'
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
+import '@babylonjs/core/Materials/Textures/Loaders/envTextureLoader'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder'
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
+import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder'
+import { CreateLathe } from '@babylonjs/core/Meshes/Builders/latheBuilder'
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder'
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder'
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder'
+import { CreateTube } from '@babylonjs/core/Meshes/Builders/tubeBuilder'
+import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh'
+import '@babylonjs/core/Meshes/instancedMesh'
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
+// Các phần Babylon cần nạp trước (side effect) khi import từng file.
+import '@babylonjs/core/Culling/ray'
+import { Scene } from '@babylonjs/core/scene'
+import { registerBuiltInLoaders } from '@babylonjs/loaders/dynamic'
+import { EggBoard, type EggEvents, type EggLevel, type Insets } from './EggBoard'
 
-export type EggLevel = {
-  /** Số màu trứng. */
-  colors: number
-  /** Số hàng trứng lúc đầu. */
-  rows: number
-  /** Bắn trượt chừng này lần thì thêm một hàng mới. */
-  missesPerRow: number
-  /** Độ dài đường chấm ngắm (1 = tới chỗ trứng sẽ dính). */
-  guide: number
-}
+export type { EggLevel, Insets } from './EggBoard'
 
-export type EggEvents = {
-  /** Vừa làm vỡ n quả (n ≥ 3), thêm m quả rơi. */
-  onPop: (n: number, falling: number) => void
-  /** Bắn hết trứng. */
-  onClear: () => void
-  /** Trứng chạm vạch đỏ. */
-  onLose: () => void
-}
+const BASE = import.meta.env.BASE_URL
+const SKY = `${BASE}assets/bowling`
+const MODELS = `${BASE}assets/quaternius`
+/** Đợi ảnh, mô hình và shader tối đa chừng này rồi vẽ cảnh luôn (tải xong sau sẽ tự hiện). */
+const READY_TIMEOUT_MS = 6000
+
+// Đỏ, vàng, xanh dương, xanh lá, tím: năm màu dễ phân biệt.
+const PALETTE = [
+  { base: '#e53935', mark: '#fff3e0' },
+  { base: '#fbbf24', mark: '#ff7a00' },
+  { base: '#2f7ff0', mark: '#ffffff' },
+  { base: '#22b357', mark: '#fff59d' },
+  { base: '#9b4ff0', mark: '#ffd1ec' },
+]
 
 export type EggHandle = {
   /** Dựng ván mới theo mức chơi. */
   newBoard: (level: EggLevel) => void
   /** Cho phép hoặc chặn bắn (ví dụ lúc hiện màn hình hoàn thành). */
   setEnabled: (on: boolean) => void
+  /** Tính lại bố cục (ví dụ khi thẻ điểm vừa hiện, chỗ trống phía trên đổi). */
+  relayout: () => void
   destroy: () => void
 }
 
-/** Chỗ bị các thẻ kính che (px, theo khung canvas): phía trên và bên trái (điện thoại xoay ngang). */
-export type Insets = { top: number; left: number }
-
-const COLS = 8
-/** Trứng xuống tới hàng này (tính từ 0) là chạm vạch đỏ. */
-const DEAD_ROW = 11
-const ROW_K = Math.sqrt(3)
-
-// Đỏ, vàng, xanh dương, xanh lá, tím: năm màu dễ phân biệt.
-const PALETTE = [
-  { base: '#ef4444', light: '#ffb4a8', dark: '#a61b1b', mark: '#fff3e0' },
-  { base: '#fbbf24', light: '#fff2a8', dark: '#c27c06', mark: '#ff8a00' },
-  { base: '#3b82f6', light: '#b3d4ff', dark: '#1d4aa8', mark: '#ffffff' },
-  { base: '#22c55e', light: '#b7f5c8', dark: '#127a39', mark: '#fff59d' },
-  { base: '#a855f7', light: '#e2c2ff', dark: '#6a1fb0', mark: '#ffd1ec' },
-]
-
-type Cell = number | null
-type Shot = { x: number; y: number; vx: number; vy: number; color: number }
-type Pop = { x: number; y: number; color: number; t: number; dir: number }
-type Fall = { x: number; y: number; vx: number; vy: number; color: number; rot: number; vr: number; t: number }
-type Chick = { x: number; y: number; vx: number; vy: number; t: number; flip: number }
-
-function rand(n: number) {
-  return Math.floor(Math.random() * n)
+export type EggSceneEvents = EggEvents & {
+  /** Đang chuyển sang bước dựng cảnh (cho màn hình tải). */
+  onStage?: (stage: 'scene') => void
 }
 
-/** Tiếng gà con "chiếp chiếp". */
-function sfxChirp(delay = 0) {
-  const o = sfxOutput()
-  if (!o || o.ctx.state !== 'running') return
-  const { ctx, out } = o
-  for (let i = 0; i < 2; i++) {
-    const t = ctx.currentTime + delay + i * 0.11
-    const osc = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(2400, t)
-    osc.frequency.exponentialRampToValueAtTime(3600, t + 0.05)
-    osc.frequency.exponentialRampToValueAtTime(2600, t + 0.08)
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.exponentialRampToValueAtTime(0.08, t + 0.01)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09)
-    osc.connect(g).connect(out)
-    osc.start(t)
-    osc.stop(t + 0.1)
+/** Nhóm bản sao (instance) của một mesh: mỗi khung hình lấy lại từ đầu, bản nào không dùng thì ẩn. */
+class Pool<T extends TransformNode> {
+  private items: T[] = []
+  private used = 0
+  private make: () => T
+  constructor(make: () => T) {
+    this.make = make
+  }
+  begin() {
+    this.used = 0
+  }
+  get(): T {
+    let it = this.items[this.used]
+    if (!it) {
+      it = this.make()
+      this.items.push(it)
+    }
+    this.used++
+    it.setEnabled(true)
+    return it
+  }
+  end() {
+    for (let i = this.used; i < this.items.length; i++) this.items[i].setEnabled(false)
   }
 }
 
-export function createEggScene(
-  canvas: HTMLCanvasElement,
-  events: EggEvents,
-  getInsets: () => Insets,
-): EggHandle {
-  const ctx = canvas.getContext('2d')!
-  let dpr = 1
-  let W = 0
-  let H = 0
-  // Bố cục (px CSS): bán kính trứng, mép trái và trên của lưới, chỗ bạn chim.
-  let R = 24
-  let left = 0
-  let top = 0
-  let rowH = R * ROW_K
-  let shooterX = 0
-  let shooterY = 0
-  let deadY = 0
-
-  let level: EggLevel = { colors: 3, rows: 4, missesPerRow: 6, guide: 1 }
-  let grid: Cell[][] = []
-  /** Hàng 0 có lệch nửa ô sang phải hay không (đổi mỗi lần thêm hàng mới ở trên). */
-  let parity = 0
-  let current = 0
-  let next = 0
-  let misses = 0
-  let shot: Shot | null = null
-  let aiming = false
-  let aimAngle = -Math.PI / 2
-  let enabled = true
-  let over = false
-  let pops: Pop[] = []
-  let falls: Fall[] = []
-  let chicks: Chick[] = []
-  /** Hàng mới đang trượt xuống: 1 → 0. */
-  let slide = 0
-  let shake = 0
-  let swapAnim = 0
-  let time = 0
-
-  // ---------- Hình trứng, gà con vẽ sẵn ----------
-  let eggSprites: HTMLCanvasElement[] = []
-  let chickSprite: HTMLCanvasElement | null = null
-
-  function eggPath(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
-    // Quả trứng: đầu trên nhỏ hơn đầu dưới.
-    c.beginPath()
-    c.moveTo(x, y - r)
-    c.bezierCurveTo(x + r * 0.62, y - r, x + r * 0.9, y - r * 0.05, x + r * 0.9, y + r * 0.3)
-    c.bezierCurveTo(x + r * 0.9, y + r * 0.78, x + r * 0.5, y + r, x, y + r)
-    c.bezierCurveTo(x - r * 0.5, y + r, x - r * 0.9, y + r * 0.78, x - r * 0.9, y + r * 0.3)
-    c.bezierCurveTo(x - r * 0.9, y - r * 0.05, x - r * 0.62, y - r, x, y - r)
-    c.closePath()
-  }
-
-  function star(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+/** Ảnh hoa văn quanh quả trứng (u: vòng quanh, v: từ đỉnh xuống đáy). */
+function patternTexture(scene: Scene, color: number): DynamicTexture {
+  const W = 512
+  const H = 256
+  const tex = new DynamicTexture(`eggPat${color}`, { width: W, height: H }, scene, true)
+  const c = tex.getContext() as CanvasRenderingContext2D
+  const p = PALETTE[color]
+  c.fillStyle = p.base
+  c.fillRect(0, 0, W, H)
+  c.fillStyle = p.mark
+  c.strokeStyle = p.mark
+  const star = (x: number, y: number, r: number) => {
     c.beginPath()
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + (i * Math.PI) / 5
@@ -154,889 +124,615 @@ export function createEggScene(
     c.closePath()
     c.fill()
   }
-
-  function heart(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  const heart = (x: number, y: number, r: number) => {
     c.beginPath()
     c.moveTo(x, y + r * 0.8)
     c.bezierCurveTo(x - r * 1.3, y - r * 0.1, x - r * 0.5, y - r * 1.1, x, y - r * 0.35)
     c.bezierCurveTo(x + r * 0.5, y - r * 1.1, x + r * 1.3, y - r * 0.1, x, y + r * 0.8)
     c.fill()
   }
-
-  function drawEggTo(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: number) {
-    const p = PALETTE[color]
-    c.save()
-    // Bóng đổ nhẹ.
-    c.fillStyle = 'rgb(0 0 0 / 18%)'
-    eggPath(c, x + r * 0.08, y + r * 0.1, r)
-    c.fill()
-    eggPath(c, x, y, r)
-    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.15)
-    g.addColorStop(0, p.light)
-    g.addColorStop(0.45, p.base)
-    g.addColorStop(1, p.dark)
-    c.fillStyle = g
-    c.fill()
-    c.clip()
-    // Hoa văn riêng cho từng màu.
-    c.fillStyle = p.mark
-    c.strokeStyle = p.mark
-    c.globalAlpha = 0.85
-    if (color === 0) {
-      // Chấm bi.
-      for (const [dx, dy, s] of [[-0.35, -0.3, 0.14], [0.3, -0.05, 0.17], [-0.15, 0.35, 0.15], [0.4, 0.5, 0.1], [-0.55, 0.15, 0.1], [0.1, -0.6, 0.1]]) {
-        c.beginPath()
-        c.arc(x + dx * r, y + dy * r, s * r, 0, Math.PI * 2)
-        c.fill()
-      }
-    } else if (color === 1) {
-      // Dải sóng ngang.
-      c.lineWidth = r * 0.16
-      c.lineCap = 'round'
-      for (const dy of [-0.15, 0.3]) {
-        c.beginPath()
-        for (let i = 0; i <= 8; i++) {
-          const xx = x - r + (i * r * 2) / 8
-          const yy = y + dy * r + (i % 2 ? -1 : 1) * r * 0.12
-          if (i === 0) c.moveTo(xx, yy)
-          else c.lineTo(xx, yy)
-        }
-        c.stroke()
-      }
-    } else if (color === 2) {
-      // Sọc chéo.
-      c.lineWidth = r * 0.14
-      for (let i = -3; i <= 3; i++) {
-        c.beginPath()
-        c.moveTo(x + i * r * 0.42 - r, y + r)
-        c.lineTo(x + i * r * 0.42 + r, y - r)
-        c.stroke()
-      }
-    } else if (color === 3) {
-      star(c, x - r * 0.25, y - r * 0.15, r * 0.3)
-      star(c, x + r * 0.35, y + r * 0.35, r * 0.22)
-      star(c, x - r * 0.2, y + r * 0.6, r * 0.16)
-    } else {
-      heart(c, x, y + r * 0.05, r * 0.36)
-      heart(c, x - r * 0.48, y - r * 0.5, r * 0.18)
-      heart(c, x + r * 0.5, y + r * 0.6, r * 0.16)
+  // Vẽ lặp ba lần lệch một vòng để hình ở mép trái/phải nối liền khi quấn quanh quả trứng.
+  const wrap = (f: (dx: number) => void) => [-W, 0, W].forEach(f)
+  if (color === 0) {
+    const dots = [[40, 70, 20], [140, 150, 26], [230, 60, 18], [320, 170, 22], [410, 90, 24], [480, 190, 16], [90, 210, 14], [270, 120, 14], [370, 40, 12], [190, 230, 12]]
+    wrap((dx) => dots.forEach(([x, y, r]) => (c.beginPath(), c.arc(x + dx, y, r, 0, Math.PI * 2), c.fill())))
+  } else if (color === 1) {
+    c.lineWidth = 18
+    c.lineJoin = 'round'
+    for (const y of [105, 165]) {
+      c.beginPath()
+      for (let i = 0; i <= 16; i++) c.lineTo((i * W) / 16, y + (i % 2 ? -16 : 16))
+      c.stroke()
     }
-    c.restore()
-    // Vệt sáng.
-    c.save()
-    c.fillStyle = 'rgb(255 255 255 / 55%)'
-    c.beginPath()
-    c.ellipse(x - r * 0.32, y - r * 0.45, r * 0.16, r * 0.28, -0.5, 0, Math.PI * 2)
-    c.fill()
-    c.strokeStyle = 'rgb(0 0 0 / 20%)'
-    c.lineWidth = Math.max(1, r * 0.05)
-    eggPath(c, x, y, r)
-    c.stroke()
-    c.restore()
+  } else if (color === 2) {
+    c.lineWidth = 22
+    for (let i = -6; i <= 12; i++) {
+      c.beginPath()
+      c.moveTo(i * 64, H + 10)
+      c.lineTo(i * 64 + 180, -10)
+      c.stroke()
+    }
+  } else if (color === 3) {
+    const stars = [[60, 90, 34], [190, 160, 28], [310, 80, 32], [440, 170, 30], [120, 210, 18], [380, 220, 16], [250, 40, 16]]
+    wrap((dx) => stars.forEach(([x, y, r]) => star(x + dx, y, r)))
+  } else {
+    const hearts = [[70, 110, 32], [200, 170, 26], [320, 90, 30], [450, 170, 28], [140, 40, 16], [390, 230, 16], [260, 230, 14]]
+    wrap((dx) => hearts.forEach(([x, y, r]) => heart(x + dx, y, r)))
+  }
+  tex.update()
+  // Khối tiện có u chạy dọc đường viền, v chạy vòng quanh: xoay ảnh 90° cho đúng chiều đã vẽ.
+  tex.wAng = Math.PI / 2
+  tex.wrapU = Texture.WRAP_ADDRESSMODE
+  tex.wrapV = Texture.WRAP_ADDRESSMODE
+  return tex
+}
+
+/** Đường viền quả trứng để tiện (lathe), từ t0 tới t1 (0 = đáy, π = đỉnh). Cao 2 (y từ -1 tới 1), đáy to hơn đỉnh. */
+function eggProfile(t0: number, t1: number, n: number): Vector3[] {
+  const pts: Vector3[] = []
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + ((t1 - t0) * i) / n
+    const r = 0.86 * Math.sin(t) * (1 + 0.14 * Math.cos(t))
+    pts.push(new Vector3(Math.max(r, 0.0001), -Math.cos(t), 0))
+  }
+  return pts
+}
+
+export async function createEggScene(canvas: HTMLCanvasElement, events: EggSceneEvents, getInsets: () => Insets): Promise<EggHandle> {
+  const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false }, false)
+  try {
+    return await buildScene(engine, canvas, events, getInsets)
+  } catch (e) {
+    engine.dispose()
+    throw e
+  }
+}
+
+async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: EggSceneEvents, getInsets: () => Insets): Promise<EggHandle> {
+  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5))
+  events.onStage?.('scene')
+
+  const board = new EggBoard(events, getInsets)
+  const scene = new Scene(engine)
+  scene.clearColor = new Color4(0.62, 0.8, 0.95, 1)
+  scene.skipPointerMovePicking = true
+
+  // Ánh sáng ảnh trời thật (IBL) và màu kiểu phim (ACES).
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${SKY}/sky.env`, scene)
+  scene.environmentIntensity = 0.9
+  const ip = scene.imageProcessingConfiguration
+  ip.toneMappingEnabled = true
+  ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
+  ip.exposure = 1.15
+  ip.contrast = 1.1
+
+  // Camera nhìn thẳng vào mặt phẳng z = 0, 1 đơn vị = 1 px CSS. Toạ độ thế giới: x = px - W/2, y = H/2 - py.
+  const camera = new FreeCamera('cam', new Vector3(0, 0, -3000), scene)
+  camera.mode = Camera.ORTHOGRAPHIC_CAMERA
+  camera.setTarget(new Vector3(0, 0, 0))
+  camera.minZ = 1
+  camera.maxZ = 8000
+  camera.inputs.clear()
+
+  const sun = new DirectionalLight('sun', new Vector3(0.45, -0.7, 0.55), scene)
+  sun.position = new Vector3(-900, 1400, -1500)
+  sun.intensity = 2.2
+  const fill = new HemisphericLight('fill', new Vector3(0, 1, -0.4), scene)
+  fill.intensity = 0.35
+  fill.groundColor = new Color3(0.5, 0.6, 0.45)
+  const shadows = new ShadowGenerator(1024, sun)
+  shadows.usePoissonSampling = true
+  shadows.bias = 0.002
+  shadows.setDarkness(0.55)
+
+  // ---------- Vật liệu ----------
+  const pbr = (name: string, hex: string, rough = 0.6) => {
+    const m = new PBRMaterial(name, scene)
+    m.albedoColor = Color3.FromHexString(hex).toLinearSpace()
+    m.metallic = 0
+    m.roughness = rough
+    return m
+  }
+  const glow = (name: string, hex: string) => {
+    const m = new StandardMaterial(name, scene)
+    m.disableLighting = true
+    m.emissiveColor = Color3.FromHexString(hex)
+    return m
   }
 
-  function drawChickTo(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
-    c.save()
-    // Cánh.
-    c.fillStyle = '#ffc928'
-    c.beginPath()
-    c.ellipse(x - r * 0.75, y + r * 0.1, r * 0.35, r * 0.22, -0.6, 0, Math.PI * 2)
-    c.ellipse(x + r * 0.75, y + r * 0.1, r * 0.35, r * 0.22, 0.6, 0, Math.PI * 2)
-    c.fill()
-    // Thân tròn.
-    const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r)
-    g.addColorStop(0, '#fff7b0')
-    g.addColorStop(1, '#ffd23f')
-    c.fillStyle = g
-    c.beginPath()
-    c.arc(x, y, r * 0.8, 0, Math.PI * 2)
-    c.fill()
-    // Túm lông trên đầu.
-    c.strokeStyle = '#f2b400'
-    c.lineWidth = r * 0.1
-    c.lineCap = 'round'
-    c.beginPath()
-    c.moveTo(x, y - r * 0.75)
-    c.quadraticCurveTo(x + r * 0.1, y - r * 1.05, x + r * 0.25, y - r * 0.95)
-    c.stroke()
-    // Mắt, má, mỏ.
-    c.fillStyle = '#2b2d42'
-    c.beginPath()
-    c.arc(x - r * 0.28, y - r * 0.15, r * 0.11, 0, Math.PI * 2)
-    c.arc(x + r * 0.28, y - r * 0.15, r * 0.11, 0, Math.PI * 2)
-    c.fill()
-    c.fillStyle = '#fff'
-    c.beginPath()
-    c.arc(x - r * 0.25, y - r * 0.19, r * 0.04, 0, Math.PI * 2)
-    c.arc(x + r * 0.31, y - r * 0.19, r * 0.04, 0, Math.PI * 2)
-    c.fill()
-    c.fillStyle = 'rgb(255 120 120 / 55%)'
-    c.beginPath()
-    c.arc(x - r * 0.48, y + r * 0.1, r * 0.12, 0, Math.PI * 2)
-    c.arc(x + r * 0.48, y + r * 0.1, r * 0.12, 0, Math.PI * 2)
-    c.fill()
-    c.fillStyle = '#ff8a00'
-    c.beginPath()
-    c.moveTo(x - r * 0.14, y + r * 0.02)
-    c.lineTo(x + r * 0.14, y + r * 0.02)
-    c.lineTo(x, y + r * 0.22)
-    c.closePath()
-    c.fill()
-    c.restore()
-  }
+  const woodMat = new PBRMaterial('wood', scene)
+  woodMat.albedoTexture = new Texture(`${SKY}/wood-color.jpg`, scene)
+  woodMat.bumpTexture = new Texture(`${SKY}/wood-normal.jpg`, scene)
+  woodMat.albedoColor = new Color3(0.85, 0.6, 0.38)
+  woodMat.metallic = 0
+  woodMat.roughness = 0.65
 
-  function makeSprites() {
-    const size = Math.ceil(R * 2.4 * dpr)
-    eggSprites = PALETTE.map((_, i) => {
-      const cv = document.createElement('canvas')
-      cv.width = size
-      cv.height = size
-      const c = cv.getContext('2d')!
-      c.scale(dpr, dpr)
-      drawEggTo(c, (R * 2.4) / 2, (R * 2.4) / 2, R * 0.96, i)
-      return cv
+  const grassTex = new Texture(`${SKY}/grass-color.jpg`, scene)
+  const grassMat = new PBRMaterial('grass', scene)
+  grassMat.albedoTexture = grassTex
+  grassMat.albedoColor = new Color3(1.05, 1.3, 0.75)
+  grassMat.metallic = 0
+  grassMat.roughness = 1
+  const grassMat2 = grassMat.clone('grass2')
+  grassMat2.albedoColor = new Color3(0.85, 1.15, 0.65)
+
+  // ---------- Nền: ảnh trời, đồi cỏ, bụi cây ----------
+  const skyTex = new Texture(`${SKY}/sky.jpg`, scene)
+  skyTex.wrapU = Texture.WRAP_ADDRESSMODE
+  const skyMat = new StandardMaterial('skyMat', scene)
+  skyMat.disableLighting = true
+  skyMat.emissiveTexture = skyTex
+  skyMat.diffuseColor = Color3.Black()
+  const skyPlane = CreatePlane('sky', { size: 1 }, scene)
+  skyPlane.material = skyMat
+  skyPlane.position.z = 4000
+
+  const hillBack = CreateDisc('hillBack', { radius: 1, tessellation: 64 }, scene)
+  hillBack.material = grassMat2
+  hillBack.position.z = 3000
+  const hillFront = CreateDisc('hillFront', { radius: 1, tessellation: 64 }, scene)
+  hillFront.material = grassMat
+  hillFront.position.z = 2000
+
+  // Khung bảng: tấm kính mờ phía sau lưới (nhận bóng trứng), hai cột gỗ hai bên (chỗ trứng nảy), thanh gỗ trên trần.
+  const root = new TransformNode('board', scene)
+  const panelMat = new PBRMaterial('panel', scene)
+  panelMat.albedoColor = new Color3(1, 1, 1)
+  panelMat.alpha = 0.28
+  panelMat.metallic = 0
+  panelMat.roughness = 1
+  const panel = CreatePlane('panel', { size: 1 }, scene)
+  panel.material = panelMat
+  panel.receiveShadows = true
+  panel.parent = root
+  const postL = CreateBox('postL', { size: 1 }, scene)
+  const postR = CreateBox('postR', { size: 1 }, scene)
+  const beam = CreateBox('beam', { size: 1 }, scene)
+  for (const m of [postL, postR, beam]) {
+    m.material = woodMat
+    m.parent = root
+  }
+  const leafMat = pbr('leaf', '#43a047', 0.55)
+  const leafBase = CreateSphere('leaf', { diameter: 1, segments: 8 }, scene)
+  leafBase.material = leafMat
+  leafBase.setEnabled(false)
+  const leaves = new Pool<InstancedMesh>(() => {
+    const m = leafBase.createInstance('leafI')
+    m.parent = root
+    return m
+  })
+  // Vạch đỏ: trứng chạm vạch là thua. Trứng tới gần thì vạch nhấp nháy.
+  const dashMat = glow('dash', '#e53935')
+  dashMat.alpha = 0.7
+  const dashBase = CreateBox('dash', { size: 1 }, scene)
+  dashBase.material = dashMat
+  dashBase.setEnabled(false)
+  const dashes = new Pool<InstancedMesh>(() => {
+    const m = dashBase.createInstance('dashI')
+    m.parent = root
+    return m
+  })
+
+  // ---------- Trứng ----------
+  const eggMats = PALETTE.map((_, i) => {
+    const m = new PBRMaterial(`egg${i}`, scene)
+    m.albedoTexture = patternTexture(scene, i)
+    m.metallic = 0
+    m.roughness = 0.38
+    m.clearCoat.isEnabled = true
+    m.clearCoat.intensity = 0.7
+    m.clearCoat.roughness = 0.08
+    return m
+  })
+  const eggShape = eggProfile(0, Math.PI, 28)
+  const makeLathe = (name: string, shape: Vector3[], mat: PBRMaterial, sideOrientation = Mesh.FRONTSIDE) => {
+    const m = CreateLathe(name, { shape, tessellation: 36, sideOrientation }, scene)
+    m.material = mat
+    m.setEnabled(false)
+    m.isPickable = false
+    return m
+  }
+  const eggBases = eggMats.map((m, i) => makeLathe(`egg${i}`, eggShape, m))
+  for (const b of eggBases) shadows.addShadowCaster(b, true)
+  const eggPools = eggBases.map((b) => new Pool<InstancedMesh>(() => {
+    const m = b.createInstance('eggI')
+    m.parent = root
+    return m
+  }))
+  const topBases = eggMats.map((m, i) => makeLathe(`eggTop${i}`, eggProfile(Math.PI * 0.48, Math.PI, 16), m, Mesh.DOUBLESIDE))
+  const botBases = eggMats.map((m, i) => makeLathe(`eggBot${i}`, eggProfile(0, Math.PI * 0.52, 16), m, Mesh.DOUBLESIDE))
+  const topPools = topBases.map((b) => new Pool<InstancedMesh>(() => {
+    const m = b.createInstance('topI')
+    m.parent = root
+    return m
+  }))
+  const botPools = botBases.map((b) => new Pool<InstancedMesh>(() => {
+    const m = b.createInstance('botI')
+    m.parent = root
+    return m
+  }))
+  const dotMats = PALETTE.map((p, i) => {
+    const m = pbr(`dot${i}`, p.base, 0.3)
+    m.emissiveColor = Color3.FromHexString(p.base).scale(0.35)
+    return m
+  })
+  const dotPools = dotMats.map((mat) => {
+    const b = CreateSphere('dot', { diameter: 1, segments: 10 }, scene)
+    b.material = mat
+    b.setEnabled(false)
+    return new Pool<InstancedMesh>(() => {
+      const m = b.createInstance('dotI')
+      m.parent = root
+      return m
     })
-    const cv = document.createElement('canvas')
-    cv.width = size
-    cv.height = size
-    const c = cv.getContext('2d')!
-    c.scale(dpr, dpr)
-    drawChickTo(c, (R * 2.4) / 2, (R * 2.4) / 2, R * 0.8)
-    chickSprite = cv
-  }
+  })
 
-  function drawSprite(sp: HTMLCanvasElement | null, x: number, y: number, scale = 1, rot = 0, alpha = 1) {
-    if (!sp) return
-    const s = R * 2.4 * scale
-    ctx.save()
-    ctx.globalAlpha = alpha
-    ctx.translate(x, y)
-    if (rot) ctx.rotate(rot)
-    ctx.drawImage(sp, -s / 2, -s / 2, s, s)
-    ctx.restore()
-  }
-
-  // ---------- Lưới tổ ong ----------
-  const shifted = (r: number) => (r + parity) % 2 === 1
-  const rowLen = (r: number) => (shifted(r) ? COLS - 1 : COLS)
-  const cellX = (r: number, c: number) => left + R + c * 2 * R + (shifted(r) ? R : 0)
-  const cellY = (r: number) => top + R + r * rowH - slide * rowH
-
-  function at(r: number, c: number): Cell {
-    if (r < 0 || r >= grid.length || c < 0 || c >= rowLen(r)) return null
-    return grid[r][c]
-  }
-
-  function neighbors(r: number, c: number): [number, number][] {
-    const d = shifted(r) ? 1 : 0
-    const out: [number, number][] = [
-      [r, c - 1],
-      [r, c + 1],
-      [r - 1, c - 1 + d],
-      [r - 1, c + d],
-      [r + 1, c - 1 + d],
-      [r + 1, c + d],
-    ]
-    return out.filter(([rr, cc]) => rr >= 0 && cc >= 0 && cc < rowLen(rr))
-  }
-
-  function ensureRow(r: number) {
-    while (grid.length <= r) grid.push(Array(COLS).fill(null))
-  }
-
-  function colorsLeft(): number[] {
-    const set = new Set<number>()
-    for (const row of grid) for (const v of row) if (v !== null) set.add(v)
-    return [...set]
-  }
-
-  function pickColor(): number {
-    const remain = colorsLeft()
-    return remain.length ? remain[rand(remain.length)] : rand(level.colors)
-  }
-
-  /** Một hàng trứng ngẫu nhiên, hay lặp màu ô bên cạnh để có nhiều cụm dễ bắn. */
-  function randomRow(r: number, below?: Cell[]): Cell[] {
-    const row: Cell[] = Array(COLS).fill(null)
-    for (let c = 0; c < rowLen(r); c++) {
-      if (c > 0 && Math.random() < 0.45) row[c] = row[c - 1]
-      else if (below && below[c] != null && Math.random() < 0.35) row[c] = below[c]
-      else row[c] = rand(level.colors)
+  // ---------- Gà con (khối tròn bo mềm, gom vào một nút để nhân bản) ----------
+  const yellow = pbr('chick', '#ffd23f', 0.5)
+  yellow.clearCoat.isEnabled = true
+  yellow.clearCoat.intensity = 0.3
+  const dark = pbr('eye', '#22232f', 0.2)
+  const orange = pbr('beak', '#ff8a00', 0.45)
+  const pink = pbr('cheek', '#ff9a9a', 0.7)
+  const white = pbr('white', '#ffffff', 0.25)
+  const chickTpl = new TransformNode('chickTpl', scene)
+  {
+    const add = (m: Mesh, mat: PBRMaterial, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      m.material = mat
+      m.position.set(x, y, z)
+      m.scaling.set(sx, sy, sz)
+      m.parent = chickTpl
+      m.isPickable = false
+      return m
     }
-    return row
+    add(CreateSphere('cBody', { diameter: 1.5, segments: 16 }, scene), yellow, 0, 0, 0)
+    add(CreateSphere('cWingL', { diameter: 0.7, segments: 10 }, scene), yellow, -0.72, -0.05, 0.05, 1, 0.55, 0.6).rotation.z = -0.6
+    add(CreateSphere('cWingR', { diameter: 0.7, segments: 10 }, scene), yellow, 0.72, -0.05, 0.05, 1, 0.55, 0.6).rotation.z = 0.6
+    add(CreateSphere('cEyeL', { diameter: 0.2, segments: 8 }, scene), dark, -0.26, 0.15, -0.66)
+    add(CreateSphere('cEyeR', { diameter: 0.2, segments: 8 }, scene), dark, 0.26, 0.15, -0.66)
+    add(CreateSphere('cCheekL', { diameter: 0.22, segments: 8 }, scene), pink, -0.46, -0.08, -0.55, 1, 0.6, 0.4)
+    add(CreateSphere('cCheekR', { diameter: 0.22, segments: 8 }, scene), pink, 0.46, -0.08, -0.55, 1, 0.6, 0.4)
+    const beak = add(CreateCylinder('cBeak', { diameterTop: 0, diameterBottom: 0.26, height: 0.3, tessellation: 12 }, scene), orange, 0, -0.04, -0.78)
+    beak.rotation.x = -Math.PI / 2
+    add(CreateSphere('cTuft', { diameter: 0.25, segments: 8 }, scene), yellow, 0.06, 0.78, 0, 0.8, 1.4, 0.8).rotation.z = -0.4
+  }
+  chickTpl.setEnabled(false)
+  const chicks = new Pool<TransformNode>(() => {
+    const n = chickTpl.instantiateHierarchy(root, undefined, (src, clone) => {
+      clone.name = src.name + 'I'
+    })!
+    return n
+  })
+
+  // ---------- Bạn chim, tổ, mũi tên ngắm ----------
+  const teal = pbr('bird', '#16b3a8', 0.4)
+  teal.clearCoat.isEnabled = true
+  teal.clearCoat.intensity = 0.5
+  const tealDark = pbr('birdDark', '#0f8a82', 0.5)
+  const cream = pbr('belly', '#fff1d0', 0.7)
+  const bird = new TransformNode('bird', scene)
+  bird.parent = root
+  const pupils: Mesh[] = []
+  const birdWing = CreateSphere('bWing', { diameter: 0.8, segments: 12 }, scene)
+  {
+    const add = (m: Mesh, mat: PBRMaterial, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      m.material = mat
+      m.position.set(x, y, z)
+      m.scaling.set(sx, sy, sz)
+      m.parent = bird
+      m.isPickable = false
+      shadows.addShadowCaster(m)
+      return m
+    }
+    add(CreateSphere('bTail', { diameter: 0.9, segments: 12 }, scene), tealDark, -0.95, 0.15, 0.3, 1, 0.45, 0.6).rotation.z = 0.6
+    add(CreateSphere('bBody', { diameter: 2.1, segments: 24 }, scene), teal, 0, 0, 0)
+    add(CreateSphere('bBelly', { diameter: 1.3, segments: 16 }, scene), cream, 0, -0.4, -0.55, 1, 0.75, 0.6)
+    add(birdWing, tealDark, 0.85, -0.1, 0, 0.9, 0.55, 0.6)
+    for (const ex of [-0.32, 0.32]) {
+      add(CreateSphere('bEye', { diameter: 0.5, segments: 12 }, scene), white, ex, 0.3, -0.82, 1, 1, 0.5)
+      pupils.push(add(CreateSphere('bPupil', { diameter: 0.25, segments: 10 }, scene), dark, ex, 0.3, -0.98))
+    }
+    const beak = add(CreateCylinder('bBeak', { diameterTop: 0, diameterBottom: 0.36, height: 0.36, tessellation: 12 }, scene), orange, 0, 0.0, -1.05)
+    beak.rotation.x = -Math.PI / 2
+    beak.rotation.z = Math.PI
+    add(CreateSphere('bTuft', { diameter: 0.4, segments: 10 }, scene), tealDark, 0.1, 1.05, 0, 0.7, 1.3, 0.7).rotation.z = -0.35
   }
 
-  function newBoard(lv: EggLevel) {
-    level = lv
-    parity = 0
-    grid = []
-    for (let r = 0; r < level.rows; r++) {
-      const row = randomRow(r, grid[r - 1] ?? undefined)
-      grid.push(row)
+  const strawMat = pbr('straw', '#b9844a', 0.85)
+  strawMat.albedoTexture = new Texture(`${SKY}/wood-color.jpg`, scene)
+  strawMat.bumpTexture = new Texture(`${SKY}/wood-normal.jpg`, scene)
+  const makeNest = (name: string) => {
+    const n = CreateTorus(name, { diameter: 1.9, thickness: 0.55, tessellation: 28 }, scene)
+    n.material = strawMat
+    n.rotation.x = -1.15
+    n.parent = root
+    return n
+  }
+  const nest = makeNest('nest')
+  const nestNext = makeNest('nestNext')
+
+  const arrow = new TransformNode('arrow', scene)
+  arrow.parent = root
+  {
+    const shaft = CreateCylinder('aShaft', { diameter: 0.22, height: 0.55, tessellation: 12 }, scene)
+    shaft.position.y = 1.4
+    const head = CreateCylinder('aHead', { diameterTop: 0, diameterBottom: 0.62, height: 0.5, tessellation: 16 }, scene)
+    head.position.y = 1.9
+    for (const m of [shaft, head]) {
+      m.material = white
+      m.parent = arrow
     }
-    misses = 0
-    shot = null
-    pops = []
-    falls = []
-    chicks = []
-    slide = 0
-    over = false
-    current = pickColor()
-    next = pickColor()
+  }
+  // Mũi tên vòng gợi ý chạm tổ để đổi quả.
+  const swapIcon = new TransformNode('swap', scene)
+  swapIcon.parent = root
+  {
+    const path: Vector3[] = []
+    for (let i = 0; i <= 16; i++) {
+      const a = Math.PI * (0.15 + (0.75 * i) / 16)
+      path.push(new Vector3(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0))
+    }
+    const tube = CreateTube('swapArc', { path, radius: 0.07, tessellation: 10, cap: Mesh.CAP_ALL }, scene)
+    const tip = CreateCylinder('swapTip', { diameterTop: 0, diameterBottom: 0.3, height: 0.3, tessellation: 12 }, scene)
+    tip.position.set(Math.cos(Math.PI * 0.15) * 0.5, Math.sin(Math.PI * 0.15) * 0.5 - 0.08, 0)
+    tip.rotation.z = Math.PI
+    for (const m of [tube, tip]) {
+      m.material = white
+      m.parent = swapIcon
+    }
   }
 
-  /** Thêm một hàng mới ở trên, cả lưới trượt xuống một hàng. */
-  function addRow() {
-    parity = 1 - parity
-    grid.unshift(Array(COLS).fill(null))
-    const colors = colorsLeft()
-    const pool = colors.length ? colors : [rand(level.colors)]
-    const row = grid[0]
-    for (let c = 0; c < rowLen(0); c++) {
-      row[c] = c > 0 && Math.random() < 0.4 ? row[c - 1] : pool[rand(pool.length)]
+  // ---------- Mô hình cây cối (Quaternius, CC0) ----------
+  registerBuiltInLoaders()
+  type Prop = { node: TransformNode; h: number }
+  const props: Record<string, Prop | null> = { bush1: null, bush2: null, tree1: null }
+  const loadProp = async (file: string) => {
+    try {
+      const c = await LoadAssetContainerAsync(`${MODELS}/${file}.glb`, scene, { pluginExtension: '.glb' })
+      c.addAllToScene()
+      const top = c.meshes[0]
+      const { min, max } = top.getHierarchyBoundingVectors(true)
+      const node = new TransformNode(file, scene)
+      top.parent = node
+      top.position.subtractInPlace(new Vector3((min.x + max.x) / 2, min.y, (min.z + max.z) / 2))
+      for (const m of c.meshes) m.isPickable = false
+      props[file] = { node, h: max.y - min.y }
+      relayout()
+    } catch (e) {
+      // Không tải được mô hình: vẫn chơi được, chỉ thiếu cây cối.
+      console.warn('Eggs: không tải được', file, e)
     }
-    slide = 1
-    sfxBump()
   }
-
-  function lowestRow(): number {
-    for (let r = grid.length - 1; r >= 0; r--) if (grid[r].some((v) => v !== null)) return r
-    return -1
-  }
-
-  /** Ô trống gần điểm (x, y) nhất mà trứng dính vào được (hàng 0, hoặc cạnh một quả). */
-  function nearestEmpty(x: number, y: number): [number, number] | null {
-    let best: [number, number] | null = null
-    let bestD = Infinity
-    const maxR = Math.min(lowestRow() + 2, DEAD_ROW + 1)
-    for (let r = 0; r <= maxR; r++) {
-      for (let c = 0; c < rowLen(r); c++) {
-        if (at(r, c) !== null) continue
-        if (r > 0 && !neighbors(r, c).some(([rr, cc]) => at(rr, cc) !== null)) continue
-        const d = (cellX(r, c) - x) ** 2 + (cellY(r) - y) ** 2
-        if (d < bestD) {
-          bestD = d
-          best = [r, c]
-        }
-      }
-    }
-    return best
-  }
-
-  function group(r0: number, c0: number, sameColor: boolean): [number, number][] {
-    const color = at(r0, c0)
-    const seen = new Set<string>([`${r0},${c0}`])
-    const stack: [number, number][] = [[r0, c0]]
-    const out: [number, number][] = []
-    while (stack.length) {
-      const [r, c] = stack.pop()!
-      out.push([r, c])
-      for (const [rr, cc] of neighbors(r, c)) {
-        const v = at(rr, cc)
-        if (v === null || seen.has(`${rr},${cc}`)) continue
-        if (sameColor && v !== color) continue
-        seen.add(`${rr},${cc}`)
-        stack.push([rr, cc])
-      }
-    }
-    return out
-  }
-
-  /** Các quả không còn nối lên trần. */
-  function orphans(): [number, number][] {
-    const keep = new Set<string>()
-    for (let c = 0; c < rowLen(0); c++) {
-      if (at(0, c) === null || keep.has(`0,${c}`)) continue
-      for (const [r, cc] of group(0, c, false)) keep.add(`${r},${cc}`)
-    }
-    const out: [number, number][] = []
-    grid.forEach((row, r) =>
-      row.forEach((v, c) => {
-        if (v !== null && c < rowLen(r) && !keep.has(`${r},${c}`)) out.push([r, c])
-      }),
-    )
-    return out
-  }
-
-  function place(x: number, y: number, color: number) {
-    const cell = nearestEmpty(x, y)
-    if (!cell) return
-    const [r, c] = cell
-    ensureRow(r)
-    grid[r][c] = color
-    const same = group(r, c, true)
-    if (same.length >= 3) {
-      same.forEach(([rr, cc], i) => {
-        pops.push({ x: cellX(rr, cc), y: cellY(rr), color: grid[rr][cc]!, t: -i * 0.05, dir: Math.random() < 0.5 ? -1 : 1 })
-        grid[rr][cc] = null
-      })
-      const loose = orphans()
-      for (const [rr, cc] of loose) {
-        falls.push({
-          x: cellX(rr, cc),
-          y: cellY(rr),
-          vx: (Math.random() - 0.5) * R * 6,
-          vy: -R * (2 + Math.random() * 3),
-          color: grid[rr][cc]!,
-          rot: 0,
-          vr: (Math.random() - 0.5) * 6,
-          t: 0,
-        })
-        grid[rr][cc] = null
-      }
-      sfxPop()
-      sfxChirp(0.12)
-      events.onPop(same.length, loose.length)
-      // Dọn hàng trống ở cuối.
-      while (grid.length && grid[grid.length - 1].every((v) => v === null)) grid.pop()
-      if (lowestRow() < 0) {
-        over = true
-        window.setTimeout(() => events.onClear(), 900)
-        return
-      }
-    } else {
-      sfxBoing()
-      misses++
-      if (misses >= level.missesPerRow) {
-        misses = 0
-        addRow()
-      }
-    }
-    if (lowestRow() >= DEAD_ROW) {
-      over = true
-      shake = 1
-      window.setTimeout(() => events.onLose(), 900)
-      return
-    }
-    current = next
-    next = pickColor()
-    // Màu kế tiếp đã hết trên lưới (vừa bắn vỡ hết) thì đổi sang màu còn lại.
-    const remain = colorsLeft()
-    if (remain.length && !remain.includes(current)) current = pickColor()
-  }
+  const propsReady = Promise.all(Object.keys(props).map(loadProp))
 
   // ---------- Bố cục ----------
-  function layout() {
+  let W = 1
+  let H = 1
+  const wx = (x: number) => x - W / 2
+  const wy = (y: number) => H / 2 - y
+
+  function placeProp(p: Prop | null, x: number, y: number, h: number, z: number, flip = false) {
+    if (!p) return
+    const s = h / p.h
+    p.node.scaling.set(flip ? -s : s, s, s)
+    p.node.position.set(wx(x), wy(y), z)
+    p.node.rotation.y = flip ? 0.4 : -0.4
+  }
+
+  function relayout() {
     const rect = canvas.getBoundingClientRect()
-    W = rect.width
-    H = rect.height
-    dpr = Math.min(window.devicePixelRatio || 1, 2)
-    canvas.width = Math.round(W * dpr)
-    canvas.height = Math.round(H * dpr)
-    const ins = getInsets()
-    const padX = 10
-    const availW = W - ins.left - padX * 2
-    const bottomPad = Math.max(12, H * 0.02)
-    const availH = H - ins.top - bottomPad
-    // Cao: DEAD_ROW hàng trứng + chỗ cho bạn chim (khoảng 3,8 R).
-    R = Math.max(10, Math.min(availW / (2 * COLS), availH / ((DEAD_ROW - 1) * ROW_K + 2 + 3.8), 34))
-    rowH = R * ROW_K
-    const boardW = 2 * COLS * R
-    left = ins.left + padX + (availW - boardW) / 2
-    top = ins.top + 4
-    deadY = top + 2 * R + (DEAD_ROW - 1) * rowH + 2
-    shooterX = left + boardW / 2
-    shooterY = Math.min(H - bottomPad - R * 1.3, deadY + R * 2.4)
-    makeSprites()
-  }
+    W = Math.max(1, rect.width)
+    H = Math.max(1, rect.height)
+    board.layout(W, H)
+    const R = board.R
+    camera.orthoLeft = -W / 2
+    camera.orthoRight = W / 2
+    camera.orthoTop = H / 2
+    camera.orthoBottom = -H / 2
 
-  // ---------- Ngắm, bắn ----------
-  const MIN_A = (-Math.PI * 172) / 180
-  const MAX_A = (-Math.PI * 8) / 180
+    // Ảnh trời: lấy phần trên đường chân trời của ảnh 360°, giữ đúng tỉ lệ điểm ảnh.
+    skyPlane.scaling.set(W, H, 1)
+    skyTex.vScale = 0.42
+    skyTex.vOffset = 0.5
+    skyTex.uScale = (skyTex.vScale * W) / (2 * H)
+    skyTex.uOffset = 0.3
 
-  function setAim(px: number, py: number) {
-    let a = Math.atan2(py - shooterY, px - shooterX)
-    if (a > 0) a = px < shooterX ? MIN_A : MAX_A // chạm thấp hơn bạn chim: ngắm sát hai bên
-    aimAngle = Math.min(MAX_A, Math.max(MIN_A, a))
-  }
+    const hillY = board.shooterY - R * 0.6
+    hillBack.scaling.set(W * 0.9, R * 6, 1)
+    hillBack.position.set(wx(W * 0.2), wy(hillY + R * 4.2), 3000)
+    hillFront.scaling.set(W * 1.1, R * 6, 1)
+    hillFront.position.set(wx(W * 0.75), wy(hillY + R * 5.4), 2000)
+    grassTex.uScale = W / 110
+    grassTex.vScale = (R * 6) / 110
 
-  /** Mô phỏng đường bay để vẽ chấm ngắm; trả về các điểm. */
-  function tracePath(): { x: number; y: number }[] {
-    const pts: { x: number; y: number }[] = []
-    let x = shooterX
-    let y = shooterY
-    let vx = Math.cos(aimAngle)
-    let vy = Math.sin(aimAngle)
-    const step = R * 0.25
-    const maxLen = (shooterY - top) * 3 * level.guide
-    let len = 0
-    let sinceDot = 0
-    while (len < maxLen) {
-      x += vx * step
-      y += vy * step
-      len += step
-      if (x < left + R) {
-        x = 2 * (left + R) - x
-        vx = -vx
-      } else if (x > left + 2 * COLS * R - R) {
-        x = 2 * (left + 2 * COLS * R - R) - x
-        vx = -vx
-      }
-      if (y <= top + R || hits(x, y)) break
-      sinceDot += step
-      if (sinceDot >= R * 0.9) {
-        sinceDot = 0
-        pts.push({ x, y })
+    const x0 = board.left
+    const x1 = board.left + board.boardW
+    const top = board.top
+    const midY = (top + board.deadY) / 2
+    const h = board.deadY - top
+    panel.scaling.set(board.boardW, h + 12, 1)
+    panel.position.set(wx((x0 + x1) / 2), wy(midY), R * 1.15)
+    const postW = Math.max(8, R * 0.38)
+    postL.scaling.set(postW, h + 24, postW)
+    postL.position.set(wx(x0 - postW / 2), wy(midY + 6), 0)
+    postR.scaling.set(postW, h + 24, postW)
+    postR.position.set(wx(x1 + postW / 2), wy(midY + 6), 0)
+    beam.scaling.set(board.boardW + postW * 2.6, postW * 1.1, postW * 1.2)
+    beam.position.set(wx((x0 + x1) / 2), wy(top - postW * 0.4), 0)
+
+    // Lá dây leo trên hai cột.
+    leaves.begin()
+    for (const [x, side] of [[x0 - postW / 2, -1], [x1 + postW / 2, 1]] as const) {
+      let i = 0
+      for (let y = top + R * 0.7; y < board.deadY; y += R * 1.5, i++) {
+        const l = leaves.get()
+        const s = i % 2 ? 1 : -1
+        l.scaling.set(R * 0.55, R * 0.28, R * 0.18)
+        l.rotation.z = s * 0.5 * side
+        l.position.set(wx(x + s * postW * 0.7), wy(y), -postW * 0.4)
       }
     }
-    return pts
-  }
+    leaves.end()
 
-  function hits(x: number, y: number): boolean {
-    const r0 = Math.max(0, Math.floor((y - top) / rowH) - 1)
-    const r1 = Math.min(grid.length - 1, r0 + 3)
-    const lim = (R * 1.7) ** 2
-    for (let r = r0; r <= r1; r++) {
-      for (let c = 0; c < rowLen(r); c++) {
-        if (grid[r][c] === null) continue
-        if ((cellX(r, c) - x) ** 2 + (cellY(r) - y) ** 2 < lim) return true
-      }
+    // Vạch đỏ nét đứt.
+    dashes.begin()
+    const dashW = 12
+    for (let x = x0 + 4; x < x1 - 4; x += dashW + 8) {
+      const d = dashes.get()
+      d.scaling.set(Math.min(dashW, x1 - 4 - x), 3, 2)
+      d.position.set(wx(x + dashW / 2), wy(board.deadY), -2)
     }
-    return false
+    dashes.end()
+
+    bird.scaling.setAll(R * 1.0)
+    bird.position.set(wx(board.shooterX - R * 2.6), wy(board.shooterY + R * 0.15), -R)
+    nest.scaling.setAll(R)
+    nest.position.set(wx(board.shooterX), wy(board.shooterY + R * 0.6), -R * 0.3)
+    nestNext.scaling.setAll(R * 0.7)
+    nestNext.position.set(wx(board.nextX), wy(board.shooterY + R * 0.65), -R * 0.3)
+    arrow.scaling.setAll(R)
+    arrow.position.set(wx(board.shooterX), wy(board.shooterY), -R * 0.5)
+    swapIcon.scaling.setAll(R)
+    swapIcon.position.set(wx(board.shooterX + R * 1.35), wy(board.shooterY - R * 0.95), -R)
+
+    // Bụi cây hai góc dưới, cây to bên cạnh bảng khi màn rộng còn chỗ.
+    const groundY = board.shooterY + R * 1.6
+    placeProp(props.bush1, R * 1.4, Math.min(H, groundY + R * 0.6), R * 2.2, 1500)
+    placeProp(props.bush2, W - R * 1.5, Math.min(H, groundY + R * 0.4), R * 2.6, 1500, true)
+    const side = Math.min(x0, W - x1)
+    if (props.tree1) {
+      props.tree1.node.setEnabled(side > R * 4)
+      placeProp(props.tree1, W - side / 2, groundY - R * 0.6, Math.min(H * 0.55, R * 9), 2500)
+    }
   }
 
-  function fire() {
-    if (shot || over || !enabled || slide > 0) return
-    const speed = R * 34
-    shot = { x: shooterX, y: shooterY, vx: Math.cos(aimAngle) * speed, vy: Math.sin(aimAngle) * speed, color: current }
+  // ---------- Đồng bộ hình theo trạng thái mỗi khung hình ----------
+  function sync() {
+    const R = board.R
+    root.position.x = board.shake > 0 ? Math.sin(board.time * 60) * board.shake * 6 : 0
+    for (const p of [...eggPools, ...topPools, ...botPools, ...dotPools]) p.begin()
+    chicks.begin()
+    const eggAt = (color: number, x: number, y: number, s = 1, rot = 0, z = 0) => {
+      const e = eggPools[color].get()
+      e.scaling.setAll(R * 0.96 * s)
+      e.position.set(wx(x), wy(y), z)
+      e.rotation.set(0, 0, rot)
+      return e
+    }
+    for (const e of board.eggs()) eggAt(e.color, e.x, e.y, 1, e.wob)
+    for (const f of board.falls) eggAt(f.color, f.x, f.y, 1, f.rot, -R)
+    for (const p of board.pops) {
+      if (p.t < 0) {
+        eggAt(p.color, p.x, p.y)
+        continue
+      }
+      const k = Math.min(1, p.t / 0.9)
+      const s = R * 0.96 * (1 - k * 0.5)
+      const sep = k * R * 1.5
+      const t = topPools[p.color].get()
+      t.scaling.setAll(s)
+      t.position.set(wx(p.x - sep * 0.4 * p.dir), wy(p.y - sep), -R * 0.5)
+      t.rotation.set(0, 0, k * 1.3 * p.dir)
+      const b = botPools[p.color].get()
+      b.scaling.setAll(s)
+      b.position.set(wx(p.x + sep * 0.3 * p.dir), wy(p.y + sep * 1.2), -R * 0.5)
+      b.rotation.set(0, 0, -k * 0.8 * p.dir)
+    }
+    for (const ch of board.chicks) {
+      const n = chicks.get()
+      const s = R * (0.55 + Math.min(0.2, ch.t * 0.4))
+      n.scaling.setAll(s)
+      n.position.set(wx(ch.x), wy(ch.y), -R * 1.5)
+      n.rotation.set(0, ch.flip * 0.3, Math.sin(ch.t * 30) * 0.15)
+    }
+    if (board.shot) eggAt(board.shot.color, board.shot.x, board.shot.y, 1, 0, -R * 0.2)
+    const ready = !board.shot && !board.over
+    if (ready) eggAt(board.current, board.shooterX, board.shooterY - R * 0.1, 1 + board.swapAnim * 0.2, Math.sin(board.time * 2) * 0.05, -R * 0.5)
+    if (!board.over) eggAt(board.next, board.nextX, board.shooterY + R * 0.15, 0.7, 0, -R * 0.5)
+    const dots = board.aimDots()
+    dots.forEach((d, i) => {
+      const m = dotPools[board.current].get()
+      const k = 1 - i / (dots.length + 6)
+      m.scaling.setAll(R * (board.aiming ? 0.42 : 0.32) * k)
+      m.position.set(wx(d.x), wy(d.y), -R * 0.3)
+    })
+    for (const p of [...eggPools, ...topPools, ...botPools, ...dotPools]) p.end()
+    chicks.end()
+
+    // Mũi tên theo hướng ngắm; mắt bạn chim nhìn theo.
+    const dx = Math.cos(board.aimAngle)
+    const dy = -Math.sin(board.aimAngle)
+    arrow.rotation.z = Math.atan2(-dx, dy)
+    arrow.setEnabled(ready && board.enabled)
+    swapIcon.setEnabled(ready && board.enabled)
+    pupils.forEach((p, i) => {
+      p.position.x = (i ? 0.32 : -0.32) + dx * 0.09
+      p.position.y = 0.3 + dy * 0.09
+    })
+    bird.position.y = wy(board.shooterY + R * 0.15) + Math.sin(board.time * 3) * R * 0.05
+    birdWing.rotation.z = -0.5 + Math.sin(board.time * 6) * 0.15
+    dashMat.alpha = board.danger ? 0.5 + 0.5 * Math.sin(board.time * 8) : 0.6
   }
 
-  function swap() {
-    if (shot || over || !enabled) return
-    ;[current, next] = [next, current]
-    swapAnim = 1
-    sfxPop()
-  }
-
-  function local(e: PointerEvent) {
+  // ---------- Chạm ----------
+  const local = (e: PointerEvent) => {
     const rect = canvas.getBoundingClientRect()
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
-
   const onDown = (e: PointerEvent) => {
-    if (!enabled || over) return
     const p = local(e)
-    // Chạm vào tổ (quả đang bắn hoặc quả kế tiếp): đổi quả.
-    const nx = shooterX + R * 2.6
-    if ((p.x - shooterX) ** 2 + (p.y - shooterY) ** 2 < (R * 1.3) ** 2 || (p.x - nx) ** 2 + (p.y - shooterY) ** 2 < (R * 1.1) ** 2) {
-      swap()
-      return
-    }
-    aiming = true
-    canvas.setPointerCapture?.(e.pointerId)
-    setAim(p.x, p.y)
+    if (board.pointerDown(p.x, p.y)) canvas.setPointerCapture?.(e.pointerId)
   }
   const onMove = (e: PointerEvent) => {
-    if (!aiming) return
     const p = local(e)
-    setAim(p.x, p.y)
+    board.pointerMove(p.x, p.y)
   }
   const onUp = (e: PointerEvent) => {
-    if (!aiming) return
-    aiming = false
     const p = local(e)
-    setAim(p.x, p.y)
-    fire()
+    board.pointerUp(p.x, p.y)
   }
-  const onCancel = () => {
-    aiming = false
-  }
+  const onCancel = () => board.pointerCancel()
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onCancel)
 
-  // ---------- Cập nhật ----------
-  function update(dt: number) {
-    time += dt
-    if (slide > 0) slide = Math.max(0, slide - dt * 3)
-    if (shake > 0) shake = Math.max(0, shake - dt * 1.5)
-    if (swapAnim > 0) swapAnim = Math.max(0, swapAnim - dt * 5)
-    if (shot) {
-      const steps = Math.ceil((Math.hypot(shot.vx, shot.vy) * dt) / (R * 0.3))
-      const sdt = dt / steps
-      const minX = left + R
-      const maxX = left + 2 * COLS * R - R
-      for (let i = 0; i < steps && shot; i++) {
-        shot.x += shot.vx * sdt
-        shot.y += shot.vy * sdt
-        if (shot.x < minX) {
-          shot.x = 2 * minX - shot.x
-          shot.vx = -shot.vx
-        } else if (shot.x > maxX) {
-          shot.x = 2 * maxX - shot.x
-          shot.vx = -shot.vx
-        }
-        if (shot.y <= top + R || hits(shot.x, shot.y)) {
-          const s = shot
-          shot = null
-          place(s.x, Math.max(s.y, top + R), s.color)
-        }
-      }
-    }
-    for (const p of pops) p.t += dt
-    pops = pops.filter((p) => {
-      if (p.t >= 0.25 && p.t - dt < 0.25) {
-        chicks.push({ x: p.x, y: p.y, vx: p.dir * R * (1.5 + Math.random() * 1.5), vy: -R * 9, t: 0, flip: p.dir })
-      }
-      return p.t < 0.9
-    })
-    for (const f of falls) {
-      f.t += dt
-      f.vy += R * 40 * dt
-      f.x += f.vx * dt
-      f.y += f.vy * dt
-      f.rot += f.vr * dt
-    }
-    falls = falls.filter((f) => f.y < H + R * 2)
-    for (const ch of chicks) {
-      ch.t += dt
-      ch.vy += R * 6 * dt
-      if (ch.vy > -R * 3) ch.vy = -R * 3 // vỗ cánh bay lên mãi
-      ch.x += ch.vx * dt
-      ch.y += ch.vy * dt
-    }
-    chicks = chicks.filter((ch) => ch.y > -R * 3 && ch.t < 4)
-  }
-
-  // ---------- Vẽ ----------
-  function drawBackground() {
-    const sky = ctx.createLinearGradient(0, 0, 0, H)
-    sky.addColorStop(0, '#7cc8f5')
-    sky.addColorStop(0.6, '#c9ecff')
-    sky.addColorStop(1, '#e9f8ff')
-    ctx.fillStyle = sky
-    ctx.fillRect(0, 0, W, H)
-    // Mây trôi chậm.
-    ctx.fillStyle = 'rgb(255 255 255 / 75%)'
-    for (let i = 0; i < 4; i++) {
-      const cx = ((i * 0.31 * W + time * (8 + i * 3)) % (W + 200)) - 100
-      const cy = H * (0.18 + i * 0.13)
-      const s = 22 + i * 6
-      ctx.beginPath()
-      ctx.arc(cx, cy, s, 0, Math.PI * 2)
-      ctx.arc(cx + s, cy - s * 0.4, s * 1.1, 0, Math.PI * 2)
-      ctx.arc(cx + s * 2.1, cy, s * 0.9, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    // Đồi cỏ phía dưới.
-    const hillY = shooterY - R * 0.6
-    ctx.fillStyle = '#8fd46a'
-    ctx.beginPath()
-    ctx.moveTo(0, H)
-    ctx.lineTo(0, hillY + R)
-    ctx.quadraticCurveTo(W * 0.25, hillY - R * 1.2, W * 0.5, hillY + R * 0.2)
-    ctx.quadraticCurveTo(W * 0.78, hillY + R * 1.4, W, hillY - R * 0.4)
-    ctx.lineTo(W, H)
-    ctx.fill()
-    ctx.fillStyle = '#6cbf4a'
-    ctx.beginPath()
-    ctx.moveTo(0, H)
-    ctx.lineTo(0, hillY + R * 1.8)
-    ctx.quadraticCurveTo(W * 0.5, hillY + R * 0.6, W, hillY + R * 1.6)
-    ctx.lineTo(W, H)
-    ctx.fill()
-  }
-
-  function drawWalls() {
-    const x0 = left
-    const x1 = left + 2 * COLS * R
-    // Hai hàng rào gỗ hai bên: chỗ trứng nảy.
-    ctx.save()
-    ctx.fillStyle = 'rgb(255 255 255 / 22%)'
-    ctx.fillRect(x0, top, x1 - x0, deadY - top)
-    for (const x of [x0, x1]) {
-      const g = ctx.createLinearGradient(x - 5, 0, x + 5, 0)
-      g.addColorStop(0, '#a0703f')
-      g.addColorStop(0.5, '#d9a066')
-      g.addColorStop(1, '#8a5a2b')
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.roundRect(x - 5, top - 6, 10, deadY - top + 12, 5)
-      ctx.fill()
-      // Lá dây leo.
-      ctx.fillStyle = '#4caf50'
-      for (let y = top + R * 0.6; y < deadY; y += R * 1.6) {
-        ctx.beginPath()
-        ctx.ellipse(x + (Math.round(y / R) % 2 ? 6 : -6), y, 7, 4, Math.round(y / R) % 2 ? 0.5 : -0.5, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-    // Thanh trần.
-    const g = ctx.createLinearGradient(0, top - 8, 0, top + 4)
-    g.addColorStop(0, '#d9a066')
-    g.addColorStop(1, '#8a5a2b')
-    ctx.fillStyle = g
-    ctx.beginPath()
-    ctx.roundRect(x0 - 6, top - 8, x1 - x0 + 12, 10, 5)
-    ctx.fill()
-    // Vạch đỏ: trứng chạm vạch là thua. Trứng tới gần thì vạch nhấp nháy.
-    const near = lowestRow() >= DEAD_ROW - 2
-    ctx.strokeStyle = near ? `rgb(229 57 53 / ${0.5 + 0.5 * Math.sin(time * 8)})` : 'rgb(229 57 53 / 55%)'
-    ctx.lineWidth = 3
-    ctx.setLineDash([10, 8])
-    ctx.beginPath()
-    ctx.moveTo(x0, deadY)
-    ctx.lineTo(x1, deadY)
-    ctx.stroke()
-    ctx.restore()
-  }
-
-  function drawGrid() {
-    for (let r = 0; r < grid.length; r++) {
-      for (let c = 0; c < rowLen(r); c++) {
-        const v = grid[r][c]
-        if (v === null) continue
-        // Trứng gần vạch đỏ thì rung nhẹ.
-        const wob = r >= DEAD_ROW - 1 ? Math.sin(time * 20 + c) * 0.06 : 0
-        drawSprite(eggSprites[v], cellX(r, c), cellY(r), 1, wob)
-      }
-    }
-  }
-
-  function drawPops() {
-    for (const p of pops) {
-      if (p.t < 0) {
-        drawSprite(eggSprites[p.color], p.x, p.y)
-        continue
-      }
-      const k = Math.min(1, p.t / 0.9)
-      const sp = eggSprites[p.color]
-      const s = R * 2.4
-      const sep = k * R * 1.4
-      // Nửa trên bay lên, nửa dưới rơi xuống, hai mảnh xoay ra.
-      ctx.save()
-      ctx.globalAlpha = 1 - k
-      ctx.translate(p.x, p.y)
-      ctx.save()
-      ctx.translate(-sep * 0.4 * p.dir, -sep)
-      ctx.rotate(-k * 1.2 * p.dir)
-      ctx.beginPath()
-      zigzagClip(-s / 2, -s / 2, s, s / 2 + R * 0.1, true)
-      ctx.clip()
-      ctx.drawImage(sp, -s / 2, -s / 2, s, s)
-      ctx.restore()
-      ctx.save()
-      ctx.translate(sep * 0.3 * p.dir, sep * 1.2)
-      ctx.rotate(k * 0.8 * p.dir)
-      ctx.beginPath()
-      zigzagClip(-s / 2, R * 0.1, s, s / 2, false)
-      ctx.clip()
-      ctx.drawImage(sp, -s / 2, -s / 2, s, s)
-      ctx.restore()
-      ctx.restore()
-      // Vòng sáng.
-      ctx.save()
-      ctx.globalAlpha = (1 - k) * 0.7
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, R * (0.6 + k * 1.2), 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.restore()
-    }
-  }
-
-  /** Vùng cắt có mép răng cưa (vết nứt vỏ trứng). */
-  function zigzagClip(x: number, y: number, w: number, h: number, upper: boolean) {
-    const n = 7
-    const edgeY = upper ? y + h : y
-    const amp = R * 0.14
-    if (upper) {
-      ctx.moveTo(x, y)
-      ctx.lineTo(x + w, y)
-      ctx.lineTo(x + w, edgeY)
-      for (let i = n; i >= 0; i--) ctx.lineTo(x + (i * w) / n, edgeY + (i % 2 ? -amp : amp))
-    } else {
-      for (let i = 0; i <= n; i++) ctx.lineTo(x + (i * w) / n, edgeY + (i % 2 ? -amp : amp))
-      ctx.lineTo(x + w, y + h)
-      ctx.lineTo(x, y + h)
-    }
-    ctx.closePath()
-  }
-
-  function drawChicks() {
-    for (const ch of chicks) {
-      const flap = Math.sin(ch.t * 30) * 0.15
-      drawSprite(chickSprite, ch.x, ch.y, 0.8 + Math.min(0.2, ch.t), flap * ch.flip, Math.min(1, 4 - ch.t))
-    }
-  }
-
-  function drawFalls() {
-    for (const f of falls) drawSprite(eggSprites[f.color], f.x, f.y, 1, f.rot, Math.max(0, 1 - f.t * 0.6))
-  }
-
-  function drawAim() {
-    if (shot || over || !enabled) return
-    const pts = tracePath()
-    ctx.save()
-    pts.forEach((p, i) => {
-      const k = 1 - i / (pts.length + 4)
-      ctx.globalAlpha = aiming ? 0.95 * k : 0.45 * k
-      ctx.fillStyle = PALETTE[current].base
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, R * 0.2, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-    })
-    ctx.restore()
-  }
-
-  function nest(x: number, y: number, s: number) {
-    ctx.save()
-    ctx.fillStyle = '#8d5a2b'
-    ctx.beginPath()
-    ctx.ellipse(x, y + s * 0.55, s * 1.25, s * 0.5, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#c48a4a'
-    ctx.lineWidth = Math.max(1.5, s * 0.08)
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath()
-      ctx.ellipse(x, y + s * 0.55 + (i - 2) * s * 0.08, s * (1.2 - Math.abs(i - 2) * 0.08), s * 0.32, (i - 2) * 0.05, 0, Math.PI)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-
-  function drawShooter() {
-    // Bạn chim tròn ngồi bên trái tổ, mắt nhìn theo hướng ngắm.
-    const bx = shooterX - R * 2.5
-    const by = shooterY + R * 0.2
-    const br = R * 1.05
-    const bob = Math.sin(time * 3) * R * 0.05
-    ctx.save()
-    // Đuôi, cánh.
-    ctx.fillStyle = '#0f8f8a'
-    ctx.beginPath()
-    ctx.ellipse(bx - br * 0.95, by + br * 0.2 + bob, br * 0.45, br * 0.22, 0.6, 0, Math.PI * 2)
-    ctx.fill()
-    const body = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.4 + bob, br * 0.2, bx, by + bob, br)
-    body.addColorStop(0, '#6ff0e0')
-    body.addColorStop(1, '#14b3a8')
-    ctx.fillStyle = body
-    ctx.beginPath()
-    ctx.arc(bx, by + bob, br, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#fff4d6'
-    ctx.beginPath()
-    ctx.ellipse(bx, by + br * 0.4 + bob, br * 0.6, br * 0.45, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#0f8f8a'
-    ctx.beginPath()
-    ctx.ellipse(bx + br * 0.75, by + br * 0.15 + bob, br * 0.35, br * 0.22, -0.7 + Math.sin(time * 6) * 0.15, 0, Math.PI * 2)
-    ctx.fill()
-    // Mắt nhìn theo hướng ngắm.
-    const lx = Math.cos(aimAngle) * br * 0.08
-    const ly = Math.sin(aimAngle) * br * 0.08
-    for (const ex of [-0.3, 0.3]) {
-      ctx.fillStyle = '#fff'
-      ctx.beginPath()
-      ctx.arc(bx + ex * br, by - br * 0.25 + bob, br * 0.24, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#2b2d42'
-      ctx.beginPath()
-      ctx.arc(bx + ex * br + lx, by - br * 0.25 + ly + bob, br * 0.12, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.fillStyle = '#ff9800'
-    ctx.beginPath()
-    ctx.moveTo(bx - br * 0.13, by - br * 0.02 + bob)
-    ctx.lineTo(bx + br * 0.13, by - br * 0.02 + bob)
-    ctx.lineTo(bx, by + br * 0.18 + bob)
-    ctx.closePath()
-    ctx.fill()
-    ctx.restore()
-
-    // Mũi tên ngắm.
-    ctx.save()
-    ctx.translate(shooterX, shooterY)
-    ctx.rotate(aimAngle + Math.PI / 2)
-    ctx.fillStyle = 'rgb(255 255 255 / 85%)'
-    ctx.strokeStyle = 'rgb(0 0 0 / 25%)'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(0, -R * 2.2)
-    ctx.lineTo(R * 0.45, -R * 1.55)
-    ctx.lineTo(R * 0.17, -R * 1.55)
-    ctx.lineTo(R * 0.17, -R * 1.1)
-    ctx.lineTo(-R * 0.17, -R * 1.1)
-    ctx.lineTo(-R * 0.17, -R * 1.55)
-    ctx.lineTo(-R * 0.45, -R * 1.55)
-    ctx.closePath()
-    ctx.fill()
-    ctx.stroke()
-    ctx.restore()
-
-    // Tổ chính với quả đang bắn, tổ nhỏ với quả kế tiếp.
-    nest(shooterX, shooterY, R)
-    if (!shot && !over) drawSprite(eggSprites[current], shooterX, shooterY - R * 0.05, 1 + swapAnim * 0.2)
-    const nx = shooterX + R * 2.6
-    nest(nx, shooterY + R * 0.25, R * 0.7)
-    if (!over) drawSprite(eggSprites[next], nx, shooterY + R * 0.2, 0.7)
-    // Mũi tên vòng gợi ý chạm để đổi.
-    ctx.save()
-    ctx.strokeStyle = 'rgb(255 255 255 / 90%)'
-    ctx.lineWidth = Math.max(2, R * 0.1)
-    ctx.lineCap = 'round'
-    ctx.beginPath()
-    ctx.arc(shooterX + R * 1.3, shooterY - R * 0.9, R * 0.45, Math.PI * 1.1, Math.PI * 1.9)
-    ctx.stroke()
-    const ax = shooterX + R * 1.3 + Math.cos(Math.PI * 1.9) * R * 0.45
-    const ay = shooterY - R * 0.9 + Math.sin(Math.PI * 1.9) * R * 0.45
-    ctx.beginPath()
-    ctx.moveTo(ax - R * 0.2, ay - R * 0.08)
-    ctx.lineTo(ax, ay)
-    ctx.lineTo(ax - R * 0.05, ay - R * 0.24)
-    ctx.stroke()
-    ctx.restore()
-  }
-
-  function draw() {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    drawBackground()
-    ctx.save()
-    if (shake > 0) ctx.translate(Math.sin(time * 60) * shake * 6, 0)
-    drawWalls()
-    drawGrid()
-    drawFalls()
-    drawPops()
-    drawAim()
-    if (shot) drawSprite(eggSprites[shot.color], shot.x, shot.y)
-    drawShooter()
-    drawChicks()
-    ctx.restore()
-  }
-
-  let raf = 0
-  let last = performance.now()
-  const loop = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000)
-    last = now
-    update(dt)
-    draw()
-    raf = requestAnimationFrame(loop)
-  }
-
-  layout()
-  const ro = new ResizeObserver(() => layout())
+  relayout()
+  const ro = new ResizeObserver(() => {
+    engine.resize()
+    relayout()
+  })
   ro.observe(canvas)
-  raf = requestAnimationFrame(loop)
 
+  // Đợi ảnh, mô hình, shader (tối đa READY_TIMEOUT_MS) rồi mới hiện cảnh.
+  await Promise.race([
+    Promise.all([scene.whenReadyAsync(), propsReady]),
+    new Promise((r) => window.setTimeout(r, READY_TIMEOUT_MS)),
+  ])
+
+  engine.runRenderLoop(() => {
+    const dt = Math.min(0.05, engine.getDeltaTime() / 1000)
+    board.update(dt)
+    sync()
+    scene.render()
+  })
+
+  let disposed = false
   return {
-    newBoard: (lv) => newBoard(lv),
-    setEnabled: (on) => {
-      enabled = on
-      if (!on) aiming = false
-    },
+    newBoard: (lv) => board.newBoard(lv),
+    setEnabled: (on) => board.setEnabled(on),
+    relayout: () => relayout(),
     destroy: () => {
-      cancelAnimationFrame(raf)
+      if (disposed) return
+      disposed = true
       ro.disconnect()
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onCancel)
+      engine.stopRenderLoop()
+      scene.dispose()
+      engine.dispose()
     },
   }
 }

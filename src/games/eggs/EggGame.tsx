@@ -1,154 +1,286 @@
 // Trò "Bắn trứng": bắn trứng màu lên lưới, từ 3 quả cùng màu nối nhau trở lên thì vỡ, gà con nhảy ra.
-// Cảnh vẽ bằng canvas 2D phủ kín màn hình (EggScene.ts); chỉ có hàng nút mức chơi là thẻ kính nổi trên cảnh
-// (lớp .g-game dùng chung, theo AGENTS.md). Không có thẻ chữ hướng dẫn, câu hướng dẫn chỉ đọc bằng giọng. Trò nhẹ, không phải tải gì nên không có màn hình tải.
-// Không hiện thanh sao (để cảnh rộng nhất), nhưng vẫn đếm: bắn hết trứng 5 ván thì hiện màn hình hoàn thành, cộng một cúp.
-// Trứng chạm vạch đỏ thì nhắc "Thử lại nhé!" và dựng lại ván đó (không mất sao).
-// Mức chơi: Dễ 3 màu, 4 hàng, trượt 7 lần mới thêm hàng, đường ngắm dài tới chỗ trứng dính;
-// Vừa 4 màu, 5 hàng, 6 lần; Khó 5 màu, 6 hàng, 5 lần, đường ngắm ngắn hơn.
-// Câu hướng dẫn đọc bằng giọng trình duyệt (speakText); "Giỏi quá", "Thử lại nhé" dùng file giọng chung.
+// Không có hướng dẫn (chữ hay giọng đọc) và không chia mức chơi. Tính điểm: mỗi quả vỡ 1 điểm, mỗi quả rơi 2 điểm.
+// Bắn hết trứng thì sang lưới mới khó hơn một chút (thêm màu, thêm hàng, thêm hàng mới sớm hơn), điểm giữ nguyên.
+// Trứng chạm vạch đỏ là hết ván: hiện điểm và kỷ lục (lưu trên máy); có điểm thì cộng một cúp như các trò khác.
+// Cảnh 3D (Babylon.js) phủ kín màn hình (EggScene.ts, luật chơi trong EggBoard.ts); điểm và kỷ lục là thẻ kính mờ nổi
+// trên cảnh (.glass, theo AGENTS.md). Babylon.js chỉ được tải khi mở trò này.
+//
+// Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò, dựng cảnh), theo AGENTS.md.
+// Tiến độ đứng yên quá STALL_MS hoặc dựng cảnh lỗi thì tự thử lại một lần, rồi báo lỗi (kèm chi tiết) và nút "Thử lại".
+// Lớp CSS dùng tiền tố eg-.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { playLine, speakText } from '../../audio/audio'
-import { sfxChime } from '../../audio/sfx'
+import { speakText } from '../../audio/audio'
+import { sfxChime, sfxHorn } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
+import { loadValue, saveValue } from '../../lib/storage'
 import { FinishScreen } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
-import { LEVELS as LEVEL_IDS, useLevel, type Level } from '../shared/useLevel'
-import { createEggScene, type EggHandle, type EggLevel, type Insets } from './EggScene'
+import type { EggHandle, EggLevel, Insets } from './EggScene'
 import '../shared/game.css'
 import './eggs.css'
 
-const LEVELS: Record<Level, EggLevel> = {
-  easy: { colors: 3, rows: 4, missesPerRow: 7, guide: 1 },
-  medium: { colors: 4, rows: 5, missesPerRow: 6, guide: 1 },
-  hard: { colors: 5, rows: 6, missesPerRow: 5, guide: 0.45 },
-}
+const RECORD_KEY = 'record-eggs'
+/** Sau khi thua, đợi chút cho trứng rung rồi mới hiện kết quả. */
+const END_DELAY_MS = 900
+/** Tiến độ tải không nhích chút nào trong chừng này thì huỷ, thử lại một lần, rồi báo kẹt (kèm tên bước). */
+const STALL_MS = 20000
 
-/** Điện thoại xoay ngang (màn thấp): thẻ kính nằm ở cột trái (xem glass.css). */
-const LANDSCAPE_SHORT = '(orientation: landscape) and (max-height: 560px)'
+type LoadStep = 'download' | 'scene'
+
+/** Lưới thứ n (từ 0): mỗi lưới khó hơn một chút. */
+function levelFor(n: number): EggLevel {
+  return {
+    colors: Math.min(5, 3 + Math.floor(n / 2)),
+    rows: Math.min(7, 4 + n),
+    missesPerRow: Math.max(4, 7 - n),
+    guide: 1,
+  }
+}
 
 export function EggGame({ id, onExit }: GameProps) {
   const session = useSession(id)
   const { lang, t } = useLanguage()
-  const [level, setLevel] = useLevel('eggs')
-  const [toast, setToast] = useState<'great' | 'retry' | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [score, setScore] = useState(0)
+  const [record, setRecord] = useState(() => loadValue<number>(RECORD_KEY, 0))
+  const [newRecord, setNewRecord] = useState(false)
+  const [showResult, setShowResult] = useState(false)
+  const [pop, setPop] = useState(0) // đổi để chạy lại hiệu ứng nảy số điểm
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const [errorText, setErrorText] = useState('')
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number }>({ step: 'download', progress: 0 })
+  const autoRetried = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const handleRef = useRef<EggHandle | null>(null)
-  const levelRef = useRef(level)
-  const toastTimer = useRef(0)
+  const scoreRef = useRef(0)
+  const boardNo = useRef(0)
+  const endedRef = useRef(false)
 
-  const showToast = (k: 'great' | 'retry') => {
-    setToast(k)
-    window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setToast(null), 1800)
+  const onScore = (points: number) => {
+    if (endedRef.current) return
+    scoreRef.current += points
+    setScore(scoreRef.current)
+    setPop((x) => x + 1)
   }
 
   const onClear = () => {
+    if (endedRef.current) return
     sfxChime()
-    const last = session.win()
-    if (last) {
-      handleRef.current?.setEnabled(false)
-      session.finish()
-      return
-    }
-    playLine(lang, 'common-great')
-    showToast('great')
-    window.setTimeout(() => handleRef.current?.newBoard(LEVELS[levelRef.current]), 1200)
+    boardNo.current++
+    window.setTimeout(() => handleRef.current?.newBoard(levelFor(boardNo.current)), 600)
   }
 
   const onLose = () => {
-    playLine(lang, 'common-retry')
-    showToast('retry')
-    window.setTimeout(() => handleRef.current?.newBoard(LEVELS[levelRef.current]), 1200)
+    if (endedRef.current) return
+    endedRef.current = true
+    handleRef.current?.setEnabled(false)
+    sfxHorn()
+    window.setTimeout(() => {
+      const n = scoreRef.current
+      const best = loadValue<number>(RECORD_KEY, 0)
+      const isRecord = n > 0 && n > best
+      if (isRecord) {
+        saveValue(RECORD_KEY, n)
+        setRecord(n)
+      }
+      setNewRecord(isRecord)
+      setShowResult(true)
+      if (n > 0) session.finish()
+      const line = (isRecord ? t.eggs.newRecord + ' ' : '') + t.eggs.result.replace('{n}', String(n))
+      // Lời khen của màn hình hoàn thành đọc trước, rồi tới số điểm.
+      window.setTimeout(() => speakText(lang, n > 0 ? line : t.eggs.zero), n > 0 ? 1600 : 0)
+    }, END_DELAY_MS)
   }
 
-  // Cảnh gọi về qua ref để luôn dùng trạng thái mới nhất (sao, ngôn ngữ).
-  const clearRef = useRef(onClear)
-  const loseRef = useRef(onLose)
+  // Cảnh gọi về qua ref để luôn dùng trạng thái và ngôn ngữ mới nhất.
+  const scoreCb = useRef(onScore)
+  const clearCb = useRef(onClear)
+  const loseCb = useRef(onLose)
+  const textRef = useRef(t)
   useLayoutEffect(() => {
-    clearRef.current = onClear
-    loseRef.current = onLose
-    levelRef.current = level
+    scoreCb.current = onScore
+    clearCb.current = onClear
+    loseCb.current = onLose
+    textRef.current = t
   })
 
-  // Chỗ các thẻ kính che, để lưới trứng nằm vào phần còn trống.
+  // Chỗ thanh trên và thẻ điểm che, để lưới trứng nằm vào phần còn trống.
   const getInsets = (): Insets => {
     const canvas = canvasRef.current
     const root = rootRef.current
     if (!canvas || !root) return { top: 0, left: 0 }
     const c = canvas.getBoundingClientRect()
-    const header = root.closest('.game-screen')?.querySelector('.game-header')
-    const cards = [...root.querySelectorAll('.g-top')].map((el) => el.getBoundingClientRect())
-    const headerBottom = header ? header.getBoundingClientRect().bottom - c.top : 0
-    if (window.matchMedia(LANDSCAPE_SHORT).matches) {
-      const right = Math.max(0, ...cards.map((r) => r.right - c.left))
-      return { top: headerBottom + 4, left: right + 8 }
-    }
-    const bottom = Math.max(headerBottom, ...cards.map((r) => r.bottom - c.top))
-    return { top: bottom + 14, left: 0 }
+    const els = [root.closest('.game-screen')?.querySelector('.game-header'), root.querySelector('.eg-hud')]
+    const bottom = Math.max(0, ...els.map((el) => (el ? el.getBoundingClientRect().bottom - c.top : 0)))
+    return { top: bottom + 4, left: 0 }
   }
 
+  // Tạo cảnh 3D (tải Babylon.js khi mở trò), huỷ khi rời trò hoặc khi thử lại.
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const h = createEggScene(
-      canvas,
-      {
-        onPop: () => {},
-        onClear: () => clearRef.current(),
-        onLose: () => loseRef.current(),
-      },
-      getInsets,
-    )
-    h.newBoard(LEVELS[levelRef.current])
-    handleRef.current = h
-    return () => {
-      h.destroy()
+    let cancelled = false
+    let handle: EggHandle | null = null
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let watch = 0
+    const fail = (e: unknown) => {
+      if (cancelled) return
+      window.clearInterval(watch)
+      console.error('Eggs: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
       handleRef.current = null
-      window.clearTimeout(toastTimer.current)
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    // Thanh tiến độ: tải code 0–48% (không đếm được byte của import nên nhích dần theo thời gian), dựng cảnh (ảnh,
+    // mô hình, shader) 50–98%. Một bước kéo dài quá STALL_MS thì coi là kẹt ở bước đó.
+    watch = window.setInterval(() => {
+      const now = performance.now()
+      const k = 1 - Math.exp(-(now - stepStart) / 2500)
+      const progress = step === 'download' ? 0.48 * k : 0.5 + 0.48 * k
+      setLoad({ step, progress })
+      if (now - stepStart > STALL_MS) {
+        const te = textRef.current.eggs
+        fail(new Error(`${te.stuck}: ${te.steps[step]} (${Math.round(progress * 100)}%)`))
+      }
+    }, 250)
+    import('./EggScene')
+      .then(({ createEggScene }) => {
+        if (cancelled || !canvasRef.current) return null
+        step = 'scene'
+        stepStart = performance.now()
+        return createEggScene(
+          canvasRef.current,
+          {
+            onScore: (n) => scoreCb.current(n),
+            onClear: () => clearCb.current(),
+            onLose: () => loseCb.current(),
+          },
+          getInsets,
+        )
+      })
+      .then((h) => {
+        if (!h) return
+        if (cancelled) {
+          h.destroy()
+          return
+        }
+        window.clearInterval(watch)
+        handle = h
+        handleRef.current = h
+        h.newBoard(levelFor(boardNo.current))
+        if (endedRef.current) h.setEnabled(false)
+        setLoading(false)
+      })
+      .catch(fail)
+    return () => {
+      cancelled = true
+      window.clearInterval(watch)
+      handle?.destroy()
+      handleRef.current = null
     }
     // getInsets chỉ đọc DOM qua ref nên không cần chạy lại.
-  }, [])
+  }, [attempt])
 
-  useEffect(() => {
-    speakText(lang, t.eggs.intro)
-  }, [lang, t.eggs.intro])
+  // Thẻ điểm hiện sau khi tải xong: tính lại chỗ trống để lưới trứng không nằm dưới thẻ.
+  useLayoutEffect(() => {
+    if (!loading) handleRef.current?.relayout()
+  }, [loading])
 
-  const changeLevel = (lv: Level) => {
-    if (lv === level || session.finished) return
-    setLevel(lv)
-    levelRef.current = lv
-    session.restart()
-    handleRef.current?.newBoard(LEVELS[lv])
+  const retry = () => {
+    setFailed(false)
+    setErrorText('')
+    setLoading(true)
+    setAttempt((a) => a + 1)
   }
 
   const replay = () => {
     session.restart()
-    handleRef.current?.newBoard(LEVELS[level])
+    scoreRef.current = 0
+    boardNo.current = 0
+    endedRef.current = false
+    setScore(0)
+    setNewRecord(false)
+    setShowResult(false)
+    handleRef.current?.newBoard(levelFor(0))
     handleRef.current?.setEnabled(true)
-    speakText(lang, t.eggs.intro)
   }
 
+  const resultText = newRecord
+    ? `${t.eggs.newRecord} ${t.eggs.result.replace('{n}', String(score))}`
+    : score > 0
+      ? t.eggs.result.replace('{n}', String(score))
+      : t.eggs.zero
+
   return (
-    <div className="g-game eg-game" ref={rootRef}>
-      <canvas ref={canvasRef} className="eg-canvas" aria-label={t.eggs.intro} />
-      {/* Không có thẻ chữ hướng dẫn, thanh sao (để lưới trứng có nhiều chỗ): câu hướng dẫn chỉ đọc bằng giọng. */}
-      <div className="g-top eg-top">
-        <div className="g-levels" role="group" aria-label={t.common.level}>
-          {LEVEL_IDS.map((l) => (
-            <button key={l} type="button" className={l === level ? 'active' : ''} aria-pressed={l === level} onClick={() => changeLevel(l)}>
-              {t.common[l]}
-            </button>
-          ))}
-        </div>
-      </div>
-      {toast && (
-        <div className={`glass eg-toast ${toast}`} role="status">
-          {toast === 'great' ? t.common.great : t.common.retry}
+    <div className="eg-game" ref={rootRef}>
+      <canvas key={attempt} ref={canvasRef} className="eg-canvas" />
+      {loading && !failed && (
+        <div
+          className="glass eg-loading"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(load.progress * 100)}
+          aria-label={t.eggs.loading}
+        >
+          <span className="eg-loading-icon" aria-hidden="true">🥚</span>
+          <span className="eg-loading-title">{t.eggs.loading}</span>
+          <span className="eg-bar">
+            <span style={{ width: `${Math.round(load.progress * 100)}%` }} />
+          </span>
+          <span className="eg-loading-step">
+            {t.eggs.steps[load.step]} · {Math.round(load.progress * 100)}%
+          </span>
         </div>
       )}
-      {session.finished && <FinishScreen onReplay={replay} onExit={onExit} />}
+      {!loading && (
+        <div className="eg-hud">
+          <div className="glass eg-chip eg-score" aria-label={t.eggs.score} aria-live="polite">
+            <span aria-hidden="true">🐣</span>
+            <b key={pop} className={pop ? 'pop' : ''}>
+              {score}
+            </b>
+          </div>
+          <div className="glass eg-chip" aria-label={t.eggs.record}>
+            <span aria-hidden="true">🏆</span>
+            <b>{record}</b>
+          </div>
+        </div>
+      )}
+      {failed && (
+        <button type="button" className="glass eg-retry" onClick={retry}>
+          <span className="eg-retry-text">{t.eggs.failed}</span>
+          <span className="eg-retry-button">
+            <span aria-hidden="true">↻</span> {t.eggs.retry}
+          </span>
+          {errorText && <small className="eg-error">{errorText}</small>}
+        </button>
+      )}
+      {showResult &&
+        (score > 0 ? (
+          <FinishScreen onReplay={replay} onExit={onExit} text={resultText} />
+        ) : (
+          <div className="g-finish" role="dialog" aria-label={resultText}>
+            <p className="g-finish-text">{resultText}</p>
+            <div className="g-finish-buttons">
+              <button type="button" onClick={replay}>
+                <span aria-hidden="true">↻</span> {t.common.playAgain}
+              </button>
+              <button type="button" onClick={onExit}>
+                <span aria-hidden="true">⌂</span> {t.common.home}
+              </button>
+            </div>
+          </div>
+        ))}
     </div>
   )
 }
