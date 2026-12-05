@@ -1,0 +1,5 @@
+Ảnh thẻ chọn bạn của trò "Đua thú vui" (trex.png, velociraptor.png, triceratops.png, horse.png, fox.png, deer.png):
+chụp (render bằng three.js) từ các mô hình Quaternius trong public/assets/quaternius/, giấy phép CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). Nguồn mô hình: https://quaternius.com
+- Animated Dinosaur Pack: trex, velociraptor, triceratops
+- Ultimate Animated Animal Pack: horse, fox, deer
