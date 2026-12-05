@@ -3,8 +3,9 @@
 //     CC0, dùng chung bản thu nhỏ của trò bowling trong public/assets/bowling/, ánh sáng là sky.env lọc sẵn), mặt sân nhựa đường
 //     (asphalt của trò Thời tiết vui, public/assets/weather/) sơn màu và kẻ vạch.
 //   - Cột rổ thấp hơn rổ thật (vành cao 2,6 m thay vì 3,05 m), vành to hơn một chút cho bé dễ ném vào.
-//   - Vuốt lên để ném: vuốt dài thì bóng bay xa, vuốt lệch trái/phải thì bóng bay lệch. Đang vuốt có các chấm vẽ
-//     nửa đầu đường bay. Chạm (không vuốt) thì ném thẳng, lực vừa phải (lệch ngẫu nhiên một chút).
+//   - Kéo ngược như ná thun để ném: kéo xuống càng xa càng mạnh, kéo lệch sang một bên thì bóng bay lệch về bên kia.
+//     Đang kéo có chấm vẽ cả đường bay (xanh lá khi sẽ vào rổ) và thanh lực có vùng vừa đẹp (BasketballGame vẽ).
+//     Chạm (không kéo) thì ném thẳng, lực vừa phải (lệch ngẫu nhiên một chút).
 //   - Bóng mới hiện lại trên tay ngay sau mỗi lần ném nên bé ném liên tục được. Bóng rơi qua vành từ trên xuống
 //     thì tính một quả vào rổ (onScore), lưới rung lên.
 
@@ -60,6 +61,12 @@ const BOARD_Z = RIM_Z + RIM_R + 0.16 // mặt bảng rổ
 const HAND = new Vector3(0, 1.15, 0.15) // chỗ bóng nằm trên tay
 const APEX = RIM_Y + 0.85 // độ cao đỉnh đường bay chuẩn
 const MAX_AIM = 0.16 // góc lệch trái/phải tối đa (radian)
+// Lực ném: power = 1 là vừa tới rổ. Kéo xuống thêm một phần chiều cao màn hình thì lực tăng PULL_GAIN lần phần đó
+// (lực vừa đẹp khi kéo khoảng 1/5 màn hình).
+const MIN_POWER = 0.55
+const MAX_POWER = 1.5
+const PULL_GAIN = 2.1
+const MIN_PULL = 0.035 // kéo ít hơn chừng này (so với chiều cao màn hình) thì không ném
 const MAX_BALLS = 7
 
 export type BasketballHandle = {
@@ -77,7 +84,11 @@ export type BasketballEvents = {
   onScore: () => void
   /** Đang chuyển sang bước tải: khởi động vật lý, dựng cảnh (cho màn hình tải). */
   onStage?: (stage: 'physics' | 'scene') => void
+  /** Đang kéo ngắm (null khi thôi kéo): lực 0–1, vùng lực vừa đẹp, bóng có vào không, góc lệch (radian). */
+  onAim?: (aim: AimState | null) => void
 }
+
+export type AimState = { power: number; zone: [number, number]; good: boolean; angle: number }
 
 /** Vận tốc ném chuẩn để bóng từ `from` rơi đúng `to`, đi qua đỉnh cao APEX. */
 function idealVelocity(from: Vector3, to: Vector3): Vector3 {
@@ -176,10 +187,11 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
   scene.fogColor = new Color3(0.8, 0.86, 0.93)
 
   // Camera cố định sau lưng bé, ngang tầm mắt người lớn, nhìn lên rổ.
-  const camera = new FreeCamera('cam', new Vector3(0, 1.6, -1.7), scene)
+  // Lệch sang phải một chút để thấy rõ đường cong của đường bay khi ngắm (đứng ngay sau lưng thì đường bay dồn thành một vạch).
+  const camera = new FreeCamera('cam', new Vector3(0.55, 1.6, -1.7), scene)
   camera.minZ = 0.05
   camera.inputs.clear()
-  camera.setTarget(new Vector3(0, 1.95, RIM_Z))
+  camera.setTarget(new Vector3(0.05, 1.95, RIM_Z))
   const fitFov = () => {
     // Màn hình dọc: mở rộng góc nhìn để thấy cả bảng rổ và bóng trên tay.
     const aspect = engine.getRenderWidth() / engine.getRenderHeight()
@@ -467,7 +479,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     else sfxPop()
   }
 
-  type Ball = { mesh: Mesh; agg: PhysicsAggregate | null; born: number; thrown: boolean; scored: boolean; prevY: number }
+  type Ball = { mesh: Mesh; agg: PhysicsAggregate | null; born: number; thrown: boolean; scored: boolean; prev: Vector3 }
   let balls: Ball[] = []
   let held: Ball | null = null
   const removeBall = (b: Ball) => {
@@ -483,7 +495,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     mesh.isPickable = false
     mesh.scaling.setAll(0.01)
     shadows.addShadowCaster(mesh)
-    const b: Ball = { mesh, agg: null, born: performance.now(), thrown: false, scored: false, prevY: HAND.y }
+    const b: Ball = { mesh, agg: null, born: performance.now(), thrown: false, scored: false, prev: HAND.clone() }
     balls.push(b)
     held = b
     // Bỏ bớt bóng cũ nhất trên sân.
@@ -491,35 +503,66 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     if (loose.length >= MAX_BALLS) removeBall(loose[0])
   }
 
-  // Chấm vẽ nửa đầu đường bay khi đang vuốt.
-  const DOTS = 9
-  const dotMat = new PBRMaterial('dot', scene)
-  dotMat.albedoColor = new Color3(1, 0.85, 0.3)
-  dotMat.emissiveColor = new Color3(1, 0.75, 0.2)
-  dotMat.metallic = 0
-  dotMat.roughness = 0.5
-  dotMat.alpha = 0.85
-  const dotTemplate = CreateSphere('dot', { diameter: 0.05, segments: 8 }, scene)
-  dotTemplate.material = dotMat
-  dotTemplate.isPickable = false
-  dotTemplate.setEnabled(false)
-  const dots = Array.from({ length: DOTS }, (_, i) => {
-    const d = dotTemplate.createInstance(`dot${i}`)
-    d.isPickable = false
-    d.setEnabled(false)
-    return d
-  })
-  const showDots = (v: Vector3 | null) => {
-    if (!v) {
-      dots.forEach((d) => d.setEnabled(false))
-      return
+  // Chấm vẽ cả đường bay khi đang kéo: xanh lá khi bóng sẽ vào rổ, vàng khi chưa.
+  const DOTS = 16
+  const makeDots = (name: string, color: Color3) => {
+    const m = new PBRMaterial(name, scene)
+    m.albedoColor = color
+    m.emissiveColor = color.scale(0.85)
+    m.metallic = 0
+    m.roughness = 0.5
+    m.alpha = 0.9
+    const tpl = CreateSphere(name, { diameter: 0.055, segments: 8 }, scene)
+    tpl.material = m
+    tpl.isPickable = false
+    tpl.setEnabled(false)
+    return Array.from({ length: DOTS }, (_, i) => {
+      const d = tpl.createInstance(`${name}${i}`)
+      d.isPickable = false
+      d.setEnabled(false)
+      return d
+    })
+  }
+  const goodDots = makeDots('dotGood', new Color3(0.3, 1, 0.35))
+  const tryDots = makeDots('dotTry', new Color3(1, 0.82, 0.25))
+  const allDots = [...goodDots, ...tryDots]
+
+  /** Lúc tâm bóng rơi qua mặt vành (đường bay không va chạm), hoặc null nếu bóng không lên tới vành. */
+  const rimCrossTime = (v: Vector3) => {
+    const disc = v.y * v.y - 2 * G * (RIM_Y - HAND.y)
+    if (disc < 0) return null
+    return (v.y + Math.sqrt(disc)) / G
+  }
+  /**
+   * Bóng có lọt sạch vào rổ không: tâm bóng rơi qua mặt vành ở bên trong vành, và trên đường bay tới đó bóng không
+   * chạm vành (ống tròn quanh vòng vành) hay bảng rổ. Cú chạm vành rồi lọt vẫn được điểm nhưng không báo trước là vào.
+   */
+  const willScore = (v: Vector3) => {
+    const tc = rimCrossTime(v)
+    if (tc === null) return false
+    const at = (t: number) => [HAND.x + v.x * t, HAND.y + v.y * t - 0.5 * G * t * t, HAND.z + v.z * t]
+    const [cx, , cz] = at(tc)
+    if (Math.hypot(cx, cz - RIM_Z) > RIM_R - BALL_R * 0.5) return false
+    const clear = BALL_R + RIM_TUBE + 0.006
+    for (let t = Math.max(0, tc - 0.3); t <= tc + 0.12; t += 0.004) {
+      const [x, y, z] = at(t)
+      const ring = Math.hypot(x, z - RIM_Z) - (RIM_R + RIM_TUBE)
+      if (Math.hypot(ring, y - RIM_Y) < clear) return false
+      if (z + BALL_R > BOARD_Z && Math.abs(x) < 0.9 && y > RIM_Y - 0.2) return false
     }
-    // Chỉ vẽ tới khoảng giữa đường bay để bé vẫn phải tự ngắm.
-    const tTop = v.y / G
-    dots.forEach((d, i) => {
-      const t = ((i + 1) / DOTS) * tTop * 1.05
+    return true
+  }
+  const showDots = (v: Vector3 | null) => {
+    allDots.forEach((d) => d.setEnabled(false))
+    if (!v) return
+    const good = willScore(v)
+    const set = good ? goodDots : tryDots
+    // Vẽ tới lúc bóng rơi qua mặt vành (không lên tới vành thì vẽ tới khi rơi xuống ngang tay).
+    const tEnd = rimCrossTime(v) ?? (2 * v.y) / G
+    set.forEach((d, i) => {
+      const t = ((i + 1) / DOTS) * tEnd
       d.position.set(HAND.x + v.x * t, HAND.y + v.y * t - 0.5 * G * t * t, HAND.z + v.z * t)
-      d.scaling.setAll(1 - i * 0.05)
+      d.scaling.setAll(1 - i * 0.025)
       d.setEnabled(true)
     })
   }
@@ -534,6 +577,21 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     const target = new Vector3(HAND.x + Math.sin(a) * dist, RIM_Y + 0.02, HAND.z + Math.cos(a) * dist)
     return idealVelocity(HAND, target)
   }
+
+  // Vùng lực "vừa đẹp" trên thanh lực (0–1), khi ném thẳng: tính sẵn bằng cách thử từng mức lực.
+  const powerZone = (() => {
+    let lo = 1
+    let hi = 0
+    for (let i = 0; i <= 200; i++) {
+      const p = MIN_POWER + ((MAX_POWER - MIN_POWER) * i) / 200
+      if (willScore(velocityFor(p, 0))) {
+        const f = i / 200
+        lo = Math.min(lo, f)
+        hi = Math.max(hi, f)
+      }
+    }
+    return hi >= lo ? ([lo, hi] as [number, number]) : ([0.45, 0.55] as [number, number])
+  })()
 
   let enabled = true
   const throwBall = (v: Vector3) => {
@@ -560,60 +618,70 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     b.agg = agg
     b.thrown = true
     b.born = performance.now() // tính tuổi bóng từ lúc ném, để bóng cầm lâu trên tay không bị dọn ngay khi vừa ném
-    b.prevY = HAND.y
+    b.prev.copyFrom(HAND)
     events.onThrow()
     window.setTimeout(() => {
       if (!held && enabled) spawnHeld()
     }, 380)
   }
 
-  // Vuốt để ném. Lực theo độ dài vuốt (so với chiều cao màn hình), khớp với các chấm vẽ đường bay lúc đang vuốt.
-  type Sample = { x: number; y: number; t: number }
-  let drag: { id: number; start: Sample; samples: Sample[] } | null = null
-  const fromSwipe = (dx: number, dy: number) => {
+  // Kéo ngược như ná thun: đặt ngón tay xuống (chỗ nào cũng được), kéo xuống để lấy lực, kéo lệch sang một bên thì
+  // bóng bay lệch về bên kia. Trong lúc kéo: bóng lùi theo tay, chấm vẽ cả đường bay, thanh lực (onAim). Thả tay là
+  // ném; kéo quá ít thì huỷ. Chạm nhanh (không kéo) thì ném thẳng, lực ngẫu nhiên.
+  let drag: { id: number; x: number; y: number } | null = null
+  const aimOffset = new Vector3(0, 0, 0)
+  const fromPull = (dx: number, dy: number) => {
     const h = canvas.getBoundingClientRect().height || 600
-    const len = Math.max(0, -dy) / h
-    const power = Math.max(0.55, Math.min(1.5, 0.62 + len * 1.25))
-    const angle = dy > -8 ? 0 : Math.max(-MAX_AIM, Math.min(MAX_AIM, Math.atan2(dx, -dy) * 0.45))
-    return { power, angle }
+    const pull = Math.max(0, dy) / h
+    const power = Math.max(MIN_POWER, Math.min(MAX_POWER, MIN_POWER + pull * PULL_GAIN))
+    const angle = Math.max(-MAX_AIM, Math.min(MAX_AIM, Math.atan2(-dx, Math.max(dy, h * 0.05)) * 0.5))
+    return { power, angle, pull }
+  }
+  const aimAt = (e: PointerEvent) => {
+    if (!drag) return null
+    const dx = e.clientX - drag.x
+    const dy = e.clientY - drag.y
+    return { dx, dy, ...fromPull(dx, dy) }
+  }
+  const clearAim = () => {
+    showDots(null)
+    aimOffset.setAll(0)
+    events.onAim?.(null)
   }
   const onDown = (e: PointerEvent) => {
     if (!enabled || drag) return
-    const s = { x: e.clientX, y: e.clientY, t: performance.now() }
-    drag = { id: e.pointerId, start: s, samples: [s] }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
     canvas.setPointerCapture?.(e.pointerId)
   }
   const onMove = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return
-    const s = { x: e.clientX, y: e.clientY, t: performance.now() }
-    drag.samples.push(s)
-    if (drag.samples.length > 30) drag.samples.shift()
-    const dy = s.y - drag.start.y
-    if (dy < -14 && held) {
-      const { power, angle } = fromSwipe(s.x - drag.start.x, dy)
-      showDots(velocityFor(power, angle))
-    } else showDots(null)
+    const a = aimAt(e)!
+    if (a.pull < MIN_PULL || !held) {
+      clearAim()
+      return
+    }
+    const v = velocityFor(a.power, a.angle)
+    showDots(v)
+    // Bóng lùi xuống và lệch theo ngón tay một chút, như kéo dây ná.
+    const k = Math.min(1, (a.power - MIN_POWER) / (MAX_POWER - MIN_POWER))
+    aimOffset.set(-Math.sin(a.angle) * 0.25 * k, -0.18 * k, -0.12 * k)
+    events.onAim?.({ power: (a.power - MIN_POWER) / (MAX_POWER - MIN_POWER), zone: powerZone, good: willScore(v), angle: a.angle })
   }
   const onUp = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return
-    const d = drag
+    const a = aimAt(e)!
     drag = null
-    showDots(null)
-    const end = { x: e.clientX, y: e.clientY, t: performance.now() }
-    const dx = end.x - d.start.x
-    const dy = end.y - d.start.y
-    if (Math.hypot(dx, dy) < 14) {
-      // Chạm: ném thẳng, lực vừa, lệch ngẫu nhiên một chút.
+    clearAim()
+    if (Math.hypot(a.dx, a.dy) < 14) {
       throwBall(velocityFor(0.72 + Math.random() * 0.42, (Math.random() - 0.5) * 0.1))
       return
     }
-    if (dy > 0) return // vuốt xuống: không ném
-    const { power, angle } = fromSwipe(dx, dy)
-    throwBall(velocityFor(power, angle))
+    if (a.pull < MIN_PULL) return // kéo quá ít (hoặc kéo lên): huỷ, không ném
+    throwBall(velocityFor(a.power, a.angle))
   }
   const onCancel = () => {
     drag = null
-    showDots(null)
+    clearAim()
   }
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
@@ -634,7 +702,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     if (held) {
       const k = Math.min(1, (now - held.born) / 220)
       held.mesh.scaling.setAll(0.01 + 0.99 * k * (2 - k))
-      held.mesh.position.y = HAND.y + Math.sin(now / 380) * 0.015
+      held.mesh.position.set(HAND.x + aimOffset.x, HAND.y + aimOffset.y + Math.sin(now / 380) * 0.015, HAND.z + aimOffset.z)
     }
     // Lưới.
     if (swishAt >= 0) {
@@ -650,19 +718,23 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
     for (const b of [...balls]) {
       if (!b.thrown) continue
       const p = b.mesh.position
-      // Tâm bóng đi qua mặt vành từ trên xuống, nằm gọn trong vành: vào rổ.
-      if (!b.scored && b.prevY > RIM_Y && p.y <= RIM_Y) {
-        const r = Math.hypot(p.x, p.z - RIM_Z)
-        if (r < RIM_R - BALL_R * 0.25) scoreBall(b)
+      // Tâm bóng đi qua mặt vành từ trên xuống, nằm gọn trong vành: vào rổ. Lấy đúng điểm đi qua mặt vành (nội suy
+      // giữa hai khung hình): máy chậm thì giữa hai khung hình bóng đi được cả chục phân, vị trí khung hình sau đã ra
+      // ngoài vành dù bóng lọt rổ.
+      if (!b.scored && b.prev.y > RIM_Y && p.y <= RIM_Y) {
+        const f = (b.prev.y - RIM_Y) / (b.prev.y - p.y)
+        const x = b.prev.x + (p.x - b.prev.x) * f
+        const z = b.prev.z + (p.z - b.prev.z) * f
+        if (Math.hypot(x, z - RIM_Z) < RIM_R - BALL_R * 0.25) scoreBall(b)
       }
-      b.prevY = p.y
+      b.prev.copyFrom(p)
       if (now - b.born > 9000 || p.y < -2 || Math.abs(p.x) > 25 || Math.abs(p.z) > 25) removeBall(b)
     }
   })
 
   spawnHeld()
   // Dựng sẵn shader của các chấm ngắm (đặt dưới đất) để lần vuốt đầu tiên không bị khựng.
-  dots.forEach((d) => {
+  allDots.forEach((d) => {
     d.position.set(0, -5, 0)
     d.setEnabled(true)
   })
@@ -683,7 +755,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bas
       enabled = on
       if (!on) {
         drag = null
-        showDots(null)
+        clearAim()
       } else if (!held) spawnHeld()
     },
     reset: () => {
