@@ -7,6 +7,7 @@
 //
 // Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò, dựng cảnh), theo AGENTS.md.
 // Tiến độ đứng yên quá STALL_MS hoặc dựng cảnh lỗi thì tự thử lại một lần, rồi báo lỗi (kèm chi tiết) và nút "Thử lại".
+// Không tải được file code (web vừa cập nhật, tên file đổi) thì tự tải lại trang một lần; nút "Thử lại" cũng tải lại trang.
 // Lớp CSS dùng tiền tố eg-.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -27,6 +28,18 @@ const END_DELAY_MS = 900
 const STALL_MS = 20000
 
 type LoadStep = 'download' | 'scene'
+
+/** Đánh dấu đã tải lại trang một lần vì lỗi tải file code (tránh tải lại mãi). */
+const RELOAD_FLAG = 'eggs-chunk-reload'
+
+/**
+ * Lỗi tải file code của trò (thường gặp ngay sau khi web cập nhật: trang đang mở còn giữ tên file cũ, máy chủ đã
+ * thay file mới). Trình duyệt nhớ lượt tải hỏng nên thử import lại cũng hỏng; phải tải lại trang.
+ */
+function isChunkError(e: unknown) {
+  const m = e instanceof Error ? e.message : String(e)
+  return /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(m)
+}
 
 /** Lưới thứ n (từ 0): mỗi lưới khó hơn một chút. */
 function levelFor(n: number): EggLevel {
@@ -132,6 +145,11 @@ export function EggGame({ id, onExit }: GameProps) {
       handle?.destroy()
       handle = null
       handleRef.current = null
+      if (isChunkError(e) && !sessionStorage.getItem(RELOAD_FLAG)) {
+        sessionStorage.setItem(RELOAD_FLAG, '1')
+        window.location.reload()
+        return
+      }
       if (!autoRetried.current) {
         autoRetried.current = true
         window.setTimeout(() => setAttempt((a) => a + 1), 800)
@@ -174,6 +192,7 @@ export function EggGame({ id, onExit }: GameProps) {
           return
         }
         window.clearInterval(watch)
+        sessionStorage.removeItem(RELOAD_FLAG)
         handle = h
         handleRef.current = h
         h.newBoard(levelFor(boardNo.current))
@@ -196,6 +215,11 @@ export function EggGame({ id, onExit }: GameProps) {
   }, [loading])
 
   const retry = () => {
+    // Không tải được file code: tải lại trang để lấy bản web mới nhất.
+    if (isChunkError(errorText)) {
+      window.location.reload()
+      return
+    }
     setFailed(false)
     setErrorText('')
     setLoading(true)
