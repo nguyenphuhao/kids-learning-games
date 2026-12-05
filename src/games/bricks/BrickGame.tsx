@@ -15,7 +15,9 @@
 // Âm thanh: tiếng "bụp" khi lắp / tô màu, tiếng "boing" khi gỡ (tổng hợp, sfx.ts).
 // Câu đọc bricks-<place|move|paint|erase> khi đổi công cụ chưa có file giọng đọc (thiếu file thì im lặng); lắp xong
 // mẫu dùng common-great, lắp sai chỗ ở chế độ Từng bước dùng common-retry.
-// three.js chỉ được tải khi mở trò (BrickScene.ts).
+// three.js chỉ được tải khi mở trò (BrickScene.ts). Lúc tải (theo AGENTS.md): thẻ kính giữa màn hình có thanh tiến độ,
+// bước đang làm (tải trò, dựng bàn) và phần trăm; các nút ẩn đi. Đứng yên quá STALL_MS hoặc dựng cảnh lỗi thì tự thử lại
+// một lần (kẹt lúc tải code thì tải lại trang để huỷ lượt tải đang treo), vẫn lỗi thì báo kèm nút "Thử lại".
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { playLine } from '../../audio/audio'
@@ -40,6 +42,15 @@ const GUIDE_MODES: GuideMode[] = ['steps', 'ghost', 'picture']
 
 const HISTORY = 50
 
+/** Tiến độ tải không nhích trong chừng này thì tự thử lại một lần, rồi báo kẹt (kèm tên bước). */
+const STALL_MS = 20000
+
+/** Bước tải: tải code (three.js), dựng cảnh. Code không đếm được byte nên thanh tiến độ nhích dần theo thời gian. */
+type LoadStep = 'download' | 'scene'
+
+/** Dấu (sessionStorage) cho biết trang vừa tự tải lại vì kẹt lúc tải, để không tải lại mãi. */
+const RELOAD_FLAG = 'klg:bricks-stall-reload'
+
 // ---------- Hình gạch trong khay: chụp từ cảnh 3D, nhớ lại theo loại, hướng xoay, màu ----------
 const iconCache = new Map<string, string>()
 function trayIcons(scene: BrickHandle, list: { type: string; rot: number; color: string }[]): string[] {
@@ -61,6 +72,10 @@ const SIDEBAR_QUERY = '(orientation: landscape)'
 
 export function BrickGame(_props: GameProps) {
   const { lang, t } = useLanguage()
+  const textRef = useRef(t)
+  useLayoutEffect(() => {
+    textRef.current = t
+  })
   const hostRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
@@ -77,6 +92,17 @@ export function BrickGame(_props: GameProps) {
   const sceneRef = useRef<BrickHandle | null>(null)
   const [scene, setScene] = useState<BrickHandle | null>(null)
   const ready = !!scene
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number }>({ step: 'download', progress: 0 })
+  const [failed, setFailed] = useState(false)
+  // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
+  const [errorText, setErrorText] = useState('')
+  // Đổi số này để dựng lại cảnh 3D (tự thử lại, hoặc bấm "Thử lại").
+  const [attempt, setAttempt] = useState(0)
+  // Đã tự thử lại một lần chưa. Kẹt khi tải code thì phải tải lại trang mới huỷ được lượt tải đang treo (trình duyệt
+  // giữ lượt tải module dở dang), nên dấu "đã tự thử lại" được giữ qua lần tải lại trang đó.
+  const autoRetried = useRef(sessionStorage.getItem(RELOAD_FLAG) === '1')
+  const stalled = useRef(false)
+  useEffect(() => sessionStorage.removeItem(RELOAD_FLAG), [])
 
   // Hai bàn: tự xây và lắp mẫu. Bàn đang dùng tuỳ có đang lắp mẫu hay không.
   const [free, setFree] = useState<Board>(() => ({ ...EMPTY, ...loadValue<Partial<Board>>('bricks-build', {}) }))
@@ -179,27 +205,87 @@ export function BrickGame(_props: GameProps) {
   })
 
   // Dựng cảnh một lần (tải three.js khi mở trò), huỷ khi rời trò.
+  // Dựng cảnh 3D (tải three.js khi mở trò), huỷ khi rời trò hoặc khi thử lại. Một bước đứng quá STALL_MS, hoặc dựng
+  // cảnh lỗi, thì tự dựng lại một lần; lần sau mới báo lỗi kèm nút "Thử lại" (theo AGENTS.md, mục "Màn hình tải").
   useEffect(() => {
     let cancelled = false
     let handle: BrickHandle | null = null
-    import('./BrickScene').then(({ createBrickScene }) => {
-      if (cancelled || !hostRef.current) return
-      handle = createBrickScene(hostRef.current, {
-        onPlace: (b) => handlers.current.place(b),
-        onPaint: (id) => handlers.current.paint(id),
-        onErase: (id) => handlers.current.erase(id),
-        onMove: (id, next) => handlers.current.move(id, next),
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let watch = 0
+    const fail = (e: unknown, stall = false) => {
+      if (cancelled) return
+      cancelled = true
+      stalled.current = stall
+      window.clearInterval(watch)
+      console.error('Lắp gạch 3D: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
+      sceneRef.current = null
+      setScene(null)
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        if (stall) {
+          sessionStorage.setItem(RELOAD_FLAG, '1')
+          window.location.reload()
+        } else window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    const tick = () => {
+      const now = performance.now()
+      const k = 1 - Math.exp(-(now - stepStart) / (step === 'download' ? 2500 : 1200))
+      const progress = step === 'download' ? 0.85 * k : 0.85 + 0.13 * k
+      setLoad({ step, progress })
+      if (now - stepStart > STALL_MS) {
+        const tb = textRef.current.bricks
+        fail(new Error(`${tb.stuck}: ${tb.steps[step]} (${Math.round(progress * 100)}%)`), step === 'download')
+      }
+    }
+    tick()
+    watch = window.setInterval(tick, 250)
+    import('./BrickScene')
+      .then(async ({ createBrickScene }) => {
+        if (cancelled) return
+        step = 'scene'
+        stepStart = performance.now()
+        tick()
+        // Đợi hai khung hình cho màn hình tải kịp hiện bước "dựng bàn" (dựng cảnh chạy liền một mạch).
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        if (cancelled || !hostRef.current) return
+        handle = createBrickScene(hostRef.current, {
+          onPlace: (b) => handlers.current.place(b),
+          onPaint: (id) => handlers.current.paint(id),
+          onErase: (id) => handlers.current.erase(id),
+          onMove: (id, next) => handlers.current.move(id, next),
+        })
+        window.clearInterval(watch)
+        sceneRef.current = handle
+        drawModelPic(handle, loadValue<Guide | null>('bricks-guide', null)?.model)
+        setScene(handle)
       })
-      sceneRef.current = handle
-      drawModelPic(handle, loadValue<Guide | null>('bricks-guide', null)?.model)
-      setScene(handle)
-    })
+      .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
       handle?.destroy()
       sceneRef.current = null
     }
-  }, [])
+  }, [attempt])
+
+  const retryLoad = () => {
+    // Kẹt khi tải code: tải lại trang để huỷ lượt tải đang treo.
+    if (stalled.current) {
+      window.location.reload()
+      return
+    }
+    setFailed(false)
+    setErrorText('')
+    setLoad({ step: 'download', progress: 0 })
+    setAttempt((a) => a + 1)
+  }
 
   useEffect(() => {
     if (!ready) return
@@ -234,6 +320,7 @@ export function BrickGame(_props: GameProps) {
 
   // Vùng màn hình bị các nút che, để cảnh đặt bàn nền vào phần còn trống.
   const lastInsets = useRef('')
+  const insetScene = useRef<BrickHandle | null>(null)
   const measure = () => {
     const host = hostRef.current
     const scene = sceneRef.current
@@ -249,8 +336,10 @@ export function BrickGame(_props: GameProps) {
     const right = Math.max(dock && side ? box.right - dock.left : 0, view && viewCol ? box.right - view.left : 0)
     const bottom = Math.max(dock && !side ? box.bottom - dock.top : 0, view && !viewCol ? box.bottom - view.top : 0)
     const key = `${Math.round(top)}:${Math.round(bottom)}:${Math.round(right)}`
-    if (key === lastInsets.current) return
+    // Cảnh mới (sau khi thử lại) thì đo lại dù số đo không đổi.
+    if (key === lastInsets.current && scene === insetScene.current) return
     lastInsets.current = key
+    insetScene.current = scene
     scene.setInsets({ top, bottom, left: 0, right })
   }
   useLayoutEffect(measure)
@@ -464,11 +553,36 @@ export function BrickGame(_props: GameProps) {
   )
 
   return (
-    <div className="bricks-game">
-      <div ref={hostRef} className="bk-host" />
-      {!ready && (
-        <div className="bk-loading" aria-hidden="true">
-          🧱
+    <div className={`bricks-game${ready ? '' : ' loading'}`}>
+      <div key={attempt} ref={hostRef} className="bk-host" />
+      {!ready && !failed && (
+        <div
+          className="glass bk-loading"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(load.progress * 100)}
+          aria-label={t.bricks.loading}
+        >
+          <span className="bk-loading-icon">
+            <Icon name="place" size={52} />
+          </span>
+          <span className="bk-loading-title">{t.bricks.loading}</span>
+          <span className="bk-loading-bar">
+            <span style={{ width: `${Math.round(load.progress * 100)}%` }} />
+          </span>
+          <span className="bk-loading-step">
+            {t.bricks.steps[load.step]} · {Math.round(load.progress * 100)}%
+          </span>
+        </div>
+      )}
+      {failed && (
+        <div className="glass bk-loading bk-failed" role="alert">
+          <span className="bk-loading-title">{t.bricks.failed}</span>
+          <button type="button" className="glass bk-retry" onClick={retryLoad}>
+            {t.bricks.retry}
+          </button>
+          {errorText && <small className="bk-error">{errorText}</small>}
         </div>
       )}
 
