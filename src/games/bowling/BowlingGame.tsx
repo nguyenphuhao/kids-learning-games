@@ -5,7 +5,8 @@
 // Bảng điểm 10 frame nổi ở dưới màn hình. Cứ xong 2 frame được một sao; hết frame 10 thì hiện màn hình hoàn thành
 // kèm tổng điểm và cộng một cúp.
 // Babylon.js chỉ được tải khi mở trò này; file vật lý (wasm) bắt đầu tải ngay khi mở, song song với code.
-// Dựng cảnh lỗi thì hiện câu báo lỗi (kèm chi tiết lỗi, chữ nhỏ) và nút "Thử lại" thay vì đứng ở màn hình chờ.
+// Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò, khởi động vật lý, dựng đường lăn).
+// Bước nào đứng yên quá STALL_MS, hoặc dựng cảnh lỗi, thì hiện câu báo lỗi (kèm chi tiết, chữ nhỏ) và nút "Thử lại".
 //
 // Âm thanh: bowling-intro (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ), number-1 … number-10,
 // common-great, common-retry. Tiếng ki va nhau, chuông khi đổ hết 10 ki tổng hợp bằng Web Audio.
@@ -17,7 +18,7 @@ import { useLanguage } from '../../i18n/useLanguage'
 import { FinishScreen, StarBar } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
 import type { BowlingHandle } from './BowlingScene'
-import { loadHavokWasm } from './havokWasm'
+import { abortHavokWasm, havokProgress, loadHavokWasm } from './havokWasm'
 import { buildFrames, currentTotal, FRAMES, nextRoll } from './scoring'
 import '../shared/game.css'
 import './bowling.css'
@@ -34,6 +35,12 @@ type Message =
 /** Thời gian xem kết quả trước khi xếp ki cho lần lăn tới. */
 const RESULT_MS = 2600
 
+/** Tiến độ tải không nhích chút nào trong chừng này thì báo lỗi kẹt (kèm tên bước). */
+const STALL_MS = 20000
+
+/** Bước tải: code Babylon.js và wasm, khởi động vật lý, dựng cảnh (ảnh, shader). */
+type LoadStep = 'download' | 'physics' | 'scene'
+
 export function BowlingGame({ id, onExit }: GameProps) {
   const session = useSession(id)
   const { lang, t } = useLanguage()
@@ -42,6 +49,7 @@ export function BowlingGame({ id, onExit }: GameProps) {
   const [failed, setFailed] = useState(false)
   // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
   const [errorText, setErrorText] = useState('')
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number; mb: string }>({ step: 'download', progress: 0, mb: '' })
   // Đổi số này để dựng lại canvas và cảnh 3D (bấm "Thử lại").
   const [attempt, setAttempt] = useState(0)
   const [rolls, setRolls] = useState<number[]>([])
@@ -89,16 +97,24 @@ export function BowlingGame({ id, onExit }: GameProps) {
 
   // Cảnh 3D gọi về qua ref để luôn dùng trạng thái và ngôn ngữ mới nhất.
   const resultRef = useRef(onResult)
+  const textRef = useRef(t)
   useLayoutEffect(() => {
     resultRef.current = onResult
+    textRef.current = t
   })
 
   // Tạo cảnh 3D (tải Babylon.js khi mở trò), huỷ khi rời trò hoặc khi thử lại.
   useEffect(() => {
     let cancelled = false
     let handle: BowlingHandle | null = null
+    let codeDone = false
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let watch = 0
     const fail = (e: unknown) => {
       if (cancelled) return
+      window.clearInterval(watch)
+      abortHavokWasm()
       console.error('Bowling: không dựng được cảnh', e)
       handle?.destroy()
       handle = null
@@ -111,14 +127,42 @@ export function BowlingGame({ id, onExit }: GameProps) {
       setErrorText(e instanceof Error ? e.message : String(e))
       setFailed(true)
     }
+    // Thanh tiến độ: tải code 20%, tải wasm 50%, khởi động vật lý 10%, dựng cảnh 20% (nhích dần theo thời gian).
+    // Tiến độ đứng yên quá STALL_MS thì báo kẹt ở bước đang làm.
+    let lastSig = ''
+    let lastChange = performance.now()
+    watch = window.setInterval(() => {
+      const w = havokProgress()
+      const now = performance.now()
+      let progress = (codeDone ? 0.2 : 0) + 0.5 * w
+      if (step === 'scene') progress = 0.8 + 0.18 * (1 - Math.exp(-(now - stepStart) / 2500))
+      else if (step === 'physics' && w >= 1) progress = 0.75
+      const mb = `${(w * 2.1).toFixed(1)}/2.1 MB`
+      // Đang đợi wasm tải về thì vẫn hiện "Đang tải trò" kèm số MB.
+      const shown: LoadStep = step === 'scene' ? 'scene' : !codeDone || w < 1 ? 'download' : step
+      setLoad({ step: shown, progress, mb })
+      const sig = `${codeDone}|${Math.round(w * 200)}|${step}|${step === 'scene' ? Math.floor((now - stepStart) / 1000) : ''}`
+      if (sig !== lastSig) {
+        lastSig = sig
+        lastChange = now
+      } else if (now - lastChange > STALL_MS) {
+        const tb = textRef.current.bowling
+        fail(new Error(`${tb.stuck}: ${tb.steps[shown]} (${Math.round(progress * 100)}%)`))
+      }
+    }, 250)
     // Bắt đầu tải wasm ngay, không đợi code Babylon.js (lỗi được xử lý trong createBowling).
     loadHavokWasm().catch(() => {})
     import('./BowlingScene')
       .then(({ createBowling }) => {
+        codeDone = true
         if (cancelled || !canvasRef.current) return null
         return createBowling(canvasRef.current, {
           onRoll: () => setMessage({ kind: 'rolling' }),
           onResult: (n) => resultRef.current(n),
+          onStage: (s) => {
+            step = s
+            stepStart = performance.now()
+          },
         })
       })
       .then((h) => {
@@ -127,6 +171,7 @@ export function BowlingGame({ id, onExit }: GameProps) {
           h.destroy()
           return
         }
+        window.clearInterval(watch)
         handle = h
         handleRef.current = h
         setLoading(false)
@@ -134,6 +179,7 @@ export function BowlingGame({ id, onExit }: GameProps) {
       .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
       handle?.destroy()
       handleRef.current = null
     }
@@ -166,9 +212,7 @@ export function BowlingGame({ id, onExit }: GameProps) {
 
   const text = failed
     ? t.bowling.failed
-    : loading
-      ? t.bowling.loading
-      : message.kind === 'down'
+    : message.kind === 'down'
         ? t.bowling.down.replace('{n}', String(message.n))
         : message.kind === 'turn'
           ? turnText
@@ -177,6 +221,20 @@ export function BowlingGame({ id, onExit }: GameProps) {
   return (
     <div className="bw-game">
       <canvas key={attempt} ref={canvasRef} className="bw-canvas" />
+      {loading && !failed && (
+        <div className="glass bw-loading" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(load.progress * 100)} aria-label={t.bowling.loading}>
+          <span className="bw-loading-icon" aria-hidden="true">🎳</span>
+          <span className="bw-loading-title">{t.bowling.loading}</span>
+          <span className="bw-bar">
+            <span style={{ width: `${Math.round(load.progress * 100)}%` }} />
+          </span>
+          <span className="bw-loading-step">
+            {t.bowling.steps[load.step]}
+            {load.step === 'download' && load.mb ? ` · ${lang === 'vi' ? load.mb.replace(/\./g, ',') : load.mb}` : ''} · {Math.round(load.progress * 100)}%
+          </span>
+        </div>
+      )}
+      {(!loading || failed) && (
       <button
         type="button"
         className="glass bw-prompt"
@@ -191,6 +249,8 @@ export function BowlingGame({ id, onExit }: GameProps) {
         {failed && <span className="bw-retry">{t.bowling.retry}</span>}
         {failed && errorText && <small className="bw-error">{errorText}</small>}
       </button>
+      )}
+      {!loading && (
       <div className="glass bw-score" aria-label={`${t.bowling.total}: ${total}`}>
         {frames.map((f, i) => (
           <div key={i} className={`bw-frame${i === FRAMES - 1 ? ' last' : ''}${!next.over && i === next.frame ? ' now' : ''}`}>
@@ -206,7 +266,8 @@ export function BowlingGame({ id, onExit }: GameProps) {
           </div>
         ))}
       </div>
-      <StarBar stars={session.stars} />
+      )}
+      {!loading && <StarBar stars={session.stars} />}
       {session.finished && (
         <FinishScreen onReplay={replay} onExit={onExit} text={t.bowling.finish.replace('{n}', String(total))} />
       )}
