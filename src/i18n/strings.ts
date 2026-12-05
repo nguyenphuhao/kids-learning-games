@@ -68,6 +68,7 @@ export const strings = {
       roundDone: 'Xong vòng {n}! Bé giỏi quá!',
     },
     landing: {
+      navLabel: 'Mục chính',
       navGames: 'Trò chơi',
       navParents: 'Phụ huynh',
       play: 'Chơi ngay',
@@ -667,6 +668,7 @@ export const strings = {
       roundDone: 'Round {n} done! You did it!',
     },
     landing: {
+      navLabel: 'Main',
       navGames: 'Games',
       navParents: 'Parents',
       play: 'Play now',
