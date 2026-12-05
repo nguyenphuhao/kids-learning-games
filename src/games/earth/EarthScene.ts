@@ -49,6 +49,8 @@ export type EarthHandle = {
   groundLoad: () => ModelLoadState | null
   /** Tải lại các mô hình của cảnh mặt đất bị kẹt hoặc lỗi. */
   retryGround: () => void
+  /** Mô hình cảnh mặt đất của chương (id trong story.ts) đã tải xong. */
+  groundReady: (chapterId: string) => boolean
   destroy: () => void
 }
 
@@ -1249,6 +1251,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     setLabels,
     groundLoad: () => (groundOn && ground ? ground.loadState() : null),
     retryGround: () => ground?.retryModels(),
+    groundReady: (chapterId) => getGround().modelsReady(chapterId),
     setInsets(top, bottom, left = 0) {
       insetTop = top
       insetBottom = bottom
