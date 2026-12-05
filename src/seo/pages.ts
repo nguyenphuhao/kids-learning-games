@@ -8,10 +8,19 @@ import { strings, type Lang } from '../i18n/strings'
 import { BOOKS } from '../stories/books'
 import { STORY_DATA } from '../stories/data'
 
-/** Tên miền chính thức (Vercel). Đổi ở đây nếu gắn tên miền riêng. */
-export const SITE_URL = 'https://kids-learning-games-ten.vercel.app'
+/** Tên miền chính thức. */
+export const SITE_URL = 'https://playnika.com'
 
-export const SITE_NAME = 'Bé học vui · Little Learners'
+/** Tên thương hiệu. */
+export const BRAND = 'Playnika'
+
+/** Tên đầy đủ: thương hiệu + phần mô tả theo ngôn ngữ (giữ từ khoá tìm kiếm). */
+export const SITE_NAMES: Record<Lang, string> = {
+  vi: 'Playnika · Bé học vui',
+  en: 'Playnika · Little Learners',
+}
+
+export const SITE_NAME = SITE_NAMES.vi
 
 export const SITE_DESCRIPTION = 'Game học tập và truyện tương tác miễn phí cho bé 2–5 tuổi, tiếng Việt và tiếng Anh.'
 
@@ -134,7 +143,7 @@ export function pageUrl(page: Page): string {
 }
 
 export function pageMeta(page: Page, lang: Lang): { title: string; description: string } {
-  if (!page) return { title: SITE_NAME, description: SITE_DESCRIPTION }
+  if (!page) return { title: SITE_NAMES[lang], description: SITE_DESCRIPTION }
   const app = strings[lang].appTitle
   if (page.kind === 'game') {
     return {

@@ -6,7 +6,7 @@ export const LANGS: Lang[] = ['vi', 'en']
 
 export const strings = {
   vi: {
-    appTitle: 'Bé học vui',
+    appTitle: 'Playnika',
     back: 'Quay lại',
     music: 'Nhạc nền',
     share: {
@@ -422,7 +422,7 @@ export const strings = {
     },
   },
   en: {
-    appTitle: 'Little Learners',
+    appTitle: 'Playnika',
     back: 'Back',
     music: 'Background music',
     share: {

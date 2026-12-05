@@ -1,4 +1,6 @@
-# Bé học vui · Little Learners
+# Playnika · Bé học vui
+
+Trang chính: https://playnika.com
 
 Game học tập miễn phí cho bé 2–5 tuổi, song ngữ tiếng Việt và tiếng Anh. Bé làm quen với số, màu sắc và hình khối.
 
