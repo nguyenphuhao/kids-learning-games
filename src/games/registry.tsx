@@ -9,6 +9,7 @@ import { BrickGame } from './bricks/BrickGame'
 import { CompareGame } from './compare/CompareGame'
 import { CountingGame } from './counting/CountingGame'
 import { EarthGame } from './earth/EarthGame'
+import { FishGame } from './fish/FishGame'
 import { FlagBuilderGame } from './flag-builder/FlagBuilderGame'
 import { MemoryGame } from './memory/MemoryGame'
 import { FlagDriveGame } from './flag-drive/FlagDriveGame'
@@ -22,7 +23,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'fish'
 
 export type GameDef = {
   id: GameId
@@ -149,6 +150,22 @@ const forestIcon = (
     <path d="M80 50 Q78 66 82 86" stroke="#90a4ae" strokeWidth="1.5" fill="none" />
     <ellipse cx="80" cy="34" rx="13" ry="16" fill="#ff8a80" />
     <path d="M85,30 C79,26 73,30 73,35 C73,40 77,42 80,42 C83,42 85,38 85,34 M85,28 L85,40 C85,43 87,43 89,40" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+  </svg>
+)
+
+// Biểu tượng trò cá lớn cá bé: cá cam to mang số 5 đuổi theo cá xanh nhỏ mang số 2.
+const fishIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="46" fill="#4fc3f7" />
+    <circle cx="22" cy="28" r="3" fill="#e1f5fe" />
+    <circle cx="30" cy="18" r="2" fill="#e1f5fe" />
+    <path d="M12 60 Q26 38 52 44 Q66 48 70 60 Q66 72 52 76 Q26 82 12 60 Z" fill="#ff8a3d" stroke="#fff" strokeWidth="3" />
+    <path d="M16 60 L4 48 L6 60 L4 72 Z" fill="#ff8a3d" stroke="#fff" strokeWidth="2.5" strokeLinejoin="round" />
+    <circle cx="60" cy="56" r="3.5" fill="#222" />
+    <circle cx="36" cy="60" r="11" fill="#ffd54f" stroke="#ff6f00" strokeWidth="2.5" />
+    <text x="36" y="66" textAnchor="middle" fontSize="15" fontWeight="900" fill="#4e2600">5</text>
+    <path d="M74 34 Q82 24 92 30 Q94 34 92 38 Q82 44 74 34 Z" fill="#66bb6a" stroke="#fff" strokeWidth="2" />
+    <text x="84" y="38" textAnchor="middle" fontSize="10" fontWeight="900" fill="#fff">2</text>
   </svg>
 )
 
@@ -303,6 +320,7 @@ const basketballIcon = (
 export const GAMES: GameDef[] = [
   { id: 'basketball', color: '#ffe0b2', icon: basketballIcon, component: BasketballGame, immersive: true },
   { id: 'space', color: '#d1c4e9', icon: spaceIcon, component: SpaceGame, immersive: true },
+  { id: 'fish', color: '#b2ebf2', icon: fishIcon, component: FishGame, immersive: true },
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'bowling', color: '#e1bee7', icon: bowlingIcon, component: BowlingGame, immersive: true },
   { id: 'weather', color: '#b3e5fc', icon: weatherIcon, component: WeatherGame, immersive: true },
