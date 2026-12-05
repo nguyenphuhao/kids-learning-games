@@ -52,6 +52,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé lái phi thuyền ngoài vũ trụ qua 5 màn 3D: bắn vỡ thiên thạch, nhặt vật phẩm để đổi đạn (ba tia, cầu lửa, tia sét, đạn chùm) và bắn hạ trùm cuối mỗi màn.',
     en: 'Fly a spaceship through 5 stages in 3D: blast space rocks, grab power-ups that change your shots (triple, fireball, lightning, spread) and beat the boss of each stage.',
   },
+  eggs: {
+    vi: 'Bé ngắm và bắn trứng màu lên lưới: ba quả cùng màu trở lên thì vỡ, gà con nhảy ra. Có đường chấm chỉ hướng, mỗi màu một hoa văn.',
+    en: 'Aim and shoot colored eggs: match three or more of the same color to crack them and free the chicks. A dotted guide shows the path and each color has its own pattern.',
+  },
   basketball: {
     vi: 'Bé vuốt để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',
     en: 'Swipe to shoot hoops on a 3D garden court: score as many baskets as you can in 90 seconds and beat your record.',

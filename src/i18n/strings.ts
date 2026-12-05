@@ -37,6 +37,7 @@ export const strings = {
       space: 'Phi thuyền bắn thiên thạch',
       bowling: 'Lăn bóng bowling',
       basketball: 'Ném bóng rổ',
+      eggs: 'Bắn trứng',
       jigsaw: 'Ghép tranh',
     },
     tabs: {
@@ -176,6 +177,9 @@ export const strings = {
       colors: 'Màu',
       bricks: 'Khay gạch',
       rotate: 'Xoay viên gạch',
+    },
+    eggs: {
+      intro: 'Bé bắn trứng vào chỗ có trứng cùng màu nhé!',
     },
     basketball: {
       intro: 'Bé vuốt lên để ném bóng vào rổ nhé! Có 90 giây.',
@@ -453,6 +457,7 @@ export const strings = {
       space: 'Space rock blaster',
       bowling: 'Bowling',
       basketball: 'Basketball',
+      eggs: 'Egg pop',
       jigsaw: 'Jigsaw puzzle',
     },
     tabs: {
@@ -592,6 +597,9 @@ export const strings = {
       colors: 'Colors',
       bricks: 'Bricks',
       rotate: 'Turn the brick',
+    },
+    eggs: {
+      intro: 'Shoot the egg at eggs of the same color!',
     },
     basketball: {
       intro: 'Swipe up to throw the ball into the hoop! You have 90 seconds.',

@@ -1,0 +1,54 @@
+/* Trò "Bắn trứng": canvas phủ kín màn hình, nằm dưới các thẻ kính (câu hướng dẫn, mức chơi, sao) của .g-game
+   (src/games/shared/glass.css, theo AGENTS.md). Lớp CSS dùng tiền tố eg-. */
+.game-screen.immersive .g-game > .eg-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  grid-area: auto;
+  /* Kéo trên cảnh để ngắm, không cuộn trang. */
+  touch-action: none;
+  pointer-events: auto;
+}
+
+/* Điện thoại xoay ngang: khung trò chia hai cột (glass.css), canvas vẫn phủ kín cả màn hình chứ không nằm trong cột. */
+.game-screen.immersive .game-body .g-game.eg-game > .eg-canvas {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+/* Thẻ báo "Giỏi quá!" / "Thử lại nhé!" giữa màn hình. Không chặn ngón tay. */
+.game-screen.immersive .g-game > .eg-toast {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  padding: 14px 28px;
+  border-radius: 999px;
+  font-size: clamp(1.4rem, 6vw, 2rem);
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: eg-toast 0.4s ease-out;
+}
+
+.game-screen.immersive .g-game > .eg-toast.great {
+  background: var(--glass-bg), rgb(67 160 71 / 45%);
+}
+
+@keyframes eg-toast {
+  0% {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
