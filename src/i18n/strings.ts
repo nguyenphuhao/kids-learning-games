@@ -178,7 +178,8 @@ export const strings = {
       rotate: 'Xoay viên gạch',
     },
     basketball: {
-      intro: 'Bé vuốt lên để ném bóng vào rổ nhé! Có 90 giây.',
+      intro: 'Bé kéo bóng xuống rồi thả tay để ném vào rổ nhé! Đường bay xanh là vào rổ. Có 90 giây.',
+      power: 'Lực',
       result: 'Bé ném vào {n} quả!',
       newRecord: 'Kỷ lục mới!',
       zero: 'Hết giờ! Mình chơi lại nhé!',
@@ -572,7 +573,8 @@ export const strings = {
       rotate: 'Turn the brick',
     },
     basketball: {
-      intro: 'Swipe up to throw the ball into the hoop! You have 90 seconds.',
+      intro: 'Pull the ball down and let go to shoot! A green path means it goes in. You have 90 seconds.',
+      power: 'Power',
       result: 'You scored {n} baskets!',
       newRecord: 'New record!',
       zero: 'Time is up! Let us play again!',
