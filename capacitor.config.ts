@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.playnika.behocvui',
-  appName: 'Bé học vui',
+  appName: 'Playnika',
   webDir: 'dist'
 };
 
