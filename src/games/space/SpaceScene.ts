@@ -1,7 +1,12 @@
 // Cảnh 3D (Babylon.js) của trò "Phi thuyền bắn thiên thạch". Chỉ tải khi mở trò.
 //
-// Máy quay đứng yên ở gốc toạ độ, nhìn theo trục +z (hệ toạ độ tay trái mặc định của Babylon: x sang phải,
-// y lên trên). Phi thuyền của bé ở dưới giữa màn hình, quay đuôi về phía bé. Bụi sao (vệt trắng nhỏ) bay ngược
+// Thế giới chơi tính theo một máy quay gốc đứng yên ở gốc toạ độ, nhìn theo trục +z (hệ toạ độ tay trái mặc định
+// của Babylon: x sang phải, y lên trên): thiên thạch sinh ra, phi thuyền đứng theo toạ độ màn hình của máy quay
+// gốc. Phi thuyền của bé ở dưới giữa màn hình. Nút đổi góc nhìn (setView) chỉ dời máy quay thật:
+//   top     (mặc định) trên cao phía sau, nhìn xuống thấy cả thân phi thuyền, máy quay bám theo phi thuyền;
+//   back    sau đuôi (máy quay gốc);
+//   cockpit trong buồng lái (ẩn phi thuyền), nhìn thẳng ra trước.
+// Chạm, ngắm đạn tính theo máy quay thật (chiếu điểm lên màn hình), nên góc nhìn nào cũng bắn trúng. Bụi sao (vệt trắng nhỏ) bay ngược
 // lại tạo cảm giác đang bay trong vũ trụ.
 //
 // Mỗi màn (startStage) có hai phần:
@@ -14,7 +19,8 @@
 //   laser  (mặc định) một tia xanh;
 //   triple ba tia xanh lá, bắn cùng lúc vào mục tiêu và hai mục tiêu gần nhất;
 //   plasma quả cầu lửa cam, sát thương lớn, nổ lan ra xung quanh;
-//   zap    tia sét tím, trúng ngay, lan sang vài mục tiêu gần đó.
+//   zap    tia sét tím, trúng ngay, lan sang vài mục tiêu gần đó;
+//   spread đạn chùm vàng, mỗi lần bắn 7 viên xoè hình quạt, viên nào chạm vật nào thì vỡ vật đó.
 //
 // Điều khiển: chạm (hoặc giữ ngón tay) lên màn hình. Phi thuyền trượt về phía ngón tay và bắn vào mục tiêu gần
 // ngón tay nhất (tính theo vị trí trên màn hình, có khoảng dư cho ngón tay nhỏ); không có mục tiêu thì bắn về
@@ -37,7 +43,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
-import { HDRCubeTexture } from '@babylonjs/core/Materials/Textures/hdrCubeTexture'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
@@ -62,13 +68,15 @@ import '@babylonjs/core/Rendering/outlineRenderer'
 import '@babylonjs/core/Meshes/thinInstanceMesh'
 import { sfxAlarm, sfxBoom, sfxBump, sfxChime, sfxLaser, sfxPlasma, sfxPop, sfxPowerUp, sfxZap } from '../../audio/sfx'
 
-export type Weapon = 'laser' | 'triple' | 'plasma' | 'zap'
+export type Weapon = 'laser' | 'triple' | 'plasma' | 'zap' | 'spread'
+export type View = 'back' | 'top' | 'cockpit'
 
 export const WEAPON_COLORS: Record<Weapon, string> = {
   laser: '#4dd0e1',
   triple: '#66bb6a',
   plasma: '#ff9800',
   zap: '#ba68c8',
+  spread: '#fbc02d',
 }
 
 export const STAGE_COUNT = 5
@@ -90,9 +98,12 @@ export type SpaceHandle = {
   startStage: (stage: number) => void
   /** Phần bên trái / phía trên màn hình bị thẻ che (px), để thiên thạch không bay dưới thẻ. */
   setInsets: (left: number, top: number) => void
+  setView: (view: View) => void
   destroy: () => void
   /** Mục tiêu trên màn hình (cho kiểm thử). */
   debugTargets: () => { kind: Kind; x: number; y: number; r: number }[]
+  /** Chỉ để thử: đổi đạn ngay. */
+  debugWeapon: (w: Weapon) => void
 }
 
 /** Thông số từng màn (0…4): càng về sau càng nhiều thiên thạch, trùm càng trâu, thả bom càng nhanh. */
@@ -105,15 +116,18 @@ const STAGES = [
 ]
 
 const WEAPON_SECONDS = 12
-const FIRE_EVERY: Record<Weapon, number> = { laser: 0.24, triple: 0.34, plasma: 0.5, zap: 0.42 }
-const DAMAGE: Record<Weapon, number> = { laser: 1, triple: 1, plasma: 3, zap: 2 }
+const FIRE_EVERY: Record<Weapon, number> = { laser: 0.13, triple: 0.2, plasma: 0.3, zap: 0.26, spread: 0.24 }
+const DAMAGE: Record<Weapon, number> = { laser: 1, triple: 1, plasma: 3, zap: 2, spread: 1 }
 
-const ASSETS = `${import.meta.env.BASE_URL}assets/space`
 /** Khoảng cách xa nhất / gần nhất của thiên thạch tới máy quay. */
 const FAR = 50
 const NEAR = 7
 const SHIP_DIST = 11
 const SHIP_NY = -0.62
+/** Góc nhìn trên cao: máy quay cao TOP_H, lùi TOP_D sau phi thuyền; phi thuyền nằm ngang để thấy rõ mặt trên thân. */
+const TOP_H = 5
+const TOP_D = 6.5
+const SHIP_PITCH_TOP = 0
 const BOSS_DIST = 34
 const BOSS_WIDTH = 13
 
@@ -180,6 +194,16 @@ function drawWeaponIcon(ctx: CanvasRenderingContext2D, weapon: Weapon, cx: numbe
       ctx.lineTo(Math.sin(a) * r, r * 0.7 - Math.cos(a) * r * 1.4)
       ctx.stroke()
     }
+  } else if (weapon === 'spread') {
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.24
+      ctx.beginPath()
+      ctx.arc(Math.sin(a) * r * 0.85, r * 0.55 - Math.cos(a) * r * 1.2, r * 0.17, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.beginPath()
+    ctx.arc(0, r * 0.6, r * 0.22, 0, Math.PI * 2)
+    ctx.fill()
   } else if (weapon === 'plasma') {
     ctx.beginPath()
     ctx.arc(0, r * 0.1, r * 0.55, 0, Math.PI * 2)
@@ -245,7 +269,16 @@ function rockVertexData(seed: number): VertexData {
   return vd
 }
 
-export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceEvent) => void): Promise<SpaceHandle> {
+export type SpaceSceneOptions = {
+  /** File đã tải trước (đường dẫn trong public/ → blob URL, xem spaceAssets.ts); thiếu thì tải theo đường dẫn. */
+  urls?: Map<string, string>
+  /** Báo bước đang làm cho màn hình tải: khởi động engine, dựng cảnh (mô hình, shader). */
+  onStage?: (stage: 'start' | 'scene') => void
+}
+
+export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceEvent) => void, opts: SpaceSceneOptions = {}): Promise<SpaceHandle> {
+  opts.onStage?.('start')
+  const fileUrl = (path: string) => opts.urls?.get(path) ?? `${import.meta.env.BASE_URL}${path}`
   const canvas = document.createElement('canvas')
   canvas.style.width = '100%'
   canvas.style.height = '100%'
@@ -266,7 +299,9 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   ip.contrast = 1.15
 
   // Ánh sáng phụ từ ảnh trời HDR (dùng lại của trò Thời tiết vui) cho phi thuyền có phản chiếu nhẹ.
-  scene.environmentTexture = new HDRCubeTexture(`${import.meta.env.BASE_URL}assets/weather/sky-light.hdr`, scene, 64, false, true, false, true)
+  // File .env lọc sẵn (tạo từ sky-light.hdr), không lọc ảnh HDR lúc tải: iPad lọc không xong thì vật liệu PBR không bao
+  // giờ sẵn sàng (xem AGENTS.md).
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(fileUrl('assets/weather/sky-light.env'), scene, '.env')
   scene.environmentIntensity = 0.35
 
   const camera = new FreeCamera('cam', Vector3.Zero(), scene)
@@ -274,6 +309,7 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   camera.minZ = 0.5
   camera.maxZ = 1200
   camera.inputs.clear()
+  camera.fovMode = Camera.FOVMODE_VERTICAL_FIXED
 
   // Mặt trời (ánh vàng từ trên phải), ánh xanh từ dưới hắt lên.
   const sun = new DirectionalLight('sun', new Vector3(-0.6, -0.5, 0.65).normalize(), scene)
@@ -292,8 +328,10 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   let left = 0
   let top = 0
   const aspect = () => engine.getRenderWidth() / Math.max(1, engine.getRenderHeight())
-  // Góc nhìn dọc thật (màn dọc giữ cố định góc ngang).
-  const tanV = () => (camera.fovMode === Camera.FOVMODE_HORIZONTAL_FIXED ? Math.tan(camera.fov / 2) / aspect() : Math.tan(camera.fov / 2))
+  // Góc nhìn dọc của máy quay gốc (màn dọc giữ cố định góc ngang 1,15 rad, màn ngang góc dọc 0,9 rad). Thế giới chơi
+  // tính theo góc này; máy quay thật có thể mở rộng hơn ở góc nhìn trên cao.
+  let baseTanV = Math.tan(0.45)
+  const tanV = () => baseTanV
   /** Điểm cách máy quay `d` theo hướng của điểm màn hình chuẩn hoá (nx, ny). */
   const along = (nx: number, ny: number, d: number) => {
     const v = new Vector3(nx * tanV() * aspect(), ny * tanV(), 1)
@@ -306,25 +344,37 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   function resize() {
     engine.resize()
     // Màn dọc: giữ góc nhìn ngang đủ rộng để phi thuyền và thiên thạch không bị cắt.
-    if (aspect() < 1) {
-      camera.fovMode = Camera.FOVMODE_HORIZONTAL_FIXED
-      camera.fov = 1.15
-    } else {
-      camera.fovMode = Camera.FOVMODE_VERTICAL_FIXED
-      camera.fov = 0.9
-    }
+    baseTanV = aspect() < 1 ? Math.tan(0.575) / aspect() : Math.tan(0.45)
   }
   const ro = new ResizeObserver(resize)
   ro.observe(host)
   resize()
 
-  /** Toạ độ màn hình (px CSS) của một điểm trong cảnh. */
+  /** Toạ độ màn hình chuẩn hoá (-1…1) của một điểm theo máy quay gốc (dùng cho chỗ sinh thiên thạch, vật phẩm). */
+  const baseNorm = (p: Vector3) => ({ x: p.x / Math.max(0.1, p.z) / (tanV() * aspect()), y: p.y / Math.max(0.1, p.z) / tanV() })
+  /** Toạ độ màn hình (px CSS) của một điểm trong cảnh, theo máy quay thật (góc nhìn đang chọn). Sau lưng máy quay thì
+      trả về chỗ thật xa ngoài màn hình. */
   const toScreen = (p: Vector3) => {
-    const nx = p.x / p.z / (tanV() * aspect())
-    const ny = p.y / p.z / tanV()
-    return { x: ((nx + 1) / 2) * host.clientWidth, y: ((1 - ny) / 2) * host.clientHeight }
+    const w = host.clientWidth
+    const h = host.clientHeight
+    const view = camera.getViewMatrix()
+    const depth = Vector3.TransformCoordinates(p, view).z
+    if (depth < 1) return { x: -1e5, y: -1e5, depth: 1 }
+    const s = Vector3.Project(p, Matrix.IdentityReadOnly, view.multiply(camera.getProjectionMatrix()), camera.viewport.toGlobal(w, h))
+    return { x: s.x, y: s.y, depth }
   }
-  const screenRadius = (t: Target) => ((t.radius() / t.node.position.z) * host.clientHeight) / 2 / tanV()
+  const screenRadius = (t: Target, depth = toScreen(t.node.position).depth) => ((t.radius() / depth) * host.clientHeight) / 2 / Math.tan(camera.fov / 2)
+  /** Hướng (trong cảnh) từ máy quay qua một điểm trên màn hình (px CSS). */
+  const rayDir = (px: number, py: number) => {
+    const far = Vector3.Unproject(new Vector3(px, py, 1), host.clientWidth, host.clientHeight, Matrix.IdentityReadOnly, camera.getViewMatrix(), camera.getProjectionMatrix())
+    return far.subtract(camera.position).normalize()
+  }
+
+  // ---------- Góc nhìn ----------
+
+  let view: View = 'top'
+  const camPos = new Vector3(0, 0, 0)
+  const camTarget = new Vector3(0, 0, 50)
 
   // ---------- Bầu trời: sao, tinh vân, hành tinh (đổi màu theo màn) ----------
 
@@ -434,9 +484,9 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
 
   // ---------- Vật liệu ----------
 
-  const rockColorTex = new Texture(`${ASSETS}/rock-color.jpg`, scene)
-  const rockNormalTex = new Texture(`${ASSETS}/rock-normal.jpg`, scene)
-  const rockArmTex = new Texture(`${ASSETS}/rock-arm.jpg`, scene)
+  const rockColorTex = new Texture(fileUrl('assets/space/rock-color.jpg'), scene)
+  const rockNormalTex = new Texture(fileUrl('assets/space/rock-normal.jpg'), scene)
+  const rockArmTex = new Texture(fileUrl('assets/space/rock-arm.jpg'), scene)
   // Đá có vài màu tự nhiên: xám, nâu, đỏ gạch, xám xanh, vàng đất.
   const rockMats = ['#8a8790', '#9a7a5c', '#a0584a', '#6f8296', '#b49a74'].map((c, i) => {
     const m = new PBRMaterial(`rock-${i}`, scene)
@@ -475,6 +525,7 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
     triple: glowMat('shot-triple', '#7dff8a'),
     plasma: glowMat('shot-plasma', '#ffa726'),
     zap: glowMat('shot-zap', '#e1a6ff'),
+    spread: glowMat('shot-spread', '#ffe066'),
   }
   const bombMat = glowMat('bombMat', '#ff3d3d')
 
@@ -509,7 +560,8 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   // ---------- Phi thuyền của bé ----------
 
   registerBuiltInLoaders()
-  const loadModel = (file: string) => LoadAssetContainerAsync(`${ASSETS}/${file}`, scene)
+  opts.onStage?.('scene')
+  const loadModel = (file: string) => LoadAssetContainerAsync(fileUrl(`assets/space/${file}`), scene, { pluginExtension: '.glb' })
 
   const shipNode = new TransformNode('ship', scene)
   const shipBank = new TransformNode('shipBank', scene)
@@ -659,7 +711,7 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
 
   function spawnItem(at?: Vector3) {
     if (items.some((i) => i.alive)) return
-    const choices = (['triple', 'plasma', 'zap'] as Weapon[]).filter((w) => w !== weapon)
+    const choices = (['triple', 'plasma', 'zap', 'spread'] as Weapon[]).filter((w) => w !== weapon)
     const w = choices[Math.floor(Math.random() * choices.length)]
     const node = new TransformNode('item', scene)
     const m = itemMaterial(w)
@@ -678,8 +730,7 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
     let from = { x: rand(minNx(), 0.8), y: rand(MIN_NY, maxNy()) }
     let t = 0
     if (at) {
-      const s = toScreen(at)
-      from = { x: (s.x / host.clientWidth) * 2 - 1, y: 1 - (s.y / host.clientHeight) * 2 }
+      from = baseNorm(at)
       t = Math.log(at.length() / FAR) / Math.log(NEAR / FAR)
     }
     items.push({ kind: 'item', node, weapon: w, orb, icon, hp: 1, alive: true, radius: () => 1.3, from, t: Math.max(0, Math.min(0.7, t)) })
@@ -952,7 +1003,7 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
     for (const t of targets()) {
       const s = toScreen(t.node.position)
       const bonus = t.kind === 'item' || t.kind === 'bomb' ? 30 : 0
-      const d = Math.hypot(s.x - px, s.y - py) - screenRadius(t) - bonus
+      const d = Math.hypot(s.x - px, s.y - py) - screenRadius(t, s.depth) - bonus
       if (d < 40 && d < bestD) {
         best = t
         bestD = d
@@ -972,17 +1023,19 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
       .map((x) => x.t)
   }
 
-  function shoot(target: Target | null, aim: Vector3, w: Weapon, offset = 0) {
+  function shoot(target: Target | null, aim: Vector3, w: Weapon, offset = 0, dir?: Vector3) {
     const start = shipPos().add(new Vector3(offset, 0.2, shipLen / 2))
     const to = target ? target.node.position : aim
     const plasma = w === 'plasma'
     const mesh = plasma
-      ? CreateSphere('plasma', { diameter: 1.1, segments: 12 }, scene)
-      : CreateCylinder('laser', { diameter: 0.14, height: 2.2, tessellation: 8 }, scene)
+      ? CreateSphere('plasma', { diameter: 1.7, segments: 12 }, scene)
+      : w === 'spread'
+        ? CreateSphere('spread', { diameter: 0.75, segments: 8 }, scene)
+        : CreateCylinder('laser', { diameter: 0.36, height: 3, tessellation: 8 }, scene)
     mesh.material = shotMats[w]
     mesh.isPickable = false
     mesh.position.copyFrom(start)
-    shots.push({ mesh, target, dir: to.subtract(start).normalize(), speed: plasma ? 42 : 62, life: 2.5, weapon: w })
+    shots.push({ mesh, target, dir: (dir ?? to.subtract(start)).normalize(), speed: plasma ? 48 : 70, life: 2.2, weapon: w })
   }
 
   /** Tia sét: các đoạn gấp khúc nối từ phi thuyền qua từng mục tiêu, trúng ngay. */
@@ -1000,7 +1053,7 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
         if (k < n) p.addInPlace(new Vector3(rand(-0.6, 0.6), rand(-0.6, 0.6), rand(-0.6, 0.6)))
         const seg = p.subtract(prev)
         const len = seg.length()
-        const m = CreateCylinder('bolt', { diameter: 0.16, height: 1, tessellation: 6 }, scene)
+        const m = CreateCylinder('bolt', { diameter: 0.3, height: 1, tessellation: 6 }, scene)
         m.material = shotMats.zap
         m.isPickable = false
         m.scaling.y = len
@@ -1022,10 +1075,9 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   function fire(px: number, py: number) {
     if (phase === 'clear') return
     const target = pickTarget(px, py)
-    const nx = (px / host.clientWidth) * 2 - 1
-    const ny = 1 - (py / host.clientHeight) * 2
-    ship.tnx = Math.max(minNx() - 0.05, Math.min(0.75, nx))
-    const aim = along(nx, ny, 60)
+    // Điểm ngắm: theo tia từ máy quay qua chỗ chạm. Phi thuyền trượt tới đó (trong buồng lái thì đứng giữa).
+    const aim = camera.position.add(rayDir(px, py).scale(60))
+    if (view !== 'cockpit') ship.tnx = Math.max(minNx() - 0.05, Math.min(0.75, baseNorm(aim).x))
     ship.recoil = 1
     if (weapon === 'zap') return zap(target, aim)
     if (weapon === 'triple') {
@@ -1033,6 +1085,18 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
       shoot(target, aim, 'triple', 0)
       shoot(others[0] ?? null, aim.add(new Vector3(-6, 0, 0)), 'triple', -0.8)
       shoot(others[1] ?? null, aim.add(new Vector3(6, 0, 0)), 'triple', 0.8)
+      sfxLaser()
+      return
+    }
+    if (weapon === 'spread') {
+      // 7 viên xoè hình quạt quanh hướng ngắm; viên giữa bám theo mục tiêu.
+      const start = shipPos()
+      const base = (target ? target.node.position : aim).subtract(start).normalize()
+      for (let i = -3; i <= 3; i++) {
+        const a = i * 0.13
+        const d = new Vector3(base.x * Math.cos(a) + base.z * Math.sin(a), base.y, -base.x * Math.sin(a) + base.z * Math.cos(a))
+        shoot(i === 0 ? target : null, aim, 'spread', i * 0.25, d)
+      }
       sfxLaser()
       return
     }
@@ -1109,8 +1173,40 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
     const clearing = phase === 'clear'
     const dash = clearing ? Math.sin(Math.min(1, phaseTime / 2.4) * Math.PI) * 6 : 0
     shipNode.position.set(sp.x + hurtShake, sp.y + Math.sin(time * 1.6) * 0.12 + dash * 0.15, sp.z - ship.recoil * 0.3 + dash)
-    shipNode.rotation.set(0.32, ship.nx * 0.25, 0)
+    shipNode.rotation.set(view === 'top' ? SHIP_PITCH_TOP : 0.32, ship.nx * 0.25, 0)
     shipBank.rotation.z = Math.max(-0.7, Math.min(0.7, ship.bank)) + (clearing ? easeOutCubic(Math.min(1, phaseTime / 1.4)) * Math.PI * 2 : 0)
+    // Máy quay: lướt êm tới chỗ của góc nhìn đang chọn.
+    const np = shipNode.position
+    // Trên cao: phi thuyền ở dưới (góc a dưới tầm ngang), thiên thạch xa ở trên (đến góc b trên tầm ngang). Góc nhìn
+    // mở rộng nếu cần để thấy cả hai, rồi nhìn xuống sao cho phi thuyền ở nửa dưới màn hình.
+    const baseHalf = Math.atan(tanV())
+    let half = baseHalf
+    let lookDown = 0
+    if (view === 'top') {
+      const a = Math.atan2(TOP_H, TOP_D)
+      const b = Math.atan(0.45 * tanV()) * 0.6
+      // Chừa mép dưới rộng hơn cho thân và lửa phi thuyền.
+      const below = 0.2
+      const above = 0.05
+      half = Math.max(baseHalf, (a + b + below + above) / 2)
+      lookDown = Math.max(a - half + below, Math.min(half - above - b, a - 0.6 * half))
+    }
+    const want =
+      view === 'top'
+        ? {
+            pos: new Vector3(np.x * 0.6, np.y + TOP_H, np.z - TOP_D),
+            at: new Vector3(np.x * 0.6, np.y + TOP_H - Math.sin(lookDown) * 30, np.z - TOP_D + Math.cos(lookDown) * 30),
+          }
+        : view === 'cockpit'
+          ? { pos: new Vector3(np.x + hurtShake, np.y + 0.6, np.z + 1.5), at: new Vector3(np.x * 0.5, np.y + 4, np.z + 45) }
+          : { pos: Vector3.Zero(), at: new Vector3(0, 0, 50) }
+    const k = Math.min(1, dt * 4)
+    camPos.addInPlace(want.pos.subtract(camPos).scale(k))
+    camTarget.addInPlace(want.at.subtract(camTarget).scale(k))
+    camera.position.copyFrom(camPos)
+    camera.setTarget(camTarget)
+    camera.fov += (2 * half - camera.fov) * k
+    shipNode.setEnabled(view !== 'cockpit')
     for (const m of shipMeshes) {
       m.renderOverlay = ship.hurt > 0
       m.overlayAlpha = ship.hurt
@@ -1188,7 +1284,13 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
       if (t && t.alive) s.dir = t.node.position.subtract(s.mesh.position).normalize()
       s.mesh.position.addInPlace(s.dir.scale(s.speed * dt))
       if (s.weapon !== 'plasma') s.mesh.rotationQuaternion = quatFromY(s.dir)
-      if (t && t.alive && Vector3.Distance(s.mesh.position, t.node.position) < t.radius() * 0.9 + 0.3) {
+      // Đạn không nhắm sẵn (đạn chùm, bắn trượt) chạm vật nào thì trúng vật đó.
+      if (!t || !t.alive) {
+        const hit = targets().find((o) => Vector3.Distance(s.mesh.position, o.node.position) < o.radius() * 0.9 + 0.4)
+        if (hit) s.target = hit
+      }
+      if (s.target && s.target.alive && Vector3.Distance(s.mesh.position, s.target.node.position) < s.target.radius() * 0.9 + 0.4) {
+        const t = s.target
         s.life = 0
         if (s.weapon === 'plasma') {
           const pos = t.node.position.clone()
@@ -1246,9 +1348,18 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   }
 
   engine.runRenderLoop(() => scene.render())
+  // Đợi shader, ảnh sẵn sàng rồi mới báo xong (màn hình tải còn hiện tới lúc đó).
+  // Vẽ sẵn trời, hành tinh (ảnh vẽ bằng code chỉ sẵn sàng sau lần vẽ đầu; startStage vẽ lại theo màn).
+  paintSky(0)
+  paintPlanet(0)
+  await scene.whenReadyAsync()
 
   return {
     startStage,
+    setView(v) {
+      view = v
+      if (v === 'cockpit') ship.tnx = 0
+    },
     setInsets(l, t) {
       if (Math.abs(l - left) < 2 && Math.abs(t - top) < 2) return
       left = l
@@ -1272,10 +1383,13 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
       engine.dispose()
       canvas.remove()
     },
+    debugWeapon(w) {
+      setWeapon(w)
+    },
     debugTargets() {
       return targets().map((t) => {
         const s = toScreen(t.node.position)
-        return { kind: t.kind, x: s.x, y: s.y, r: screenRadius(t) }
+        return { kind: t.kind, x: s.x, y: s.y, r: screenRadius(t, s.depth) }
       })
     },
   }

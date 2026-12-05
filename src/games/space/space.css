@@ -29,13 +29,13 @@
   clip-path: inset(50%);
 }
 
-/* Thẻ trên cùng, dưới thanh nút của màn chơi: giữa màn hình. Chỗ trống không chặn ngón tay. */
+/* Thẻ nhỏ ở góc dưới bên phải (màn, thanh tiến độ hoặc máu trùm, loại đạn), không che chỗ bắn. Chỗ trống không
+   chặn ngón tay. Cỡ nhỏ hơn các thẻ khác: xem phần "Trong thẻ góc dưới" bên dưới. */
 .game-screen.immersive .game-body .g-game.sp-game > .sp-hud {
   position: absolute;
   z-index: 2;
-  top: var(--imm-top);
-  left: 50%;
-  transform: translateX(-50%);
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -192,6 +192,134 @@
   }
 }
 
+/* Nút đổi góc nhìn: nút kính tròn ở góc dưới bên trái. */
+.game-screen.immersive .game-body .g-game.sp-game > .sp-view {
+  position: absolute;
+  z-index: 2;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sp-view:active {
+  transform: scale(0.92);
+}
+
+.sp-view svg {
+  width: 38px;
+  height: 38px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
+}
+
+/* Màn hình tải: thẻ kính giữa màn hình (lớp .glass), phi thuyền nhún nhẹ, thanh tiến độ, bước đang làm. */
+.game-screen.immersive .game-body .g-game.sp-game > .sp-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.sp-loading-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  animation: sp-fly 1.6s ease-in-out infinite;
+}
+
+.sp-loading-icon.still {
+  animation: none;
+}
+
+.sp-loading-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes sp-fly {
+  0%,
+  100% {
+    transform: translate(-10px, 3px) rotate(-12deg);
+  }
+  50% {
+    transform: translate(10px, -3px) rotate(12deg);
+  }
+}
+
+.sp-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.sp-loading-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 28%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.sp-loading-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4dd0e1, #b39ddb);
+  transition: width 0.3s ease-out;
+}
+
+.sp-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-loading-error {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.sp-loading-retry {
+  min-height: 52px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffb300;
+  color: #3e2723;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sp-loading-retry:active {
+  transform: scale(0.95);
+}
+
 /* Qua màn: hành tinh có dấu tích nảy lên giữa màn hình. */
 .game-screen.immersive .game-body .g-game.sp-game > .sp-clear {
   position: absolute;
@@ -253,32 +381,59 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sp-stages span.now,
+  .sp-loading-icon,
   .sp-bar.warning,
   .sp-weapon.timed {
     animation: none;
   }
 }
 
-/* Điện thoại xoay ngang: thẻ gọn hơn. */
-@media (orientation: landscape) and (max-height: 560px) {
-  .sp-card {
-    flex-direction: row;
-    padding: 6px 12px;
-    gap: 12px;
-  }
+/* Trong thẻ góc dưới: thu nhỏ chấm màn, thanh, nút đạn. */
+.sp-hud {
+  gap: 8px;
+}
 
-  .sp-stages span {
-    width: 14px;
-    height: 14px;
-  }
+.sp-hud .sp-card {
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 16px;
+}
 
-  .sp-weapon {
-    width: 46px;
-    height: 46px;
-  }
+.sp-hud .sp-stages {
+  gap: 6px;
+}
 
-  .sp-weapon > svg:first-child {
-    width: 28px;
-    height: 28px;
-  }
+.sp-hud .sp-stages span {
+  width: 11px;
+  height: 11px;
+  border-width: 1.5px;
+  box-shadow: inset -2px -2px 0 rgb(0 0 0 / 20%);
+}
+
+.sp-hud .sp-bar {
+  gap: 5px;
+}
+
+.sp-hud .sp-bar-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sp-hud .sp-bar-track {
+  width: clamp(80px, 22vw, 120px);
+  height: 8px;
+}
+
+.sp-hud .sp-weapon {
+  width: 42px;
+  height: 42px;
+}
+
+.sp-hud .sp-weapon > svg:first-child {
+  width: 26px;
+  height: 26px;
+}
+
+.sp-hud .sp-weapon-ring circle {
+  stroke-width: 3.5;
 }

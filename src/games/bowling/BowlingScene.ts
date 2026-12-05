@@ -8,7 +8,7 @@
 //   - Lăn xong, đợi ki nằm yên rồi đếm số ki đổ trong lần lăn này và báo về (onResult). reset() xếp lại đủ 10 ki
 //     (đầu frame mới); nextBall() dọn ki đã đổ, dựng lại các ki còn đứng ngay chỗ cũ (lần lăn thứ hai, như máy
 //     xếp ki thật). Luật tính điểm 10 frame nằm ở scoring.ts.
-//   - Tải nhanh: ảnh dùng bản thu nhỏ trong public/assets/bowling/, tải song song với file vật lý Havok (wasm);
+//   - Tải nhanh: ảnh dùng bản thu nhỏ trong public/assets/bowling/ (trời dùng sky.env lọc sẵn), tải song song với file vật lý Havok (wasm);
 //     ảnh nào lỗi hoặc chậm thì sau READY_TIMEOUT_MS vẫn vẽ cảnh, không đợi mãi.
 
 import HavokPhysics from '@babylonjs/havok'
@@ -22,7 +22,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent'
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
-import { HDRCubeTexture } from '@babylonjs/core/Materials/Textures/hdrCubeTexture'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
@@ -38,7 +38,6 @@ import '@babylonjs/core/Physics/joinedPhysicsEngineComponent'
 import '@babylonjs/core/Culling/ray'
 import '@babylonjs/core/Materials/standardMaterial'
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { Scene } from '@babylonjs/core/scene'
 import { sfxPop } from '../../audio/sfx'
 import { havokWasmUrl, loadHavokWasm } from './havokWasm'
@@ -75,6 +74,8 @@ export type BowlingEvents = {
   onRoll: () => void
   /** Ki đã nằm yên: số ki đổ trong lần lăn này (0 tới số ki đang đứng). */
   onResult: (down: number) => void
+  /** Bước đang làm khi dựng cảnh, để màn hình chờ hiện tiến độ: đợi vật lý (wasm), rồi dựng cảnh, ảnh, shader. */
+  onStage?: (stage: 'physics' | 'scene') => void
 }
 
 // Dáng ki (bán kính, độ cao), theo số đo ki thật: cao 38,1 cm, bụng to nhất 12,1 cm ở độ cao 11,4 cm.
@@ -158,7 +159,9 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
   scene.clearColor = new Color4(0.75, 0.85, 0.95, 1)
 
   // Ánh sáng ảnh trời thật (IBL) và màu kiểu phim (ACES).
-  scene.environmentTexture = new HDRCubeTexture(`${ASSETS}/sky.hdr`, scene, 128, false, true, false, true)
+  // Ánh sáng trời dùng file .env đã lọc sẵn (tạo từ ảnh .hdr bằng Babylon trên máy tính), không bắt máy lọc ảnh
+  // số thực lúc mở trò: iPad lọc không xong thì mọi vật liệu PBR không bao giờ "sẵn sàng", cảnh chỉ còn màu nền xanh.
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${ASSETS}/sky.env`, scene)
   scene.environmentIntensity = 0.85
   const ip = scene.imageProcessingConfiguration
   ip.toneMappingEnabled = true
@@ -202,13 +205,9 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
   sun.shadowMinZ = 1
   sun.shadowMaxZ = 40
 
-  const pipeline = new DefaultRenderingPipeline('fx', true, scene, [camera])
-  pipeline.fxaaEnabled = true
-  pipeline.bloomEnabled = true
-  pipeline.bloomThreshold = 0.85
-  pipeline.bloomWeight = 0.2
-  // Khử răng cưa nhiều mẫu nặng trên máy tính bảng / điện thoại màn sắc nét: ở đó chỉ dùng FXAA.
-  pipeline.samples = engine.getCaps().maxMSAASamples > 1 && (window.devicePixelRatio || 1) < 2 ? 4 : 1
+  // Không dùng DefaultRenderingPipeline (HDR, loá sáng, FXAA): nó tạo nhiều ảnh toàn màn hình rất tốn bộ nhớ đồ hoạ,
+  // làm iPad mất WebGL ngay lúc mở trò, rồi bộ làm mờ của nó lỗi ("e.toFixed"). Màu kiểu phim (ACES) ở trên vẫn
+  // áp trong shader của vật liệu; khử răng cưa dùng sẵn của canvas (Engine tạo với antialias).
 
   const pbrTex = (name: string, u: number, v: number) => {
     const load = (part: string) => {
@@ -236,7 +235,10 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
   const grassTex = pbrTex('grass', 70, 70)
   const laneTex = pbrTex('wood', 1.2, 10)
   const darkWoodTex = pbrTex('wood', 2, 1)
-  scene.enablePhysics(GRAVITY, new HavokPlugin(true, await havokReady))
+  events.onStage?.('physics')
+  const havok = await havokReady
+  events.onStage?.('scene')
+  scene.enablePhysics(GRAVITY, new HavokPlugin(true, havok))
 
   // Mặt cỏ quanh đường lăn.
   const grass = pbr('grass', grassTex)

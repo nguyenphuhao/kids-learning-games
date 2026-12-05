@@ -36,6 +36,7 @@ export const strings = {
       bricks: 'Lắp gạch 3D',
       space: 'Phi thuyền bắn thiên thạch',
       bowling: 'Lăn bóng bowling',
+      basketball: 'Ném bóng rổ',
       jigsaw: 'Ghép tranh',
     },
     tabs: {
@@ -160,6 +161,27 @@ export const strings = {
       bricks: 'Khay gạch',
       rotate: 'Xoay viên gạch',
     },
+    basketball: {
+      intro: 'Bé vuốt lên để ném bóng vào rổ nhé! Có 90 giây.',
+      result: 'Bé ném vào {n} quả!',
+      newRecord: 'Kỷ lục mới!',
+      zero: 'Hết giờ! Mình chơi lại nhé!',
+      time: 'Thời gian còn lại',
+      score: 'Số quả vào rổ',
+      record: 'Kỷ lục',
+      loading: 'Đang ra sân bóng rổ…',
+      failed: 'Chưa tải được sân bóng rổ.',
+      retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', physics: 'Đang khởi động', scene: 'Đang dựng sân' },
+    },
+    space: {
+      loading: 'Đang chuẩn bị phi thuyền…',
+      failed: 'Chưa tải được trò phi thuyền.',
+      retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', start: 'Đang khởi động', scene: 'Đang dựng vũ trụ' },
+    },
     bowling: {
       loading: 'Đang dọn đường lăn…',
       intro: 'Vuốt lên để lăn bóng!',
@@ -173,6 +195,8 @@ export const strings = {
       finish: 'Xong 10 frame! Bé được {n} điểm!',
       failed: 'Chưa tải được đường lăn.',
       retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', physics: 'Đang khởi động', scene: 'Đang dựng đường lăn' },
     },
     weather: {
       lines: {
@@ -397,6 +421,7 @@ export const strings = {
       bricks: '3D brick builder',
       space: 'Space rock blaster',
       bowling: 'Bowling',
+      basketball: 'Basketball',
       jigsaw: 'Jigsaw puzzle',
     },
     tabs: {
@@ -521,6 +546,27 @@ export const strings = {
       bricks: 'Bricks',
       rotate: 'Turn the brick',
     },
+    basketball: {
+      intro: 'Swipe up to throw the ball into the hoop! You have 90 seconds.',
+      result: 'You scored {n} baskets!',
+      newRecord: 'New record!',
+      zero: 'Time is up! Let us play again!',
+      time: 'Time left',
+      score: 'Baskets',
+      record: 'Record',
+      loading: 'Heading to the court…',
+      failed: "Couldn't load the court.",
+      retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Downloading', physics: 'Starting up', scene: 'Building the court' },
+    },
+    space: {
+      loading: 'Getting the spaceship ready…',
+      failed: "Couldn't load the spaceship game.",
+      retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Downloading', start: 'Starting up', scene: 'Building space' },
+    },
     bowling: {
       loading: 'Getting the lane ready…',
       intro: 'Swipe up to roll!',
@@ -534,6 +580,8 @@ export const strings = {
       finish: 'All 10 frames done! You scored {n}!',
       failed: "Couldn't load the lane.",
       retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Downloading', physics: 'Starting up', scene: 'Building the lane' },
     },
     weather: {
       lines: {

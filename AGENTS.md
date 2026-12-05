@@ -13,6 +13,15 @@ Mọi trò đã làm theo kiểu này. Các trò dùng `.g-game` / `.flag-drive`
 - Chừa vùng an toàn của máy (`env(safe-area-inset-*)`) cho các nút sát mép.
 - Phần dùng chung nằm ở `src/games/shared/glass.css` (biến kính mờ, lớp `.glass`, khung toàn màn hình, câu hỏi, mức chơi, sao, nút trả lời của `.g-game`). Trò mới dùng lại các lớp này thay vì chép lại.
 
+## Màn hình tải: thanh tiến độ, tên bước, không đứng mãi
+
+Trò phải tải nặng (cảnh 3D, file wasm, ảnh lớn) có màn hình tải, không để bé nhìn màn hình trống. Mẫu: trò bowling (`src/games/bowling/BowlingGame.tsx`, lớp `.bw-loading` trong `bowling.css`, đếm byte tải trong `havokWasm.ts`).
+
+- Thẻ kính mờ (lớp `.glass`) ở giữa màn hình: biểu tượng của trò chuyển động nhẹ, tiêu đề, thanh tiến độ, dòng ghi bước đang làm kèm phần trăm (bước tải file thì kèm số MB, ví dụ "Đang tải trò · 1,3/2,1 MB · 50%").
+- Chia bước theo việc thật, ví dụ: tải code và file, khởi động engine hoặc vật lý, dựng cảnh (ảnh, shader). Tiến độ lấy từ số byte thật khi đếm được (đọc `fetch` theo luồng); bước không đo được thì nhích dần theo thời gian.
+- Lúc đang tải, ẩn câu nhắc, bảng điểm, thanh sao; chỉ hiện khi trò sẵn sàng.
+- Không đứng mãi: tiến độ đứng yên quá khoảng 20 giây thì huỷ lượt tải đang treo, tự thử lại một lần, vẫn kẹt thì báo lỗi kèm nút "Thử lại" và tên bước bị kẹt. Lỗi khi dựng cảnh cũng báo như vậy, kèm chi tiết lỗi bằng chữ nhỏ để người lớn báo lại.
+
 ## Cảnh 3D: engine, mô hình và ảnh chất liệu
 
 Đừng ghép nhân vật, xe, nhà từ hình khối (hộp, trụ, cầu) khi cần trông đẹp: kết quả trông như hình ghép. Dùng mô hình 3D và ảnh chất liệu miễn phí (CC0) dưới đây.
@@ -54,4 +63,8 @@ Không có trong danh sách trò, chỉ tải khi mở link (cả trên bản bu
 - Babylon.js: import từng file (`@babylonjs/core/...`) cho nhẹ, nhưng phải import thêm các file có side effect, nếu không sẽ lỗi lúc chạy: `Physics/joinedPhysicsEngineComponent`, `Culling/ray`, `Materials/standardMaterial`, `Lights/Shadows/shadowGeneratorSceneComponent`. File wasm Havok lấy bằng `import url from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url'`.
 - PlayCanvas: ammo.js (vật lý của PlayCanvas) không có bản dùng được trên npm, nên demo tự viết vật lý đơn giản. Ánh sáng trời: `EnvLighting.generateSkyboxCubemap` và `EnvLighting.generateAtlas` từ ảnh `.hdr`.
 - Môi trường cloud đặt `NODE_ENV=production`, nên `npm install` bỏ qua devDependencies (mất `vite`, `@types/node`…). Dùng `npm install --include=dev`.
+- iPad, iPhone (Babylon.js), rút ra khi sửa trò bowling:
+  - Không dùng `DefaultRenderingPipeline` chế độ HDR (tham số thứ hai `true`): nó tạo nhiều ảnh toàn màn hình rất tốn bộ nhớ đồ hoạ. Máy mất WebGL thì bộ làm mờ (bloom) của nó đọc thông số WebGL rỗng và lỗi `e.toFixed`. Màu kiểu phim (ACES) đặt ở `scene.imageProcessingConfiguration` vẫn chạy trong shader vật liệu, không cần pipeline; khử răng cưa dùng sẵn của canvas (`new Engine(canvas, true, …)`).
+  - Ánh sáng trời dùng file `.env` lọc sẵn (`CubeTexture.CreateFromPrefilteredData`), không dùng `HDRCubeTexture` có lọc lúc tải: máy phải lọc ảnh số thực, lọc không xong thì mọi vật liệu PBR không bao giờ sẵn sàng và cảnh chỉ còn màu nền. Tạo `.env` một lần trên máy tính: mở trang Babylon trong Playwright, nạp `.hdr` bằng `HDRCubeTexture`, gọi `CreateEnvTextureAsync` (`Misc/environmentTextureTools`) rồi ghi file; cube 128, ảnh PNG khoảng 230 kB (bản WebP nhẹ hơn nhưng iOS cũ không đọc được).
+  - Không coi việc mất WebGL (`engine.onContextLostObservable`) là lỗi hỏng: Babylon tự dựng lại khi trình duyệt trả WebGL, và iPad hay tạm lấy lại khi thiếu bộ nhớ.
 - Kiểm tra cảnh 3D bằng Playwright với Chromium chạy WebGL phần mềm: `chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })`. Cách này chậm, không đo được độ mượt thật.
