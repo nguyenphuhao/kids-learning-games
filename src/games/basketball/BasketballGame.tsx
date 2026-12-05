@@ -1,7 +1,8 @@
 // Trò "Ném bóng rổ": ném bóng vào rổ trong 90 giây, đếm số quả vào và ghi kỷ lục trên máy. Không có câu hỏi hay
 // mức chơi. Cảnh 3D (Babylon.js, vật lý Havok) phủ kín màn hình: sân bóng rổ ngoài vườn (xem BasketballScene.ts).
 // Không có thẻ chữ hướng dẫn trên cảnh (để không che khung hình): câu hướng dẫn chỉ đọc bằng giọng.
-// Bé vuốt lên để ném (chạm thì ném thẳng). Đồng hồ bắt đầu chạy từ quả ném đầu tiên. Mỗi quả vào được 1 điểm,
+// Bé kéo ngược như ná thun rồi thả tay để ném (chạm thì ném thẳng); đang kéo có thanh lực (vùng xanh là vừa đẹp),
+// mũi tên chỉ hướng và chấm vẽ đường bay trên cảnh. Đồng hồ bắt đầu chạy từ quả ném đầu tiên. Mỗi quả vào được 1 điểm,
 // giọng đọc số điểm (tới 10 đọc bằng file giọng, trên 10 đọc bằng giọng trình duyệt). Hết giờ có còi, hiện màn hình
 // kết quả với số quả vào và kỷ lục; vào được ít nhất một quả thì cộng một cúp như các trò khác.
 // Babylon.js chỉ được tải khi mở trò này.
@@ -21,7 +22,7 @@ import { loadValue, saveValue } from '../../lib/storage'
 import { FinishScreen } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
 import { abortHavokWasm, havokProgress, loadHavokWasm } from '../bowling/havokWasm'
-import type { BasketballHandle } from './BasketballScene'
+import type { AimState, BasketballHandle } from './BasketballScene'
 import '../shared/game.css'
 import './basketball.css'
 
@@ -51,6 +52,7 @@ export function BasketballGame({ id, onExit }: GameProps) {
   const [record, setRecord] = useState(() => loadValue<number>(RECORD_KEY, 0))
   const [newRecord, setNewRecord] = useState(false)
   const [showResult, setShowResult] = useState(false)
+  const [aim, setAim] = useState<AimState | null>(null)
   const [pop, setPop] = useState(0) // đổi để chạy lại hiệu ứng nảy số điểm
   // Dựng cảnh lỗi: tự thử lại một lần, lỗi nữa thì hiện nút "Thử lại".
   const [attempt, setAttempt] = useState(0)
@@ -177,6 +179,7 @@ export function BasketballGame({ id, onExit }: GameProps) {
         return createBasketball(canvasRef.current, {
           onThrow: () => throwRef.current(),
           onScore: () => scoreCbRef.current(),
+          onAim: setAim,
           onStage: (s) => {
             step = s
             stepStart = performance.now()
@@ -294,6 +297,18 @@ export function BasketballGame({ id, onExit }: GameProps) {
           <b>{record}</b>
         </div>
       </div>
+      )}
+      {!loading && aim && (
+        <div className={`glass bb-gauge${aim.good ? ' good' : ''}`} aria-hidden="true">
+          <span className="bb-gauge-label">{t.basketball.power}</span>
+          <span className="bb-gauge-bar">
+            <span className="bb-gauge-zone" style={{ bottom: `${aim.zone[0] * 100}%`, height: `${(aim.zone[1] - aim.zone[0]) * 100}%` }} />
+            <span className="bb-gauge-fill" style={{ height: `${aim.power * 100}%` }} />
+          </span>
+          <span className="bb-gauge-arrow" style={{ transform: `rotate(${((aim.angle * 180) / Math.PI) * 2.5}deg)` }}>
+            ↑
+          </span>
+        </div>
       )}
       {failed && (
         <button type="button" className="glass bb-retry" onClick={retry}>

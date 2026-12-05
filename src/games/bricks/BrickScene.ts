@@ -17,7 +17,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DEFAULT_GRID, PLATE_H, brickType, footprint, heightMap, placeAt, type Brick, type BrickType } from './bricks'
 
 export type Tool = 'place' | 'paint' | 'erase' | 'move'
-export type Insets = { top: number; bottom: number }
+export type Insets = { top: number; bottom: number; left: number; right: number }
 
 export type SceneEvents = {
   /** Bé thả tay ở chỗ lắp được: viên gạch mới (chưa có id). */
@@ -447,29 +447,61 @@ export function createBrickScene(host: HTMLElement, events: SceneEvents): BrickH
   // ---------- Máy quay ----------
   let width = 1
   let height = 1
-  let insets: Insets = { top: 0, bottom: 0 }
+  let insets: Insets = { top: 0, bottom: 0, left: 0, right: 0 }
   let yaw = 0.6
   let pitch = 0.75
   let zoomK = 1
   const target = new THREE.Vector3(0, 1, 0)
 
-  function placeCamera() {
-    camera.aspect = width / height
-    // Khoảng cách để cả bàn nền nằm vừa phần màn hình còn trống.
-    const availH = Math.max(120, height - insets.top - insets.bottom)
-    const tan = Math.tan(((FOV / 2) * Math.PI) / 180)
-    const fitH = (grid * 0.95 * height) / availH / (2 * tan)
-    const fitW = (grid * 1.55) / (2 * tan * camera.aspect)
-    const dist = Math.max(fitH, fitW) * zoomK
+  const ring = new THREE.Vector3()
+
+  function aim(dist: number) {
     camera.position.set(
       target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
       target.y + Math.sin(pitch) * dist,
       target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     )
     camera.lookAt(target)
-    // Dời tâm khung hình xuống giữa phần không bị các nút che.
-    camera.setViewOffset(width, height, 0, -(insets.top - insets.bottom) / 2, width, height)
+    // Dời tâm khung hình vào giữa phần không bị các nút che.
+    camera.setViewOffset(width, height, -(insets.left - insets.right) / 2, -(insets.top - insets.bottom) / 2, width, height)
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+  }
+
+  /**
+   * Khoảng cách máy quay để bàn nền nằm vừa phần màn hình còn trống: đo vòng tròn bao quanh bàn nền (không đổi khi
+   * xoay góc nhìn) chiếu lên màn hình, rồi chỉnh khoảng cách vài lần cho vòng tròn vừa khít vùng trống.
+   */
+  function fitDistance() {
+    const pad = 10
+    const left = insets.left + pad
+    const right = width - insets.right - pad
+    const top = insets.top + pad
+    const bottom = height - insets.bottom - pad
+    const halfW = Math.max(60, (right - left) / 2)
+    const halfH = Math.max(60, (bottom - top) / 2)
+    const cx = (left + right) / 2
+    const cy = (top + bottom) / 2
+    const radius = (grid / 2) * Math.SQRT2
+    let dist = grid * 2
+    for (let pass = 0; pass < 5; pass++) {
+      aim(dist)
+      let need = 0
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2
+        ring.set(Math.cos(a) * radius, 0, Math.sin(a) * radius).project(camera)
+        const x = ((ring.x + 1) / 2) * width
+        const y = ((1 - ring.y) / 2) * height
+        need = Math.max(need, Math.abs(x - cx) / halfW, Math.abs(y - cy) / halfH)
+      }
+      dist *= need
+    }
+    return dist
+  }
+
+  function placeCamera() {
+    camera.aspect = width / height
+    aim(fitDistance() * zoomK)
   }
 
   function resize() {
