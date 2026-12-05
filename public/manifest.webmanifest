@@ -2,7 +2,7 @@
   "name": "Playnika · Bé học vui",
   "short_name": "Playnika",
   "description": "Game học tập và truyện tương tác miễn phí cho bé 2–5 tuổi, tiếng Việt và tiếng Anh.",
-  "start_url": "/play",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#f2f8ff",
   "theme_color": "#1f5fd6",
