@@ -160,6 +160,58 @@
 }
 
 /* ---------- Cửa hàng ---------- */
+/* Năm màn: hàng nút tròn kính mờ, màn chưa mở có ổ khoá. */
+.rc-worlds {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px 6px;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.rc-world {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: clamp(64px, 12vw, 88px);
+  min-height: 64px;
+  padding: 6px 4px;
+  border-radius: 18px;
+  font: inherit;
+  font-size: clamp(0.72rem, 2.4vw, 0.9rem);
+  font-weight: 800;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.rc-world-icon {
+  font-size: clamp(1.5rem, 5vw, 1.9rem);
+  line-height: 1.1;
+}
+
+.rc-world.active {
+  transform: translateY(-4px) scale(1.06);
+  border: 3px solid #ffd54f;
+}
+
+.rc-world.locked {
+  opacity: 0.7;
+}
+
+.rc-world.locked .rc-world-name {
+  opacity: 0.85;
+}
+
+.rc-world.shake {
+  animation: rc-shake 0.45s ease;
+}
+
 .rc-select-bar {
   display: flex;
   align-items: center;
@@ -675,6 +727,15 @@
 
   .rc-card {
     width: 76px;
+  }
+
+  .rc-world {
+    min-height: 52px;
+    width: 64px;
+  }
+
+  .rc-world-name {
+    display: none;
   }
 }
 

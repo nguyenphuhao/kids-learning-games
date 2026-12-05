@@ -21,6 +21,7 @@ import { RACERS, racerById, type RacerId } from './characters'
 import { COLOR_HEX, makeQuestions, type Question } from './questions'
 import { ITEMS, SLOTS, loadOutfits, loadOwned, loadWallet, saveOutfits, saveOwned, saveWallet, type ItemId, type Outfit, type ShopItem, type Slot } from './shop'
 import type { LoadStage, RaceHandle, RaceLoading, RaceStatus } from './RaceScene'
+import { WORLDS, loadUnlocked, loadWorld, saveUnlocked, saveWorld, type WorldId } from './worlds'
 import '../shared/game.css'
 import './race.css'
 
@@ -65,6 +66,11 @@ export function RaceGame({ id, onExit }: GameProps) {
   const [slot, setSlot] = useState<Slot>('hat')
   const [shake, setShake] = useState<ItemId | null>(null)
   const [earned, setEarned] = useState(0)
+  // Năm màn: về nhất màn mới nhất thì mở màn tiếp theo.
+  const [unlocked, setUnlocked] = useState(loadUnlocked)
+  const [world, setWorld] = useState<WorldId>(() => loadWorld(loadUnlocked()))
+  const [newWorld, setNewWorld] = useState<WorldId | null>(null)
+  const [lockShake, setLockShake] = useState<WorldId | null>(null)
   const outfit: Outfit = outfits[racer] ?? {}
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -121,9 +127,16 @@ export function RaceGame({ id, onExit }: GameProps) {
     onBump: () => sfxBump(),
     onBoost: () => sfxPowerUp(),
     onJump: () => {},
+    onSplash: () => sfxBoing(),
     onFinish: (p: number) => {
       setPhaseBoth('finished')
       setPlace(p)
+      const wi = WORLDS.findIndex((w) => w.id === world)
+      if (p === 1 && wi === unlocked - 1 && unlocked < WORLDS.length) {
+        setUnlocked(unlocked + 1)
+        saveUnlocked(unlocked + 1)
+        setNewWorld(WORLDS[unlocked].id)
+      } else setNewWorld(null)
       // Táo nhặt được cộng vào túi táo để mua đồ ở cửa hàng.
       setEarned(apples)
       setWallet((w) => {
@@ -206,6 +219,7 @@ export function RaceGame({ id, onExit }: GameProps) {
             onBump: () => eventsRef.current.onBump(),
             onBoost: () => eventsRef.current.onBoost(),
             onJump: () => eventsRef.current.onJump(),
+            onSplash: () => eventsRef.current.onSplash(),
             onFinish: (p) => eventsRef.current.onFinish(p),
           },
           loadingCtl,
@@ -244,8 +258,8 @@ export function RaceGame({ id, onExit }: GameProps) {
 
   // Màn chọn bạn: bạn đang chọn đứng ở vạch xuất phát.
   useEffect(() => {
-    if (!loading && phase === 'select') handleRef.current?.showSelect(racer, outfits[racer] ?? {})
-  }, [loading, phase, racer, outfits])
+    if (!loading && phase === 'select') handleRef.current?.showSelect(racer, outfits[racer] ?? {}, world)
+  }, [loading, phase, racer, outfits, world])
 
   useEffect(() => {
     if (!loading) speakText(lang, t.race.pick)
@@ -276,16 +290,30 @@ export function RaceGame({ id, onExit }: GameProps) {
       handleRef.current?.go()
       setPhaseBoth('race')
       later(() => setCount(-1), 800)
-      later(() => speakText(lang, textRef.current.race.intro), 500)
+      later(() => speakText(lang, `${textRef.current.race.worldIntro[world]} ${textRef.current.race.intro}`), 500)
     }, 900)
     return () => window.clearTimeout(x)
-  }, [phase, count, lang])
+  }, [phase, count, lang, world])
 
   const pick = (rid: RacerId) => {
     setRacer(rid)
     saveValue(PICK_KEY, rid)
     sfxPop()
     speakText(lang, t.race.names[rid])
+  }
+
+  const pickWorld = (w: WorldId, i: number) => {
+    if (i >= unlocked) {
+      setLockShake(w)
+      later(() => setLockShake(null), 500)
+      sfxBoing()
+      speakText(lang, t.race.locked.replace('{world}', t.race.worlds[WORLDS[unlocked - 1].id]))
+      return
+    }
+    setWorld(w)
+    saveWorld(w)
+    sfxPop()
+    speakText(lang, t.race.worlds[w])
   }
 
   const start = () => {
@@ -299,7 +327,7 @@ export function RaceGame({ id, onExit }: GameProps) {
     setStatus(null)
     setShowResult(false)
     setShopOpen(false)
-    handleRef.current?.prepare(racer, qs, outfit)
+    handleRef.current?.prepare(racer, qs, outfit, world)
     setCount(3)
     setPhaseBoth('countdown')
   }
@@ -381,7 +409,13 @@ export function RaceGame({ id, onExit }: GameProps) {
   }, [])
 
   const placeWord = (p: number) => t.race.places[Math.min(t.race.places.length, p) - 1]
-  const finishText = `${t.race.finish.replace('{place}', placeWord(place)).replace('{apples}', String(earned))} ${t.race.walletNow.replace('{n}', String(wallet))}`
+  const finishText = [
+    t.race.finish.replace('{place}', placeWord(place)).replace('{apples}', String(earned)),
+    newWorld ? t.race.unlocked.replace('{world}', t.race.worlds[newWorld]) : '',
+    t.race.walletNow.replace('{n}', String(wallet)),
+  ]
+    .filter(Boolean)
+    .join(' ')
   useEffect(() => {
     if (showResult) {
       const x = window.setTimeout(() => speakText(lang, finishText), 1600)
@@ -450,6 +484,25 @@ export function RaceGame({ id, onExit }: GameProps) {
             </div>
           </div>
           <div className="rc-select">
+            <div className="rc-worlds" role="radiogroup" aria-label={t.race.worldPick}>
+              {WORLDS.map((w, i) => {
+                const locked = i >= unlocked
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={w.id === world}
+                    aria-label={`${t.race.worlds[w.id]}${locked ? ` · ${t.race.lockedShort}` : ''}`}
+                    className={`glass rc-world rc-world-${w.id}${w.id === world ? ' active' : ''}${locked ? ' locked' : ''}${lockShake === w.id ? ' shake' : ''}`}
+                    onClick={() => pickWorld(w.id, i)}
+                  >
+                    <span className="rc-world-icon" aria-hidden="true">{locked ? '🔒' : w.icon}</span>
+                    <span className="rc-world-name">{t.race.worlds[w.id]}</span>
+                  </button>
+                )
+              })}
+            </div>
             <div className="rc-select-bar">
               <span className="glass rc-chip rc-wallet" aria-label={t.race.wallet}>
                 <span aria-hidden="true">🍎</span>

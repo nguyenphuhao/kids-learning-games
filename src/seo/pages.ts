@@ -62,8 +62,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Fly a spaceship through 5 stages in 3D: blast space rocks, grab power-ups that change your shots (triple, fireball, lightning, spread) and beat the boss of each stage.',
   },
   race: {
-    vi: 'Bé chọn một bạn thú dễ thương, mỗi bạn một chiếc xe, rồi đua xe 3D với ba bạn khác: đổi làn, nhảy qua khúc gỗ, nhặt táo, chạy qua cổng có màu hoặc số đúng để tăng tốc.',
-    en: 'Pick a cute animal friend, each with its own car, and race three others in 3D: switch lanes, hop over logs, grab apples and drive through the gate with the right color or number for a speed boost.',
+    vi: 'Bé chọn một bạn thú dễ thương, mỗi bạn một chiếc xe, rồi đua xe 3D với ba bạn khác: đổi làn, nhảy qua khúc gỗ, nhặt táo, chạy qua cổng có màu hoặc số đúng để tăng tốc. Năm màn: đường bằng, rừng, vượt suối, biển và bầu trời.',
+    en: 'Pick a cute animal friend, each with its own car, and race three others in 3D: switch lanes, hop over logs, grab apples and drive through the gate with the right color or number for a speed boost. Five worlds: road, forest, streams, sea and sky.',
   },
   eggs: {
     vi: 'Bé ngắm và bắn trứng màu trong cảnh 3D: ba quả cùng màu trở lên thì vỡ, gà con bay ra. Ghi điểm và phá kỷ lục của mình.',
