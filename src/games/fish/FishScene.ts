@@ -343,10 +343,10 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
 
   registerBuiltInLoaders()
   const loadModel = (path: string) => LoadAssetContainerAsync(fileUrl(path), scene, { pluginExtension: '.glb' })
-  // Cá của bé: cá hề của Quaternius đã tách hàm dưới (xương Jaw) để há miệng nuốt (xem public/assets/sea/LICENSE.txt).
+  // Cá của bé: cá hề hoạt hình dựng riêng cho trò, có xương hàm dưới (Jaw) để há miệng nuốt (xem public/assets/sea/LICENSE.txt).
   const [fish1, fish2, rock1, rock2, rock3, clown] = await Promise.all([
     ...['fish1', 'fish2', 'rock1', 'rock2', 'rock3'].map((f) => loadModel(`assets/quaternius/${f}.glb`)),
-    loadModel('assets/sea/clownfish-jaw.glb'),
+    loadModel('assets/sea/clownfish.glb'),
   ])
   opts.onStage?.('scene')
 

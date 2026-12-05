@@ -23,6 +23,35 @@ Landing page (`/`, `src/landing/`), danh sách trò (`/play`, `HomeScreen`) và 
 - Font: Grandstander (tiêu đề), Be Vietnam Pro (thân chữ), tự lưu trong `public/fonts/` (chỉ bộ latin và vietnamese), không tải từ Google Fonts lúc chạy.
 - Màn chơi vẫn theo mục kính mờ ở trên; màu ô từng trò lấy từ `color` trong `src/games/registry.tsx`.
 
+## Làm trò hay cho bé: hình hoạt hình, ít chữ, điểm và kỷ lục, chuyển động sống động
+
+Rút ra từ các trò được làm lại và chơi hay hơn (Đua thú vui, Bắn trứng, Xếp gạch rơi 3D, Cá lớn cá bé, Ném bóng rổ).
+
+### Hình: kiểu hoạt hình dễ thương
+
+- Nhân vật vẽ bằng code theo kiểu đồ chơi: đầu to, mắt to có chấm sáng, má hồng, miệng cười, khối tròn bo mềm, màu kẹo tươi. Mẫu: `src/games/race/racerModels.ts` (bạn thú, three.js), `src/games/eggs/EggScene.ts` (trứng có mặt cười, bạn chim, gà con; Babylon.js).
+- Vẽ bằng code thì dùng chung hình và vật liệu (cache theo màu, như `mat()` / `geo()` trong `racerModels.ts`) và huỷ hết khi rời trò.
+- Nhân vật hoạt hình thì cảnh cũng hoạt hình: trời chuyển màu, mây tròn, đồi màu phẳng. Không đặt nhân vật đồ chơi lên nền ảnh chụp thật, trông lệch nhau. Mô hình CC0 kiểu hoạt hình (Kenney, Quaternius) đi chung được, ví dụ xe Kenney Car Kit chở bạn thú vẽ bằng code.
+
+### Cách chơi: ít chữ, cảnh rộng
+
+- Bỏ thẻ chữ hướng dẫn: bé 5 tuổi chưa đọc được. Cần nhắc thì đọc bằng giọng, hoặc để bé tự hiểu qua cách chơi.
+- Không cần thì không chia mức Dễ/Vừa/Khó và không dùng thanh sao. Thay vào đó, trò khó dần theo ván (ví dụ Bắn trứng: bắn hết lưới thì sang lưới khó hơn).
+- Bỏ nút điều khiển khi bé có thể chạm thẳng vào vật: Xếp gạch rơi 3D cho chạm kéo viên gạch theo ngón tay, chạm nhanh để xoay, vuốt nhanh xuống để thả.
+- Chừa chỗ cho vùng chơi: khung bảng, lưới gần đầy màn hình; thẻ kính mờ chỉ nằm ở mép.
+
+### Điểm, kỷ lục, hết ván, phần thưởng
+
+- Trò chơi mãi thì tính điểm. Hết ván thì hiện thẻ kết quả kính mờ: điểm, "Kỷ lục mới!" nếu phá kỷ lục (không thì hiện kỷ lục cũ), và nút Chơi lại. Mẫu: `src/games/blocks/BlocksGame.tsx` (`.bl-result`).
+- Kỷ lục lưu trên máy bằng `loadValue` / `saveValue` (`src/lib/storage.ts`), khoá `record-<trò>` (`record-blocks`, `record-eggs`, `record-basketball`).
+- Phần thưởng tích luỹ giữ bé quay lại chơi: Đua thú vui cho nhặt táo, dùng táo mua đồ trang trí (màu lông, mũ, kính, đồ gắn xe), mỗi bạn thú nhớ bộ đồ riêng (`src/games/race/shop.ts`).
+
+### Chuyển động: vật nào cũng phản ứng
+
+- Nhân vật luôn chuyển động nhẹ: bánh xe quay, bạn thú gật gù; cá lắc thân, nhấp nhô, vẫy đuôi nhanh hay chậm theo tốc độ bơi.
+- Mỗi việc bé làm có phản hồi rõ: qua cổng đúng thì bạn thú nhảy cẫng, đâm khúc gỗ thì xe xoay một vòng, trứng vỡ đôi thì gà con bay ra. Cá ăn mồi thì há miệng, cá bị ăn bay theo đường cong vào miệng rồi nhỏ dần (`src/games/fish/FishScene.ts`).
+- Mô hình cần cử động mà không có sẵn (ví dụ hàm cá) thì sửa mô hình CC0 cho có xương cử động được, như `public/assets/sea/clownfish-jaw.glb`, và ghi vào `LICENSE.txt`.
+
 ## Màn hình tải: thanh tiến độ, tên bước, không đứng mãi
 
 Trò phải tải nặng (cảnh 3D, file wasm, ảnh lớn) có màn hình tải, không để bé nhìn màn hình trống. Mẫu: trò bowling (`src/games/bowling/BowlingGame.tsx`, lớp `.bw-loading` trong `bowling.css`, đếm byte tải trong `havokWasm.ts`).
@@ -31,10 +60,12 @@ Trò phải tải nặng (cảnh 3D, file wasm, ảnh lớn) có màn hình tả
 - Chia bước theo việc thật, ví dụ: tải code và file, khởi động engine hoặc vật lý, dựng cảnh (ảnh, shader). Tiến độ lấy từ số byte thật khi đếm được (đọc `fetch` theo luồng); bước không đo được thì nhích dần theo thời gian.
 - Lúc đang tải, ẩn câu nhắc, bảng điểm, thanh sao; chỉ hiện khi trò sẵn sàng.
 - Không đứng mãi: tiến độ đứng yên quá khoảng 20 giây thì huỷ lượt tải đang treo, tự thử lại một lần, vẫn kẹt thì báo lỗi kèm nút "Thử lại" và tên bước bị kẹt. Lỗi khi dựng cảnh cũng báo như vậy, kèm chi tiết lỗi bằng chữ nhỏ để người lớn báo lại.
+- Lời kể, câu hỏi đọc to và đồng hồ tự sang bước phải chờ cảnh tải xong, để lời khớp với hình. Mẫu: bước mặt đất của Trái Đất ra đời (`groundReady` trong `src/games/earth/EarthGame.tsx`).
+- Sau mỗi lần đẩy bản mới, tệp code cũ (tên có mã băm) bị xoá. Trang đang mở từ trước sẽ lỗi "Failed to fetch dynamically imported module". `src/main.tsx` đã bắt sự kiện `vite:preloadError` và tải lại trang một lần (lần trước cách chưa tới 30 giây thì thôi). Trò tự `import()` cảnh thì làm như Bắn trứng (`isChunkError` trong `src/games/eggs/EggGame.tsx`): gặp lỗi này thì tải lại trang, không thử import lại, vì trình duyệt đã nhớ lượt tải hỏng.
 
 ## Cảnh 3D: engine, mô hình và ảnh chất liệu
 
-Đừng ghép nhân vật, xe, nhà từ hình khối (hộp, trụ, cầu) khi cần trông đẹp: kết quả trông như hình ghép. Dùng mô hình 3D và ảnh chất liệu miễn phí (CC0) dưới đây.
+Đừng ghép nhân vật, xe, nhà từ hình khối (hộp, trụ, cầu) đơn giản: kết quả trông như hình ghép. Có hai cách làm đẹp: vẽ bằng code theo đúng kiểu hoạt hình dễ thương (xem mục "Làm trò hay cho bé" ở trên), hoặc dùng mô hình 3D và ảnh chất liệu miễn phí (CC0) dưới đây.
 
 ### Vì sao cảnh trông chân thực
 

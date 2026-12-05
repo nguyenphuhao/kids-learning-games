@@ -7,7 +7,12 @@ const BASE = import.meta.env.BASE_URL
 
 /** Cỡ file (byte), dùng khi máy chủ gửi file nén nên không biết trước cỡ thật. */
 const SIZES: Record<string, number> = {
-  'assets/space/ship.glb': 391_384,
+  'assets/space/ship1.glb': 391_384,
+  'assets/space/ship2.glb': 214_044,
+  'assets/space/ship3.glb': 353_612,
+  'assets/space/ship4.glb': 269_912,
+  'assets/space/ship5.glb': 220_344,
+  'assets/space/ship6.glb': 269_564,
   'assets/space/boss1.glb': 217_852,
   'assets/space/boss2.glb': 334_572,
   'assets/space/boss3.glb': 350_668,
@@ -19,9 +24,9 @@ const SIZES: Record<string, number> = {
   'assets/weather/sky-light.env': 173_249,
 }
 
-/** Các file cần trước khi chơi màn `stage` (0…4). */
-export const spaceFiles = (stage: number) => [
-  'assets/space/ship.glb',
+/** Các file cần trước khi chơi màn `stage` (0…4) với mẫu phi thuyền `ship` (1…6). */
+export const spaceFiles = (stage: number, ship: number) => [
+  `assets/space/ship${ship}.glb`,
   `assets/space/boss${stage + 1}.glb`,
   'assets/space/rock-color.jpg',
   'assets/space/rock-normal.jpg',
@@ -69,9 +74,9 @@ async function one(path: string, signal: AbortSignal, counted: { n: number }): P
 }
 
 /** Tải các file của màn `stage`. Lượt tải trước (nếu còn) bị huỷ. */
-export async function preloadSpace(stage: number): Promise<SpacePreload> {
+export async function preloadSpace(stage: number, ship: number): Promise<SpacePreload> {
   abortSpacePreload()
-  const files = spaceFiles(stage)
+  const files = spaceFiles(stage, ship)
   const ctrl = new AbortController()
   controller = ctrl
   loaded = 0

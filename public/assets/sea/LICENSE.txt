@@ -2,6 +2,6 @@
 - coast_sand_01 (https://polyhaven.com/a/coast_sand_01), bản 1k, thu nhỏ còn 512x512 và nén JPEG:
   sand-color.jpg (Diffuse), sand-normal.jpg (nor_gl), sand-arm.jpg (arm: che sáng, độ nhám, kim loại).
 
-Mô hình cá hề clownfish-jaw.glb: sửa từ fish3.glb trong gói Animated Fish Pack của Quaternius (bản trong assets/quaternius/fish3.glb)
-(https://quaternius.com), CC0 1.0 (Public Domain). Sửa bằng Blender: tách hàm dưới thành xương riêng tên "Jaw"
-(gắn vào xương Face) để mở miệng được, thêm khoang miệng màu đỏ sẫm, bỏ hình cầu thừa (Icosphere).
+Mô hình cá hề clownfish.glb: tự dựng cho trò "Cá lớn cá bé" bằng script Blender scripts/blender/clownfish.py (thân, vây, mắt từ lưới chia mịn;
+sọc trắng viền đen; khung xương Body, Face, Jaw, Tail1, Tail2, PecL, PecR; hoạt cảnh "Swim"). Không lấy từ
+nguồn ngoài.

@@ -809,6 +809,41 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onCancel)
 
+  // ---------- Bàn phím (máy tính): ← → ngắm, phím cách bắn ----------
+  const held = { left: false, right: false }
+  const applyTurn = () => {
+    board.keyTurn = (held.right ? 1 : 0) - (held.left ? 1 : 0)
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (!board.enabled || board.over) return
+      e.preventDefault()
+      if (e.key === 'ArrowLeft') held.left = true
+      else held.right = true
+      applyTurn()
+    } else if (e.code === 'Space' || e.key === ' ') {
+      if (e.repeat) {
+        if (board.enabled && !board.over) e.preventDefault()
+        return
+      }
+      if (board.keyFire()) e.preventDefault()
+    }
+  }
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowLeft') held.left = false
+    else if (e.key === 'ArrowRight') held.right = false
+    else return
+    applyTurn()
+  }
+  const onBlur = () => {
+    held.left = held.right = false
+    applyTurn()
+  }
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onBlur)
+
   relayout()
   const ro = new ResizeObserver(() => {
     engine.resize()
@@ -842,6 +877,9 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
       engine.stopRenderLoop()
       scene.dispose()
       engine.dispose()

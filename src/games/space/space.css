@@ -437,3 +437,94 @@
 .sp-hud .sp-weapon-ring circle {
   stroke-width: 3.5;
 }
+
+/* Nút chọn phi thuyền: nút kính tròn cạnh nút góc nhìn, có ảnh phi thuyền đang lái. */
+.game-screen.immersive .game-body .g-game.sp-game > .sp-ship {
+  position: absolute;
+  z-index: 2;
+  left: calc(max(14px, env(safe-area-inset-left)) + 72px);
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sp-ship:active {
+  transform: scale(0.92);
+}
+
+.sp-ship img,
+.sp-picker img {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%));
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Thẻ chọn phi thuyền: giữa màn hình, lưới ảnh 6 mẫu (3 cột, màn hẹp và thấp cũng vừa). Bấm ra ngoài thẻ thì đóng. */
+.game-screen.immersive .game-body .g-game.sp-game > .sp-picker-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgb(5 6 26 / 35%);
+  pointer-events: auto;
+}
+
+.sp-picker {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 22px;
+  border-radius: 28px;
+}
+
+.sp-picker button {
+  display: grid;
+  place-items: center;
+  width: min(26vw, 24vh, 120px);
+  height: min(26vw, 24vh, 120px);
+  padding: 0;
+  border-radius: 22px;
+  border: 2px solid rgb(255 255 255 / 35%);
+  background: rgb(255 255 255 / 10%);
+  cursor: pointer;
+}
+
+.sp-picker button:active {
+  transform: scale(0.94);
+}
+
+.sp-picker button.on {
+  border: 4px solid #ffc107;
+  background: rgb(255 193 7 / 22%);
+  box-shadow: 0 0 18px rgb(255 193 7 / 55%);
+}
+
+.sp-picker .sp-picker-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: var(--glass-border);
+  background: rgb(30 30 50 / 85%);
+  color: #fff;
+  font-size: 1.7rem;
+  line-height: 1;
+}

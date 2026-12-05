@@ -2,6 +2,8 @@
 // sao, không có mức dễ/khó. Mỗi màn: bắn vỡ đủ thiên thạch (thanh tiến độ đầy) thì trùm cuối xuất hiện; bắn hết
 // máu trùm (thanh máu đỏ) thì qua màn. Vật phẩm phát sáng đổi đạn trong một lúc (ba tia, cầu lửa, tia sét, đạn chùm).
 // Nút góc dưới bên trái đổi góc nhìn: trên cao (mặc định, thấy cả thân phi thuyền), sau đuôi, buồng lái.
+// Nút cạnh đó (ảnh phi thuyền đang lái) mở thẻ chọn mẫu phi thuyền (6 mẫu); lúc chọn trò dừng lại. Mẫu đã chọn lưu
+// trên máy.
 // Qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
 // Cảnh 3D (Babylon.js) phủ kín màn hình, chỉ tải khi mở trò (SpaceScene.ts). Mô hình, ảnh tải song song với code
 // (spaceAssets.ts). Lúc tải: thẻ kính giữa màn hình có thanh tiến độ, tên bước (tải trò kèm số MB, khởi động, dựng
@@ -22,6 +24,9 @@ import './space.css'
 
 // Trùng với SpaceScene (không import giá trị để Babylon chỉ tải khi mở trò).
 const STAGE_COUNT = 5
+const SHIP_COUNT = 6
+const SHIPS = Array.from({ length: SHIP_COUNT }, (_, i) => i + 1)
+const shipThumb = (n: number) => `${import.meta.env.BASE_URL}assets/space/ship${n}.png`
 const WEAPON_COLORS: Record<Weapon, string> = { laser: '#4dd0e1', triple: '#66bb6a', plasma: '#ff9800', zap: '#ba68c8', spread: '#fbc02d' }
 const STAGE_COLORS = ['#f6c17a', '#4fc3f7', '#f48fb1', '#aed581', '#b39ddb']
 
@@ -115,6 +120,7 @@ const CONFETTI_COLORS = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', 
 
 const stageKey = (id: string) => `space-stage-${id}`
 const viewKey = (id: string) => `space-view-${id}`
+const shipKey = (id: string) => `space-ship-${id}`
 
 export function SpaceGame({ id, onExit }: GameProps) {
   const session = useSession(id)
@@ -127,6 +133,12 @@ export function SpaceGame({ id, onExit }: GameProps) {
     const v = loadValue<View>(viewKey(id), 'top')
     return VIEWS.includes(v) ? v : 'top'
   })
+  const [ship, setShip] = useState(() => {
+    const n = loadValue<number>(shipKey(id), 1)
+    return SHIPS.includes(n) ? n : 1
+  })
+  const shipRef = useRef(ship)
+  const [picking, setPicking] = useState(false)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
@@ -248,7 +260,7 @@ export function SpaceGame({ id, onExit }: GameProps) {
         fail(new Error(`${ts.stuck}: ${ts.steps[step]} (${Math.round(progress * 100)}%)`))
       }
     }, 250)
-    const files = preloadSpace(stageRef.current).then((p) => {
+    const files = preloadSpace(stageRef.current, shipRef.current).then((p) => {
       if (cancelled) {
         releaseSpacePreload(p)
         return null
@@ -268,6 +280,7 @@ export function SpaceGame({ id, onExit }: GameProps) {
         host.replaceChildren()
         return createSpaceScene(host, (e) => onEvent.current(e), {
           urls: p.urls,
+          ship: shipRef.current,
           onStage: (s) => {
             step = s
             stepStart = performance.now()
@@ -323,6 +336,23 @@ export function SpaceGame({ id, onExit }: GameProps) {
     viewRef.current = v
     saveValue(viewKey(id), v)
     sceneRef.current?.setView(v)
+  }
+
+  // Chọn phi thuyền: mở thẻ thì trò dừng, chọn xong (hoặc đóng thẻ) thì chạy tiếp.
+  const openPicker = () => {
+    setPicking(true)
+    sceneRef.current?.setPaused(true)
+  }
+  const closePicker = () => {
+    setPicking(false)
+    sceneRef.current?.setPaused(false)
+  }
+  const pickShip = (n: number) => {
+    setShip(n)
+    shipRef.current = n
+    saveValue(shipKey(id), n)
+    closePicker()
+    sceneRef.current?.setShip(n).catch(() => {})
   }
 
   const retry = () => {
@@ -410,6 +440,34 @@ export function SpaceGame({ id, onExit }: GameProps) {
         <button type="button" className="sp-view" onClick={nextView} aria-label={`${VIEWS.indexOf(view) + 1}/${VIEWS.length}`}>
           <ViewIcon view={view} />
         </button>
+      )}
+
+      {/* Chọn phi thuyền: nút có ảnh phi thuyền đang lái, cạnh nút góc nhìn. */}
+      {!loading && !session.finished && (
+        <button type="button" className="sp-ship" onClick={openPicker} aria-label={t.space.pickShip} aria-expanded={picking}>
+          <img src={shipThumb(ship)} alt="" draggable={false} />
+        </button>
+      )}
+      {picking && !loading && !session.finished && (
+        <div className="sp-picker-wrap" onClick={closePicker}>
+          <div className="glass sp-picker" role="dialog" aria-label={t.space.pickShip} onClick={(e) => e.stopPropagation()}>
+            {SHIPS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={n === ship ? 'on' : ''}
+                onClick={() => pickShip(n)}
+                aria-label={`${n}/${SHIP_COUNT}`}
+                aria-pressed={n === ship}
+              >
+                <img src={shipThumb(n)} alt="" draggable={false} />
+              </button>
+            ))}
+            <button type="button" className="sp-picker-close" onClick={closePicker} aria-label={t.space.close}>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Qua màn: hành tinh của màn vừa xong nảy lên ở giữa màn hình. */}

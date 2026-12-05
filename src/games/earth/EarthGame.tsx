@@ -228,20 +228,35 @@ export function EarthGame(_props: GameProps) {
 
   // Đọc câu kể của bước; đọc xong thì nghỉ một chút rồi tự sang bước tiếp (bước cuối thì dừng).
   // Chạm thẻ chữ (replay) đọc lại từ đầu và tính giờ lại.
+  // Bước mặt đất mà mô hình (cây, con vật) còn đang tải thì chờ tải xong mới đọc và tính giờ, để lời kể khớp
+  // với cảnh; tải lỗi thì chờ tới khi bấm "Thử lại" tải được (hoặc bé tự bấm sang bước khác).
   const [playKey, setPlayKey] = useState(0)
   useEffect(() => {
     if (!started) return
-    const t0 = performance.now()
     let timer = 0
+    let poll = 0
     let alive = true
-    playLine(lang, `earth-${step.id}`, () => {
-      if (!alive || last) return
-      const wait = Math.max(AUTO_PAUSE_MS, t0 + AUTO_MIN_MS - performance.now())
-      timer = window.setTimeout(() => setIndex((i) => Math.min(STEPS.length - 1, i + 1)), wait)
-    })
+    const chapterId = CHAPTERS[step.chapter].id
+    const modelsReady = () => step.view !== 'ground' || (sceneRef.current?.groundReady(chapterId) ?? true)
+    const begin = () => {
+      const t0 = performance.now()
+      playLine(lang, `earth-${step.id}`, () => {
+        if (!alive || last) return
+        const wait = Math.max(AUTO_PAUSE_MS, t0 + AUTO_MIN_MS - performance.now())
+        timer = window.setTimeout(() => setIndex((i) => Math.min(STEPS.length - 1, i + 1)), wait)
+      })
+    }
+    if (modelsReady()) begin()
+    else
+      poll = window.setInterval(() => {
+        if (!modelsReady()) return
+        window.clearInterval(poll)
+        begin()
+      }, 300)
     return () => {
       alive = false
       window.clearTimeout(timer)
+      window.clearInterval(poll)
     }
   }, [lang, step, started, last, playKey])
 
