@@ -70,8 +70,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Aim and shoot colored eggs in 3D: match three or more of the same color to crack them and free the chicks. Score points and beat your record.',
   },
   fish: {
-    vi: 'Bé lái cá bơi dưới biển 3D, chỉ ăn được cá mang số nhỏ hơn số của mình để lớn dần, tránh cá số lớn hơn: vừa chơi vừa tập so sánh số qua 5 màn.',
-    en: 'Steer a fish through a 3D sea and only eat fish with smaller numbers than yours to grow, dodging bigger numbers: practice comparing numbers over 5 stages.',
+    vi: 'Bé lái cá bơi dưới biển 3D, ăn cá mang số nhỏ hơn hoặc bằng số của mình để lớn dần, tránh cá số lớn hơn kẻo bị ăn: vừa chơi vừa tập so sánh số qua 5 màn.',
+    en: 'Steer a fish through a 3D sea and eat fish with numbers smaller than or equal to yours to grow, and dodge bigger numbers or get eaten: practice comparing numbers over 5 stages.',
   },
   basketball: {
     vi: 'Bé kéo như ná thun để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',

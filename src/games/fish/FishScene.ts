@@ -70,6 +70,8 @@ export type FishEvent =
   /** Số của cá bé vừa đổi (đầu màn, hoặc lớn thêm). */
   | { type: 'number'; n: number }
   | { type: 'stageClear'; stage: number }
+  /** Cá của bé bị cá số lớn hơn ăn mất: thua, chơi lại màn này. */
+  | { type: 'lost'; stage: number; mine: number; big: number }
 
 export type FishHandle = {
   startStage: (stage: number) => void
@@ -344,8 +346,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   registerBuiltInLoaders()
   const loadModel = (path: string) => LoadAssetContainerAsync(fileUrl(path), scene, { pluginExtension: '.glb' })
   // Cá của bé: cá hề hoạt hình dựng riêng cho trò, có xương hàm dưới (Jaw) để há miệng nuốt (xem public/assets/sea/LICENSE.txt).
+  // Cá khác: hai dáng cá tròn mình cùng kiểu (fish-tall, fish-plump), đổi sắc độ màu lúc tạo để đàn cá nhiều màu.
   const [fish1, fish2, rock1, rock2, rock3, clown] = await Promise.all([
-    ...['fish1', 'fish2', 'rock1', 'rock2', 'rock3'].map((f) => loadModel(`assets/quaternius/${f}.glb`)),
+    ...['sea/fish-tall', 'sea/fish-plump', 'quaternius/rock1', 'quaternius/rock2', 'quaternius/rock3'].map((f) => loadModel(`assets/${f}.glb`)),
     loadModel('assets/sea/clownfish.glb'),
   ])
   opts.onStage?.('scene')
@@ -691,7 +694,11 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   let eaten = 0
   let cleared = false
   let clearTime = 0
-  let invuln = 0
+  /** Bị cá lớn hơn ăn: cá ăn, thời gian từ lúc bị ăn, đã báo thua chưa. */
+  let eater: Fish | null = null
+  let lostTime = 0
+  let lostSent = false
+  const lostFrom = new Vector3()
   let gulp = 0
   /** Còn bao lâu nữa thì hết ngậm miệng sau khi nuốt (giây). */
   let chomp = 0
@@ -706,11 +713,12 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
 
   const spawn = (initial = false) => {
     const p = player.n
-    const edible = npcs.filter((f) => f.alive && f.eaten === 0 && f.n < p).length
+    const edible = npcs.filter((f) => f.alive && f.eaten === 0 && f.n <= p).length
     const small = edible < 3 || Math.random() < 0.55
     let n: number
-    if (small) n = randInt(Math.max(1, p - 4), p - 1)
-    else n = Math.random() < 0.22 ? p : randInt(p + 1, Math.min(10, p + 4))
+    // Cá ăn được: số nhỏ hơn, thỉnh thoảng bằng số của bé. Cá nguy hiểm: số lớn hơn.
+    if (small) n = Math.random() < 0.2 ? p : randInt(Math.max(1, p - 4), p - 1)
+    else n = randInt(p + 1, Math.max(p + 1, Math.min(10, p + 4)))
     const model = Math.random() < 0.5 ? fish1 : fish2
     const f = makeFish(model, n, false, HUE_SHIFTS[randInt(0, HUE_SHIFTS.length - 1)])
     const b = bounds()
@@ -737,7 +745,9 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     stage = s
     eaten = 0
     cleared = false
-    invuln = 0
+    eater = null
+    lostTime = 0
+    lostSent = false
     for (const f of npcs) disposeFish(f)
     npcs.length = 0
     for (const l of labels) {
@@ -771,7 +781,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     f.from.copyFrom(f.root.position)
     f.tumble = (Math.random() < 0.5 ? -1 : 1) * rand(8, 14)
     eaten++
-    showLabel(`${player.n} > ${f.n}`, true, new Vector3(player.root.position.x, player.root.position.y + player.len * 0.5 + 2, 0))
+    showLabel(`${player.n} ${player.n === f.n ? '=' : '>'} ${f.n}`, true, new Vector3(player.root.position.x, player.root.position.y + player.len * 0.5 + 2, 0))
     onEvent({ type: 'progress', eaten, need: NEED })
     if (eaten >= NEED) {
       cleared = true
@@ -787,17 +797,14 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     }
   }
 
-  const bump = (f: Fish) => {
-    invuln = 1.3
+  /** Đụng cá số lớn hơn: cá đó ăn cá của bé (cá bé bay vào miệng nó), rồi báo thua. */
+  const lose = (f: Fish) => {
+    eater = f
+    lostTime = 0
+    lostSent = false
+    lostFrom.copyFrom(player.root.position)
     sfxBump()
-    const away = player.root.position.subtract(f.root.position)
-    away.z = 0
-    if (away.lengthSquared() < 1e-4) away.set(-f.dir, 0.3, 0)
-    away.normalize()
-    player.vel.copyFrom(away.scale(13))
-    target.copyFrom(player.root.position.add(away.scale(3)))
-    const sign = player.n === f.n ? '=' : '<'
-    showLabel(`${player.n} ${sign} ${f.n}`, false, new Vector3(f.root.position.x, f.root.position.y + f.len * 0.5 + 2, 0))
+    showLabel(`${player.n} < ${f.n}`, false, new Vector3(f.root.position.x, f.root.position.y + f.len * 0.5 + 2, 0))
   }
 
   // ---------- Điều khiển ----------
@@ -852,60 +859,78 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
 
     // Cá của bé.
     const p = player
-    if (keys.size) {
-      const kx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
-      const ky = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)
-      target.set(p.root.position.x + kx * 3, p.root.position.y + ky * 3, 0)
-    }
-    if (cleared) {
-      clearTime += dt
-      target.set(0, (b.minY + b.maxY) / 2, 0)
-    }
-    target.x = Math.max(b.minX, Math.min(b.maxX, target.x))
-    target.y = Math.max(b.minY, Math.min(b.maxY, target.y))
-    const to = target.subtract(p.root.position)
-    const dist = to.length()
-    const want = dist > 0.05 ? to.scale(Math.min(MAX_SPEED, dist * 3.2) / dist) : Vector3.Zero()
-    const k = 1 - Math.exp(-dt * (invuln > 0.9 ? 1.5 : 6))
-    p.vel.addInPlace(want.subtract(p.vel).scale(k))
-    p.root.position.addInPlace(p.vel.scale(dt))
-    p.root.position.x = Math.max(b.minX, Math.min(b.maxX, p.root.position.x))
-    p.root.position.y = Math.max(b.minY, Math.min(b.maxY, p.root.position.y))
-    if (p.vel.x > 0.4) p.dir = 1
-    else if (p.vel.x < -0.4) p.dir = -1
-    steer(p, faceRight.get(clown)!, dt)
-    // Lớn dần tới cỡ mới, phồng nhẹ khi vừa nuốt.
-    p.shownLen += (p.len - p.shownLen) * (1 - Math.exp(-dt * 4))
-    gulp = Math.max(0, gulp - dt * 4)
-    const spin = cleared ? Math.min(1, clearTime / 1.2) : 0
-    p.root.scaling.setAll(p.shownLen * (1 + Math.sin(gulp * Math.PI) * 0.18 + spin * 0.35))
-    if (cleared) p.turn.rotation.y = p.yaw + spin * Math.PI * 4
-    const speed01 = Math.min(1, p.vel.length() / MAX_SPEED)
-    if (!cleared) swimWiggle(p, speed01, dt)
-    // Vệt bọt sau đuôi khi bơi nhanh.
-    trail.emitter = new Vector3(p.root.position.x - p.dir * p.shownLen * 0.5, p.root.position.y, 0)
-    trail.emitRate = speed01 > 0.3 ? 40 * speed01 : 0
-    // Há miệng khi có con ăn được ở ngay trước mặt hoặc đang bay vào miệng; ngậm lại một chút lúc nuốt.
-    chomp = Math.max(0, chomp - dt)
-    let wantOpen = npcs.some((f) => f.alive && f.eaten > 0)
-    if (!wantOpen && !cleared) {
-      const m = mouthOf(p)
-      for (const f of npcs) {
-        if (!f.alive || f.eaten > 0 || f.n >= p.n) continue
-        const dx = f.root.position.x - m.x
-        if (dx * p.dir > -f.len * 0.6 && Math.hypot(dx, f.root.position.y - m.y) < p.shownLen * 1.3 + f.len * 0.6) {
-          wantOpen = true
-          break
+    if (eater) {
+      // Bị ăn: bay vào miệng cá lớn, lộn vòng, nhỏ dần rồi biến mất; cá lớn phồng má. Xong thì báo thua.
+      lostTime += dt
+      const t = Math.min(1, lostTime / (FLY_TIME * 1.6))
+      const e = t * t * (3 - 2 * t)
+      const to = mouthOf(eater)
+      p.root.position.copyFrom(Vector3.Lerp(lostFrom, to, e))
+      p.tilt.rotation.z += dt * 12
+      p.root.scaling.setAll(p.shownLen * Math.max(0.02, 1 - 0.95 * Math.pow(t, 1.3)))
+      p.badge.visibility = Math.max(0, 1 - t * 2)
+      if (t >= 1) for (const m of p.meshes) m.visibility = 0
+      const puff = lostTime > FLY_TIME * 1.6 ? Math.max(0, 1 - (lostTime - FLY_TIME * 1.6) * 3) : 0
+      eater.root.scaling.setAll(eater.len * (1 + Math.sin(puff * Math.PI) * 0.2))
+      trail.emitRate = 0
+      placeBadge(p)
+      if (!lostSent && lostTime > FLY_TIME * 1.6 + 0.6) {
+        lostSent = true
+        onEvent({ type: 'lost', stage, mine: p.n, big: eater.n })
+      }
+    } else {
+      if (keys.size) {
+        const kx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
+        const ky = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)
+        target.set(p.root.position.x + kx * 3, p.root.position.y + ky * 3, 0)
+      }
+      if (cleared) {
+        clearTime += dt
+        target.set(0, (b.minY + b.maxY) / 2, 0)
+      }
+      target.x = Math.max(b.minX, Math.min(b.maxX, target.x))
+      target.y = Math.max(b.minY, Math.min(b.maxY, target.y))
+      const to = target.subtract(p.root.position)
+      const dist = to.length()
+      const want = dist > 0.05 ? to.scale(Math.min(MAX_SPEED, dist * 3.2) / dist) : Vector3.Zero()
+      const k = 1 - Math.exp(-dt * 6)
+      p.vel.addInPlace(want.subtract(p.vel).scale(k))
+      p.root.position.addInPlace(p.vel.scale(dt))
+      p.root.position.x = Math.max(b.minX, Math.min(b.maxX, p.root.position.x))
+      p.root.position.y = Math.max(b.minY, Math.min(b.maxY, p.root.position.y))
+      if (p.vel.x > 0.4) p.dir = 1
+      else if (p.vel.x < -0.4) p.dir = -1
+      steer(p, faceRight.get(clown)!, dt)
+      // Lớn dần tới cỡ mới, phồng nhẹ khi vừa nuốt.
+      p.shownLen += (p.len - p.shownLen) * (1 - Math.exp(-dt * 4))
+      gulp = Math.max(0, gulp - dt * 4)
+      const spin = cleared ? Math.min(1, clearTime / 1.2) : 0
+      p.root.scaling.setAll(p.shownLen * (1 + Math.sin(gulp * Math.PI) * 0.18 + spin * 0.35))
+      if (cleared) p.turn.rotation.y = p.yaw + spin * Math.PI * 4
+      const speed01 = Math.min(1, p.vel.length() / MAX_SPEED)
+      if (!cleared) swimWiggle(p, speed01, dt)
+      // Vệt bọt sau đuôi khi bơi nhanh.
+      trail.emitter = new Vector3(p.root.position.x - p.dir * p.shownLen * 0.5, p.root.position.y, 0)
+      trail.emitRate = speed01 > 0.3 ? 40 * speed01 : 0
+      // Há miệng khi có con ăn được ở ngay trước mặt hoặc đang bay vào miệng; ngậm lại một chút lúc nuốt.
+      chomp = Math.max(0, chomp - dt)
+      let wantOpen = npcs.some((f) => f.alive && f.eaten > 0)
+      if (!wantOpen && !cleared) {
+        const m = mouthOf(p)
+        for (const f of npcs) {
+          if (!f.alive || f.eaten > 0 || f.n > p.n) continue
+          const dx = f.root.position.x - m.x
+          if (dx * p.dir > -f.len * 0.6 && Math.hypot(dx, f.root.position.y - m.y) < p.shownLen * 1.3 + f.len * 0.6) {
+            wantOpen = true
+            break
+          }
         }
       }
+      const mouthTarget = forceMouth !== null ? forceMouth : chomp > 0 ? 0 : wantOpen ? 1 : 0.08 + 0.06 * Math.sin(time * 2.5)
+      p.mouth += (mouthTarget - p.mouth) * (1 - Math.exp(-dt * (chomp > 0 ? 30 : 12)))
+      setJaw(p)
+      placeBadge(p)
     }
-    const mouthTarget = forceMouth !== null ? forceMouth : chomp > 0 ? 0 : wantOpen ? 1 : 0.08 + 0.06 * Math.sin(time * 2.5)
-    p.mouth += (mouthTarget - p.mouth) * (1 - Math.exp(-dt * (chomp > 0 ? 30 : 12)))
-    setJaw(p)
-    invuln = Math.max(0, invuln - dt)
-    const blink = invuln > 0 && Math.floor(invuln * 10) % 2 === 0
-    for (const m of p.meshes) m.visibility = blink ? 0.35 : 1
-    placeBadge(p)
 
     // Cá khác.
     const chase = CHASE[stage]
@@ -938,7 +963,10 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       if (cleared) {
         // Qua màn: cả đàn bơi nhanh ra khỏi màn hình.
         f.speed = Math.min(9, f.speed + dt * 6)
-      } else if (chase > 0 && f.n >= p.n && invuln === 0) {
+      } else if (f === eater) {
+        // Cá vừa ăn cá của bé dừng lại tại chỗ.
+        f.speed = Math.max(0, f.speed - dt * 8)
+      } else if (chase > 0 && f.n > p.n && !eater) {
         const dx = p.root.position.x - f.root.position.x
         const dy = p.root.position.y - f.root.position.y
         if (Math.abs(dx) < 8 && Math.abs(dy) < 5 && Math.sign(dx) === f.dir) {
@@ -960,18 +988,18 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
         continue
       }
       // Chạm cá bé.
-      if (!cleared) {
+      if (!cleared && !eater) {
         const d = Vector3.Distance(f.root.position, p.root.position)
         if (d < (f.len + p.shownLen) * 0.3) {
-          if (f.n < p.n) eat(f)
-          else if (invuln === 0) bump(f)
+          if (f.n <= p.n) eat(f)
+          else lose(f)
         }
       }
     }
     for (let i = npcs.length - 1; i >= 0; i--) if (!npcs[i].alive) npcs.splice(i, 1)
 
     // Sinh thêm cá.
-    if (!cleared) {
+    if (!cleared && !eater) {
       spawnTimer -= dt
       if (spawnTimer <= 0 && npcs.length < targetCount()) {
         spawn()

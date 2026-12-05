@@ -231,7 +231,9 @@ export const strings = {
       steps: { download: 'Đang tải trò', start: 'Đang khởi động', scene: 'Đang dựng vũ trụ' },
     },
     fish: {
-      hint: 'Ăn cá có số nhỏ hơn {n}!',
+      hint: 'Ăn cá có số nhỏ hơn hoặc bằng {n}!',
+      lost: 'Ôi! Cá số {big} lớn hơn nên ăn mất cá số {mine} rồi.',
+      playAgain: 'Chơi lại',
       yourNumber: 'Số của bé: {n}',
       loading: 'Đang xuống biển…',
       failed: 'Chưa tải được trò cá.',
@@ -757,7 +759,9 @@ export const strings = {
       steps: { download: 'Downloading', start: 'Starting up', scene: 'Building space' },
     },
     fish: {
-      hint: 'Eat fish with numbers smaller than {n}!',
+      hint: 'Eat fish with numbers smaller than or equal to {n}!',
+      lost: 'Oh no! Fish {big} is bigger, so it ate fish {mine}.',
+      playAgain: 'Play again',
       yourNumber: 'Your number: {n}',
       loading: 'Diving into the sea…',
       failed: "Couldn't load the fish game.",
