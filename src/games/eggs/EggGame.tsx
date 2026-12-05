@@ -1,7 +1,7 @@
 // Trò "Bắn trứng": bắn trứng màu lên lưới, từ 3 quả cùng màu nối nhau trở lên thì vỡ, gà con nhảy ra.
-// Cảnh vẽ bằng canvas 2D phủ kín màn hình (EggScene.ts); mức chơi, thanh sao là thẻ kính nổi trên cảnh
+// Cảnh vẽ bằng canvas 2D phủ kín màn hình (EggScene.ts); chỉ có hàng nút mức chơi là thẻ kính nổi trên cảnh
 // (lớp .g-game dùng chung, theo AGENTS.md). Không có thẻ chữ hướng dẫn, câu hướng dẫn chỉ đọc bằng giọng. Trò nhẹ, không phải tải gì nên không có màn hình tải.
-// Mỗi ván bắn hết trứng được một sao; đủ 5 sao hiện màn hình hoàn thành và cộng một cúp.
+// Không hiện thanh sao (để cảnh rộng nhất), nhưng vẫn đếm: bắn hết trứng 5 ván thì hiện màn hình hoàn thành, cộng một cúp.
 // Trứng chạm vạch đỏ thì nhắc "Thử lại nhé!" và dựng lại ván đó (không mất sao).
 // Mức chơi: Dễ 3 màu, 4 hàng, trượt 7 lần mới thêm hàng, đường ngắm dài tới chỗ trứng dính;
 // Vừa 4 màu, 5 hàng, 6 lần; Khó 5 màu, 6 hàng, 5 lần, đường ngắm ngắn hơn.
@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine, speakText } from '../../audio/audio'
 import { sfxChime } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
-import { FinishScreen, StarBar } from '../shared/Rewards'
+import { FinishScreen } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
 import { LEVELS as LEVEL_IDS, useLevel, type Level } from '../shared/useLevel'
 import { createEggScene, type EggHandle, type EggLevel, type Insets } from './EggScene'
@@ -79,7 +79,7 @@ export function EggGame({ id, onExit }: GameProps) {
     if (!canvas || !root) return { top: 0, left: 0 }
     const c = canvas.getBoundingClientRect()
     const header = root.closest('.game-screen')?.querySelector('.game-header')
-    const cards = [...root.querySelectorAll('.g-top, .g-stars')].map((el) => el.getBoundingClientRect())
+    const cards = [...root.querySelectorAll('.g-top')].map((el) => el.getBoundingClientRect())
     const headerBottom = header ? header.getBoundingClientRect().bottom - c.top : 0
     if (window.matchMedia(LANDSCAPE_SHORT).matches) {
       const right = Math.max(0, ...cards.map((r) => r.right - c.left))
@@ -133,7 +133,7 @@ export function EggGame({ id, onExit }: GameProps) {
   return (
     <div className="g-game eg-game" ref={rootRef}>
       <canvas ref={canvasRef} className="eg-canvas" aria-label={t.eggs.intro} />
-      {/* Không có thẻ chữ hướng dẫn (để lưới trứng có nhiều chỗ): câu hướng dẫn chỉ đọc bằng giọng. */}
+      {/* Không có thẻ chữ hướng dẫn, thanh sao (để lưới trứng có nhiều chỗ): câu hướng dẫn chỉ đọc bằng giọng. */}
       <div className="g-top eg-top">
         <div className="g-levels" role="group" aria-label={t.common.level}>
           {LEVEL_IDS.map((l) => (
@@ -143,7 +143,6 @@ export function EggGame({ id, onExit }: GameProps) {
           ))}
         </div>
       </div>
-      <StarBar stars={session.stars} />
       {toast && (
         <div className={`glass eg-toast ${toast}`} role="status">
           {toast === 'great' ? t.common.great : t.common.retry}
