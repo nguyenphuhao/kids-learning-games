@@ -1,4 +1,4 @@
-// Năm màn của trò "Đua thú vui", mỗi màn một cảnh. Về nhất màn trước thì mở màn sau (lưu trên máy).
+// Năm màn của trò "Đua thú vui", mỗi màn một cảnh. Về nhất hoặc nhì màn trước thì mở màn sau (lưu trên máy).
 // Trên suối, trên biển xe tự mọc phao; trên trời xe mọc cánh và cánh quạt.
 
 import { loadValue, saveValue } from '../../lib/storage'
