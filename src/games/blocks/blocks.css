@@ -1,6 +1,6 @@
 /* Trò "Xếp gạch rơi 3D": cảnh phủ kín màn hình (khung .game-screen.immersive), khung bảng gần đầy màn hình.
-   Không có nút điều khiển, thẻ hướng dẫn hay thanh sao: bé chạm và kéo thẳng viên gạch. Thẻ tải và thẻ báo lỗi
-   dùng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md). */
+   Không có nút điều khiển, thẻ hướng dẫn hay thanh sao: bé chạm và kéo thẳng viên gạch. Thẻ điểm, kỷ lục, kết quả,
+   thẻ tải và thẻ báo lỗi dùng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md). */
 .bl-game {
   position: absolute;
   inset: 0;
@@ -20,6 +20,111 @@
   /* Chạm và kéo viên gạch trên cảnh, không cuộn trang. */
   touch-action: none;
   outline: none;
+}
+
+/* ---------- Thẻ điểm và kỷ lục: hai thẻ kính nhỏ dưới thanh trên, không chặn ngón tay ---------- */
+.bl-hud {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--imm-pad-top, max(14px, env(safe-area-inset-top))) + var(--imm-btn, 64px) + 6px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.bl-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-chip b {
+  display: inline-block;
+  min-width: 1.3em;
+  text-align: center;
+  font-weight: 800;
+}
+
+.bl-chip b.pop {
+  animation: bl-pop 0.45s ease;
+}
+
+@keyframes bl-pop {
+  40% {
+    transform: scale(1.5);
+  }
+}
+
+/* Màn ngang (bảng gạch hẹp ở giữa): thẻ điểm xếp dọc ở bên phải, dưới nút chia sẻ, nhạc. */
+@media (min-aspect-ratio: 7/5) {
+  .bl-hud {
+    left: auto;
+    right: max(14px, env(safe-area-inset-right));
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+/* ---------- Thẻ kết quả khi hết ván ---------- */
+.bl-result {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 22px 22px 20px;
+  border-radius: 26px;
+  text-align: center;
+  animation: bl-in 0.35s ease-out;
+}
+
+.bl-result-title {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.bl-result-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.bl-result-best {
+  font-size: 0.95rem;
+  opacity: 0.9;
+}
+
+.bl-result .bl-retry {
+  margin-top: 4px;
+  min-height: 52px;
+  padding: 10px 26px;
+  font-size: 1.15rem;
+}
+
+@keyframes bl-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bl-chip b.pop,
+  .bl-result {
+    animation: none;
+  }
 }
 
 /* Báo lỗi tải: chi tiết lỗi chữ nhỏ, nút Thử lại. */

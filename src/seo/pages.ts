@@ -82,8 +82,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Swipe to roll a bowling ball down a 3D garden lane, knock over 10 pins and hear how many fell.',
   },
   blocks: {
-    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: chạm vào viên gạch rồi kéo sang trái phải, chạm nhanh để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất.',
-    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: touch a block and drag it, tap to turn, swipe down to drop, and fill a row to clear it.',
+    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: chạm vào viên gạch rồi kéo sang trái phải, chạm nhanh để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất, phá kỷ lục của mình.',
+    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: touch a block and drag it, tap to turn, swipe down to drop, fill rows to clear them and beat your record.',
   },
   bricks: {
     vi: 'Bé lắp gạch có núm trên bàn nền 3D như chơi gạch thật: chọn gạch, chọn màu, xếp chồng, xoay xem và lưu ảnh công trình.',

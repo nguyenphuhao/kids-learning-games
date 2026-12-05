@@ -1,11 +1,12 @@
 // Cảnh 3D trò "Bắn trứng" dựng bằng Babylon.js. Chỉ được tải khi mở trò. Luật chơi nằm trong EggBoard.ts; file này
 // chỉ dựng hình theo trạng thái của nó.
 //   - Camera nhìn thẳng (orthographic), 1 đơn vị = 1 px CSS, nên chỗ chạm trên màn hình trùng toạ độ của luật chơi.
-//   - Ánh sáng từ ảnh 360° trời thật (IBL, sky.env lọc sẵn) và ảnh trời làm nền, ảnh cỏ, ảnh gỗ (Poly Haven, CC0,
-//     dùng chung bản thu nhỏ của trò bowling trong public/assets/bowling/). Bụi cây, cây là mô hình Quaternius (CC0,
-//     public/assets/quaternius/).
-//   - Trứng là khối tiện (lathe) hình quả trứng, chất liệu PBR bóng có lớp phủ (clear coat), mỗi màu một hoa văn vẽ
-//     trên ảnh (chấm, sóng, sọc, sao, tim). Trứng vỡ thì tách hai nửa vỏ, gà con bay ra.
+//   - Kiểu hoạt hình, màu kẹo tươi: trời xanh chuyển màu, mặt trời, mây tròn trôi, đồi cỏ màu phẳng (không dùng ảnh
+//     chụp thật để không lệch với nhân vật đồ chơi). Phản chiếu nhẹ từ ảnh trời lọc sẵn (sky.env của trò bowling,
+//     Poly Haven, CC0). Bụi cây, cây là mô hình low-poly Quaternius (CC0, public/assets/quaternius/).
+//   - Trứng là khối tiện (lathe) hình quả trứng, chất liệu PBR bóng có lớp phủ (clear coat), có mặt cười (mắt to có
+//     chấm sáng, má hồng) quay ra phía camera, mỗi màu một hoa văn nhạt quanh mặt (chấm, sóng, sọc, sao, tim).
+//     Trứng vỡ thì tách hai nửa vỏ, gà con bay ra.
 //   - Bạn chim, gà con, tổ dựng từ khối tròn bo mềm (chưa tải được mô hình chim CC0 trong phiên làm trò).
 // Theo AGENTS.md (iPad): không dùng DefaultRenderingPipeline; màu ACES đặt ở imageProcessingConfiguration; khử răng
 // cưa của canvas; mất WebGL không coi là lỗi.
@@ -53,14 +54,16 @@ const MODELS = `${BASE}assets/quaternius`
 /** Đợi ảnh, mô hình và shader tối đa chừng này rồi vẽ cảnh luôn (tải xong sau sẽ tự hiện). */
 const READY_TIMEOUT_MS = 6000
 
-// Đỏ, vàng, xanh dương, xanh lá, tím: năm màu dễ phân biệt.
+// Đỏ, vàng, xanh dương, xanh lá, tím: năm màu kẹo tươi, dễ phân biệt.
 const PALETTE = [
-  { base: '#e53935', mark: '#fff3e0' },
-  { base: '#fbbf24', mark: '#ff7a00' },
-  { base: '#2f7ff0', mark: '#ffffff' },
-  { base: '#22b357', mark: '#fff59d' },
-  { base: '#9b4ff0', mark: '#ffd1ec' },
+  { base: '#ff5d73', mark: '#ffe3e8' },
+  { base: '#ffd23f', mark: '#fff6c9' },
+  { base: '#4aa8ff', mark: '#dff0ff' },
+  { base: '#5fd36b', mark: '#e6ffd9' },
+  { base: '#b67cff', mark: '#f1e4ff' },
 ]
+/** Cột ảnh hoa văn quay ra phía camera (đo bằng cách tô vạch màu thử). Mặt trứng vẽ ở đây. */
+const FACE_X = 174
 
 export type EggHandle = {
   /** Dựng ván mới theo mức chơi. */
@@ -114,6 +117,7 @@ function patternTexture(scene: Scene, color: number): DynamicTexture {
   c.fillRect(0, 0, W, H)
   c.fillStyle = p.mark
   c.strokeStyle = p.mark
+  c.globalAlpha = 0.75
   const star = (x: number, y: number, r: number) => {
     c.beginPath()
     for (let i = 0; i < 10; i++) {
@@ -159,6 +163,47 @@ function patternTexture(scene: Scene, color: number): DynamicTexture {
     const hearts = [[70, 110, 32], [200, 170, 26], [320, 90, 30], [450, 170, 28], [140, 40, 16], [390, 230, 16], [260, 230, 14]]
     wrap((dx) => hearts.forEach(([x, y, r]) => heart(x + dx, y, r)))
   }
+  c.globalAlpha = 1
+  // Vùng mặt sạch hoa văn: phủ lại màu nền thành hình bầu dục mềm.
+  {
+    const g = c.createRadialGradient(FACE_X, 135, 10, FACE_X, 135, 85)
+    g.addColorStop(0, p.base)
+    g.addColorStop(0.7, p.base)
+    g.addColorStop(1, p.base + '00')
+    c.fillStyle = g
+    c.beginPath()
+    c.ellipse(FACE_X, 135, 85, 70, 0, 0, Math.PI * 2)
+    c.fill()
+  }
+  // Mặt: mắt đen có chấm sáng, má hồng, miệng cười. Ảnh bị kéo giãn khi quấn quanh quả trứng (chiều ngang khoảng 95
+  // điểm ảnh một đơn vị, chiều dọc 128), nên hình tròn vẽ hẹp lại theo chiều ngang.
+  {
+    const kx = 0.74
+    const ey = 118
+    for (const dx of [-44, 44]) {
+      c.fillStyle = '#2b2440'
+      c.beginPath()
+      c.ellipse(FACE_X + dx, ey, 17 * kx * 1.35, 24, 0, 0, Math.PI * 2)
+      c.fill()
+      c.fillStyle = '#ffffff'
+      c.beginPath()
+      c.ellipse(FACE_X + dx - 5, ey - 9, 6.5 * kx * 1.35, 9, 0, 0, Math.PI * 2)
+      c.fill()
+      c.beginPath()
+      c.ellipse(FACE_X + dx + 5, ey + 8, 3 * kx * 1.35, 4.2, 0, 0, Math.PI * 2)
+      c.fill()
+      c.fillStyle = 'rgb(255 110 140 / 55%)'
+      c.beginPath()
+      c.ellipse(FACE_X + dx * 1.6, ey + 32, 14 * kx * 1.35, 9, 0, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.strokeStyle = '#2b2440'
+    c.lineWidth = 5
+    c.lineCap = 'round'
+    c.beginPath()
+    c.ellipse(FACE_X, ey + 26, 13 * kx * 1.35, 11, 0, 0.15 * Math.PI, 0.85 * Math.PI)
+    c.stroke()
+  }
   tex.update()
   // Khối tiện có u chạy dọc đường viền, v chạy vòng quanh: xoay ảnh 90° cho đúng chiều đã vẽ.
   tex.wAng = Math.PI / 2
@@ -199,12 +244,12 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
 
   // Ánh sáng ảnh trời thật (IBL) và màu kiểu phim (ACES).
   scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${SKY}/sky.env`, scene)
-  scene.environmentIntensity = 0.9
+  scene.environmentIntensity = 0.7
   const ip = scene.imageProcessingConfiguration
   ip.toneMappingEnabled = true
   ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
-  ip.exposure = 1.15
-  ip.contrast = 1.1
+  ip.exposure = 1.2
+  ip.contrast = 1.0
 
   // Camera nhìn thẳng vào mặt phẳng z = 0, 1 đơn vị = 1 px CSS. Toạ độ thế giới: x = px - W/2, y = H/2 - py.
   const camera = new FreeCamera('cam', new Vector3(0, 0, -3000), scene)
@@ -216,14 +261,14 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
 
   const sun = new DirectionalLight('sun', new Vector3(0.45, -0.7, 0.55), scene)
   sun.position = new Vector3(-900, 1400, -1500)
-  sun.intensity = 2.2
+  sun.intensity = 1.8
   const fill = new HemisphericLight('fill', new Vector3(0, 1, -0.4), scene)
-  fill.intensity = 0.35
-  fill.groundColor = new Color3(0.5, 0.6, 0.45)
+  fill.intensity = 0.7
+  fill.groundColor = new Color3(0.75, 0.8, 0.9)
   const shadows = new ShadowGenerator(1024, sun)
   shadows.usePoissonSampling = true
   shadows.bias = 0.002
-  shadows.setDarkness(0.55)
+  shadows.setDarkness(0.7)
 
   // ---------- Vật liệu ----------
   const pbr = (name: string, hex: string, rough = 0.6) => {
@@ -240,25 +285,23 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     return m
   }
 
-  const woodMat = new PBRMaterial('wood', scene)
-  woodMat.albedoTexture = new Texture(`${SKY}/wood-color.jpg`, scene)
-  woodMat.bumpTexture = new Texture(`${SKY}/wood-normal.jpg`, scene)
-  woodMat.albedoColor = new Color3(0.85, 0.6, 0.38)
-  woodMat.metallic = 0
-  woodMat.roughness = 0.65
+  // Kiểu hoạt hình: màu phẳng tươi, không dùng ảnh chụp (cỏ, gỗ, trời thật đánh nhau với nhân vật đồ chơi).
+  const woodMat = pbr('wood', '#f0b47a', 0.55)
+  const grassMat = pbr('grass', '#6fd25a', 0.9)
+  const grassMat2 = pbr('grass2', '#a6e978', 0.9)
 
-  const grassTex = new Texture(`${SKY}/grass-color.jpg`, scene)
-  const grassMat = new PBRMaterial('grass', scene)
-  grassMat.albedoTexture = grassTex
-  grassMat.albedoColor = new Color3(1.05, 1.3, 0.75)
-  grassMat.metallic = 0
-  grassMat.roughness = 1
-  const grassMat2 = grassMat.clone('grass2')
-  grassMat2.albedoColor = new Color3(0.85, 1.15, 0.65)
-
-  // ---------- Nền: ảnh trời, đồi cỏ, bụi cây ----------
-  const skyTex = new Texture(`${SKY}/sky.jpg`, scene)
-  skyTex.wrapU = Texture.WRAP_ADDRESSMODE
+  // ---------- Nền: trời xanh chuyển màu, mặt trời, mây tròn, đồi cỏ ----------
+  const skyTex = new DynamicTexture('skyGrad', { width: 4, height: 256 }, scene, false)
+  {
+    const c = skyTex.getContext() as CanvasRenderingContext2D
+    const g = c.createLinearGradient(0, 0, 0, 256)
+    g.addColorStop(0, '#5fbcff')
+    g.addColorStop(0.55, '#a9ddff')
+    g.addColorStop(1, '#e8f8ff')
+    c.fillStyle = g
+    c.fillRect(0, 0, 4, 256)
+    skyTex.update()
+  }
   const skyMat = new StandardMaterial('skyMat', scene)
   skyMat.disableLighting = true
   skyMat.emissiveTexture = skyTex
@@ -266,6 +309,42 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
   const skyPlane = CreatePlane('sky', { size: 1 }, scene)
   skyPlane.material = skyMat
   skyPlane.position.z = 4000
+
+  // Mặt trời: đĩa vàng có quầng sáng.
+  const sunDisc = CreateDisc('sunDisc', { radius: 1, tessellation: 40 }, scene)
+  sunDisc.material = glow('sunMat', '#ffe066')
+  const sunHalo = CreateDisc('sunHalo', { radius: 1, tessellation: 40 }, scene)
+  const haloMat = glow('haloMat', '#fff4b0')
+  haloMat.alpha = 0.45
+  sunHalo.material = haloMat
+
+  // Mây tròn: vài quả cầu trắng gộp thành một đám, nhân bản trôi chậm.
+  const cloudMat = new StandardMaterial('cloudMat', scene)
+  cloudMat.diffuseColor = new Color3(1, 1, 1)
+  cloudMat.emissiveColor = new Color3(0.78, 0.84, 0.92)
+  cloudMat.specularColor = Color3.Black()
+  const cloudBase = Mesh.MergeMeshes(
+    [
+      [0, 0, 0.55],
+      [0.6, 0.18, 0.7],
+      [1.25, 0, 0.5],
+      [-0.55, -0.05, 0.42],
+      [0.35, -0.12, 0.5],
+    ].map(([x, y, r], i) => {
+      const m = CreateSphere(`cl${i}`, { diameter: r * 2, segments: 12 }, scene)
+      m.position.set(x, y, 0)
+      return m
+    }),
+    true,
+  )!
+  cloudBase.material = cloudMat
+  cloudBase.scaling.y = 0.8
+  cloudBase.setEnabled(false)
+  const clouds = [0, 1, 2, 3].map((i) => {
+    const m = cloudBase.createInstance(`cloud${i}`)
+    m.position.z = 3500
+    return m
+  })
 
   const hillBack = CreateDisc('hillBack', { radius: 1, tessellation: 64 }, scene)
   hillBack.material = grassMat2
@@ -285,14 +364,23 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
   panel.material = panelMat
   panel.receiveShadows = true
   panel.parent = root
-  const postL = CreateBox('postL', { size: 1 }, scene)
-  const postR = CreateBox('postR', { size: 1 }, scene)
-  const beam = CreateBox('beam', { size: 1 }, scene)
+  // Cột và thanh trên bo tròn, đầu cột có núm tròn như đồ chơi gỗ.
+  const postL = CreateCylinder('postL', { diameter: 1, height: 1, tessellation: 20 }, scene)
+  const postR = CreateCylinder('postR', { diameter: 1, height: 1, tessellation: 20 }, scene)
+  const beam = CreateCylinder('beam', { diameter: 1, height: 1, tessellation: 20 }, scene)
+  beam.rotation.z = Math.PI / 2
+  const knobMat = pbr('knob', '#ff8fa3', 0.45)
+  const knobs = [0, 1].map((i) => {
+    const k = CreateSphere(`knob${i}`, { diameter: 1, segments: 16 }, scene)
+    k.material = knobMat
+    k.parent = root
+    return k
+  })
   for (const m of [postL, postR, beam]) {
     m.material = woodMat
     m.parent = root
   }
-  const leafMat = pbr('leaf', '#43a047', 0.55)
+  const leafMat = pbr('leaf', '#4cc95c', 0.55)
   const leafBase = CreateSphere('leaf', { diameter: 1, segments: 8 }, scene)
   leafBase.material = leafMat
   leafBase.setEnabled(false)
@@ -388,8 +476,10 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     add(CreateSphere('cBody', { diameter: 1.5, segments: 16 }, scene), yellow, 0, 0, 0)
     add(CreateSphere('cWingL', { diameter: 0.7, segments: 10 }, scene), yellow, -0.72, -0.05, 0.05, 1, 0.55, 0.6).rotation.z = -0.6
     add(CreateSphere('cWingR', { diameter: 0.7, segments: 10 }, scene), yellow, 0.72, -0.05, 0.05, 1, 0.55, 0.6).rotation.z = 0.6
-    add(CreateSphere('cEyeL', { diameter: 0.2, segments: 8 }, scene), dark, -0.26, 0.15, -0.66)
-    add(CreateSphere('cEyeR', { diameter: 0.2, segments: 8 }, scene), dark, 0.26, 0.15, -0.66)
+    for (const ex of [-0.27, 0.27]) {
+      add(CreateSphere('cEye', { diameter: 0.27, segments: 10 }, scene), dark, ex, 0.15, -0.64, 1, 1.15, 0.6)
+      add(CreateSphere('cShine', { diameter: 0.09, segments: 6 }, scene), white, ex - 0.04, 0.21, -0.72)
+    }
     add(CreateSphere('cCheekL', { diameter: 0.22, segments: 8 }, scene), pink, -0.46, -0.08, -0.55, 1, 0.6, 0.4)
     add(CreateSphere('cCheekR', { diameter: 0.22, segments: 8 }, scene), pink, 0.46, -0.08, -0.55, 1, 0.6, 0.4)
     const beak = add(CreateCylinder('cBeak', { diameterTop: 0, diameterBottom: 0.26, height: 0.3, tessellation: 12 }, scene), orange, 0, -0.04, -0.78)
@@ -405,14 +495,15 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
   })
 
   // ---------- Bạn chim, tổ, mũi tên ngắm ----------
-  const teal = pbr('bird', '#16b3a8', 0.4)
+  const teal = pbr('bird', '#4cc3ff', 0.4)
   teal.clearCoat.isEnabled = true
   teal.clearCoat.intensity = 0.5
-  const tealDark = pbr('birdDark', '#0f8a82', 0.5)
-  const cream = pbr('belly', '#fff1d0', 0.7)
+  const tealDark = pbr('birdDark', '#2b97e8', 0.5)
+  const cream = pbr('belly', '#fff4dc', 0.7)
   const bird = new TransformNode('bird', scene)
   bird.parent = root
-  const pupils: Mesh[] = []
+  /** Con ngươi kèm chấm sáng của từng mắt, dịch theo hướng ngắm. */
+  const pupils: TransformNode[] = []
   const birdWing = CreateSphere('bWing', { diameter: 0.8, segments: 12 }, scene)
   {
     const add = (m: Mesh, mat: PBRMaterial, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
@@ -428,9 +519,24 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     add(CreateSphere('bBody', { diameter: 2.1, segments: 24 }, scene), teal, 0, 0, 0)
     add(CreateSphere('bBelly', { diameter: 1.3, segments: 16 }, scene), cream, 0, -0.4, -0.55, 1, 0.75, 0.6)
     add(birdWing, tealDark, 0.85, -0.1, 0, 0.9, 0.55, 0.6)
-    for (const ex of [-0.32, 0.32]) {
-      add(CreateSphere('bEye', { diameter: 0.5, segments: 12 }, scene), white, ex, 0.3, -0.82, 1, 1, 0.5)
-      pupils.push(add(CreateSphere('bPupil', { diameter: 0.25, segments: 10 }, scene), dark, ex, 0.3, -0.98))
+    for (const ex of [-0.34, 0.34]) {
+      add(CreateSphere('bEye', { diameter: 0.66, segments: 16 }, scene), white, ex, 0.28, -0.78, 1, 1.1, 0.5)
+      const eye = new TransformNode('bPupilNode', scene)
+      eye.parent = bird
+      eye.position.set(ex, 0.28, -1.0)
+      const pupil = CreateSphere('bPupil', { diameter: 0.38, segments: 14 }, scene)
+      pupil.material = dark
+      pupil.scaling.set(1, 1.15, 0.5)
+      pupil.parent = eye
+      const shine = CreateSphere('bShine', { diameter: 0.13, segments: 8 }, scene)
+      shine.material = white
+      shine.position.set(-0.07, 0.09, -0.1)
+      shine.parent = eye
+      pupils.push(eye)
+      add(CreateSphere('bCheek', { diameter: 0.34, segments: 10 }, scene), pink, ex * 1.75, -0.12, -0.78, 1, 0.6, 0.4)
+    }
+    for (const fx of [-0.35, 0.35]) {
+      add(CreateSphere('bFoot', { diameter: 0.36, segments: 10 }, scene), orange, fx, -1.0, -0.3, 1, 0.45, 0.9)
     }
     const beak = add(CreateCylinder('bBeak', { diameterTop: 0, diameterBottom: 0.36, height: 0.36, tessellation: 12 }, scene), orange, 0, 0.0, -1.05)
     beak.rotation.x = -Math.PI / 2
@@ -438,9 +544,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     add(CreateSphere('bTuft', { diameter: 0.4, segments: 10 }, scene), tealDark, 0.1, 1.05, 0, 0.7, 1.3, 0.7).rotation.z = -0.35
   }
 
-  const strawMat = pbr('straw', '#b9844a', 0.85)
-  strawMat.albedoTexture = new Texture(`${SKY}/wood-color.jpg`, scene)
-  strawMat.bumpTexture = new Texture(`${SKY}/wood-normal.jpg`, scene)
+  const strawMat = pbr('straw', '#e2a463', 0.8)
   const makeNest = (name: string) => {
     const n = CreateTorus(name, { diameter: 1.9, thickness: 0.55, tessellation: 28 }, scene)
     n.material = strawMat
@@ -530,20 +634,18 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     camera.orthoTop = H / 2
     camera.orthoBottom = -H / 2
 
-    // Ảnh trời: lấy phần trên đường chân trời của ảnh 360°, giữ đúng tỉ lệ điểm ảnh.
     skyPlane.scaling.set(W, H, 1)
-    skyTex.vScale = 0.42
-    skyTex.vOffset = 0.5
-    skyTex.uScale = (skyTex.vScale * W) / (2 * H)
-    skyTex.uOffset = 0.3
 
     const hillY = board.shooterY - R * 0.6
     hillBack.scaling.set(W * 0.9, R * 6, 1)
     hillBack.position.set(wx(W * 0.2), wy(hillY + R * 4.2), 3000)
     hillFront.scaling.set(W * 1.1, R * 6, 1)
     hillFront.position.set(wx(W * 0.75), wy(hillY + R * 5.4), 2000)
-    grassTex.uScale = W / 110
-    grassTex.vScale = (R * 6) / 110
+    sunDisc.scaling.setAll(R * 1.5)
+    sunDisc.position.set(wx(W * 0.72), wy(board.top + R * 5.5), 3600)
+    sunHalo.scaling.setAll(R * 2.3)
+    sunHalo.position.set(sunDisc.position.x, sunDisc.position.y, 3700)
+    clouds.forEach((cl, i) => cl.scaling.set(R * (1.6 + (i % 2) * 0.5), R * (1.25 + (i % 2) * 0.4), R))
 
     const x0 = board.left
     const x1 = board.left + board.boardW
@@ -557,8 +659,12 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     postL.position.set(wx(x0 - postW / 2), wy(midY + 6), 0)
     postR.scaling.set(postW, h + 24, postW)
     postR.position.set(wx(x1 + postW / 2), wy(midY + 6), 0)
-    beam.scaling.set(board.boardW + postW * 2.6, postW * 1.1, postW * 1.2)
+    beam.scaling.set(postW * 1.15, board.boardW + postW * 2, postW * 1.15)
     beam.position.set(wx((x0 + x1) / 2), wy(top - postW * 0.4), 0)
+    knobs.forEach((k, i) => {
+      k.scaling.setAll(postW * 2)
+      k.position.set(wx(i ? x1 + postW / 2 : x0 - postW / 2), wy(top - postW * 0.4), -postW * 0.2)
+    })
 
     // Lá dây leo trên hai cột.
     leaves.begin()
@@ -666,11 +772,17 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Egg
     arrow.setEnabled(ready && board.enabled)
     swapIcon.setEnabled(ready && board.enabled)
     pupils.forEach((p, i) => {
-      p.position.x = (i ? 0.32 : -0.32) + dx * 0.09
-      p.position.y = 0.3 + dy * 0.09
+      p.position.x = (i ? 0.34 : -0.34) + dx * 0.1
+      p.position.y = 0.28 + dy * 0.1
     })
     bird.position.y = wy(board.shooterY + R * 0.15) + Math.sin(board.time * 3) * R * 0.05
     birdWing.rotation.z = -0.5 + Math.sin(board.time * 6) * 0.15
+    clouds.forEach((cl, i) => {
+      const span = W + R * 8
+      const x = ((i * 0.29 + 0.1) * span + board.time * R * (0.25 + i * 0.07)) % span
+      cl.position.x = wx(x - R * 3)
+      cl.position.y = wy(H * (0.12 + i * 0.16))
+    })
     dashMat.alpha = board.danger ? 0.5 + 0.5 * Math.sin(board.time * 8) : 0.6
   }
 

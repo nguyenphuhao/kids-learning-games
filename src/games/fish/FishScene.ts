@@ -26,7 +26,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
@@ -77,6 +77,8 @@ export type FishHandle = {
   setInsets: (top: number, bottom: number) => void
   destroy: () => void
   /** Cho kiểm thử: vị trí trên màn hình (px CSS) của cá bé và các cá khác. */
+  /** Cho kiểm thử: ép miệng cá bé há (0…1), null để trả lại bình thường. */
+  debugMouth: (open: number | null) => void
   debugState: () => { player: { x: number; y: number; n: number }; fish: { x: number; y: number; n: number; dir: number }[] }
 }
 
@@ -94,6 +96,12 @@ const MAX_SPEED = 10
 const lenOf = (n: number) => 1.2 + n * 0.4
 /** Cá hề của bé thân mảnh hơn cá khác: phóng thêm cho cùng số thì trông cùng cỡ. */
 const PLAYER_SCALE = 1.15
+/** Cá quay đầu hơi về phía máy quay (nhìn 3/4) để thấy rõ đuôi vẫy khi bơi. */
+const YAW_3Q = 0.4
+/** Hàm dưới của cá bé há tối đa (rad). */
+const JAW_OPEN = 1.2
+/** Thời gian cá bị ăn bay vào miệng (giây). */
+const FLY_TIME = 0.42
 
 function rand(a: number, b: number) {
   return a + Math.random() * (b - a)
@@ -123,6 +131,16 @@ type Fish = {
   phase: number
   /** Đang bị ăn: 0…1 (0 là chưa). */
   eaten: number
+  /** Chỗ bắt đầu bay vào miệng, hướng xoay lộn khi bay. */
+  from: Vector3
+  tumble: number
+  /** Nhịp vẫy đuôi. */
+  swim: number
+  /** Xương hàm dưới (chỉ cá bé có) và tư thế ngậm miệng ban đầu. */
+  jaw: TransformNode | null
+  jawRest: Quaternion | null
+  /** Miệng đang há: 0 (ngậm) … 1 (há to). */
+  mouth: number
   alive: boolean
 }
 
@@ -325,9 +343,11 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
 
   registerBuiltInLoaders()
   const loadModel = (path: string) => LoadAssetContainerAsync(fileUrl(path), scene, { pluginExtension: '.glb' })
-  const [fish1, fish2, fish3, rock1, rock2, rock3] = await Promise.all(
-    ['fish1', 'fish2', 'fish3', 'rock1', 'rock2', 'rock3'].map((f) => loadModel(`assets/quaternius/${f}.glb`)),
-  )
+  // Cá của bé: cá hề của Quaternius đã tách hàm dưới (xương Jaw) để há miệng nuốt (xem public/assets/sea/LICENSE.txt).
+  const [fish1, fish2, rock1, rock2, rock3, clown] = await Promise.all([
+    ...['fish1', 'fish2', 'rock1', 'rock2', 'rock3'].map((f) => loadModel(`assets/quaternius/${f}.glb`)),
+    loadModel('assets/sea/clownfish-jaw.glb'),
+  ])
   opts.onStage?.('scene')
 
   // Đá rải trên đáy (xa gần khác nhau, sương nước làm mờ đá xa).
@@ -446,6 +466,27 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   burst.color2 = new Color4(0.85, 1, 1, 0.9)
   burst.colorDead = new Color4(1, 1, 1, 0)
   burst.start()
+  // Vệt bọt nhỏ sau đuôi cá bé khi bơi nhanh.
+  const trail = new ParticleSystem('trail', 120, scene)
+  trail.particleTexture = bubbleTex
+  trail.emitter = new Vector3()
+  trail.minEmitBox = new Vector3(-0.15, -0.15, 0)
+  trail.maxEmitBox = new Vector3(0.15, 0.15, 0)
+  trail.direction1 = new Vector3(-0.3, 0.4, -0.1)
+  trail.direction2 = new Vector3(0.3, 1, 0.1)
+  trail.minEmitPower = 0.3
+  trail.maxEmitPower = 0.8
+  trail.minLifeTime = 0.6
+  trail.maxLifeTime = 1.3
+  trail.minSize = 0.08
+  trail.maxSize = 0.2
+  trail.emitRate = 0
+  trail.gravity = new Vector3(0, 1.2, 0)
+  trail.color1 = new Color4(1, 1, 1, 0.9)
+  trail.color2 = new Color4(0.85, 1, 1, 0.7)
+  trail.colorDead = new Color4(1, 1, 1, 0)
+  trail.start()
+
   const popBubbles = (p: Vector3, count: number) => {
     ;(burst.emitter as Vector3).copyFrom(p)
     burst.manualEmitCount = count
@@ -512,6 +553,10 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       }
     }
     const anim = inst.animationGroups[0] ?? null
+    // Hàm dưới do code điều khiển: bỏ phần chuyển động bơi giữ hàm ở tư thế ngậm.
+    const jaw = (model.getDescendants(false).find((nd) => nd.name === 'Jaw') as TransformNode | undefined) ?? null
+    if (jaw && anim) for (const ta of [...anim.targetedAnimations]) if (ta.target === jaw) anim.removeTargetedAnimation(ta.animation)
+    const jawRest = jaw ? (jaw.rotationQuaternion ?? Quaternion.FromEulerVector(jaw.rotation)).clone() : null
     if (anim) {
       anim.play(true)
       anim.goToFrame(Math.random() * (anim.to - anim.from) + anim.from)
@@ -550,6 +595,12 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       baseY: 0,
       phase: rand(0, 6),
       eaten: 0,
+      from: new Vector3(),
+      tumble: 0,
+      swim: rand(0, 6),
+      jaw,
+      jawRest,
+      mouth: 0,
       alive: true,
     }
     turn.rotation.y = f.yaw
@@ -570,15 +621,34 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     f.badge.position.set(f.root.position.x, f.root.position.y + f.shownLen * 0.28 + size * 0.45, -0.5)
   }
 
+  /** Góc quay quanh trục y để cá nhìn 3/4 về phía máy quay, đầu hướng sang phải (dir 1) hoặc trái (dir -1). */
+  const yawFor = (faceR: number, dir: 1 | -1) => (dir > 0 ? faceR - YAW_3Q : faceR + Math.PI + YAW_3Q)
+
+  /** Vẫy mình khi bơi: thân lắc qua lại, nhún lên xuống nhẹ, chuyển động vẫy đuôi nhanh theo tốc độ. `speed01`: 0…1. */
+  const swimWiggle = (f: Fish, speed01: number, dt: number) => {
+    f.swim += dt * (5 + speed01 * 9)
+    f.turn.rotation.y = f.yaw + Math.sin(f.swim) * (0.07 + speed01 * 0.12)
+    f.tilt.position.y = Math.sin(f.swim * 0.5) * 0.025
+    if (f.anim) f.anim.speedRatio = 0.7 + speed01 * 2.8
+  }
+
   /** Quay đầu cá theo hướng bơi (dir), nghiêng theo vận tốc dọc. */
   const steer = (f: Fish, faceR: number, dt: number) => {
-    const target = f.dir > 0 ? faceR : faceR + Math.PI
+    const target = yawFor(faceR, f.dir)
     f.yaw += (target - f.yaw) * (1 - Math.exp(-dt * 9))
-    f.turn.rotation.y = f.yaw
     const sp = Math.max(0.5, Math.abs(f.vel.x))
     const ang = Math.max(-0.6, Math.min(0.6, Math.atan2(f.vel.y, sp)))
     f.tilt.rotation.z += (-ang * f.dir - f.tilt.rotation.z) * (1 - Math.exp(-dt * 6))
   }
+
+  /** Há / ngậm hàm dưới theo f.mouth. */
+  const setJaw = (f: Fish) => {
+    if (!f.jaw || !f.jawRest) return
+    f.jaw.rotationQuaternion = f.jawRest.multiply(Quaternion.RotationAxis(Vector3.Right(), f.mouth * JAW_OPEN))
+  }
+
+  /** Vị trí miệng cá (trong cảnh). */
+  const mouthOf = (f: Fish) => new Vector3(f.root.position.x + f.dir * f.shownLen * 0.5 * Math.cos(YAW_3Q), f.root.position.y - f.shownLen * 0.02, -f.shownLen * 0.5 * Math.sin(YAW_3Q))
 
   // ---------- Chữ so sánh nổi lên (ví dụ "5 > 3") ----------
 
@@ -623,10 +693,13 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
   let clearTime = 0
   let invuln = 0
   let gulp = 0
+  /** Còn bao lâu nữa thì hết ngậm miệng sau khi nuốt (giây). */
+  let chomp = 0
+  let forceMouth: number | null = null
   let spawnTimer = 0
   let time = 0
   const npcs: Fish[] = []
-  let player = makeFish(fish3, START[0], true, 0)
+  let player = makeFish(clown, START[0], true, 0)
   const target = new Vector3(0, 0, 0)
 
   const targetCount = () => Math.round(Math.max(6, Math.min(10, (halfW * halfH) / 14)))
@@ -654,9 +727,8 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     f.baseY = y
     f.speed = rand(1.7, 2.9) * (1.15 - n * 0.04)
     f.vel.set(f.dir * f.speed, 0, 0)
-    f.yaw = f.dir > 0 ? faceRight.get(model)! : faceRight.get(model)! + Math.PI
+    f.yaw = yawFor(faceRight.get(model)!, f.dir)
     f.turn.rotation.y = f.yaw
-    if (f.anim) f.anim.speedRatio = 0.8 + f.speed * 0.25
     placeBadge(f)
     npcs.push(f)
   }
@@ -674,7 +746,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     }
     labels.length = 0
     disposeFish(player)
-    player = makeFish(fish3, START[s], true, 0)
+    player = makeFish(clown, START[s], true, 0)
     player.root.position.set(0, 0, 0)
     player.root.scaling.setAll(player.len * 0.2)
     player.shownLen = player.len * 0.2
@@ -686,13 +758,19 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     onEvent({ type: 'progress', eaten: 0, need: NEED })
   }
 
+  /** Con cá bay tới miệng: ngậm miệng nuốt, má phồng, bọt bung ra. */
+  const swallow = () => {
+    gulp = 1
+    chomp = 0.22
+    sfxPop()
+    popBubbles(mouthOf(player), 18)
+  }
+
   const eat = (f: Fish) => {
     f.eaten = 0.0001
+    f.from.copyFrom(f.root.position)
+    f.tumble = (Math.random() < 0.5 ? -1 : 1) * rand(8, 14)
     eaten++
-    gulp = 1
-    sfxPop()
-    const mouth = player.root.position.add(new Vector3(player.dir * player.len * 0.45, 0, 0))
-    popBubbles(mouth, 18)
     showLabel(`${player.n} > ${f.n}`, true, new Vector3(player.root.position.x, player.root.position.y + player.len * 0.5 + 2, 0))
     onEvent({ type: 'progress', eaten, need: NEED })
     if (eaten >= NEED) {
@@ -795,14 +873,35 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     p.root.position.y = Math.max(b.minY, Math.min(b.maxY, p.root.position.y))
     if (p.vel.x > 0.4) p.dir = 1
     else if (p.vel.x < -0.4) p.dir = -1
-    steer(p, faceRight.get(fish3)!, dt)
+    steer(p, faceRight.get(clown)!, dt)
     // Lớn dần tới cỡ mới, phồng nhẹ khi vừa nuốt.
     p.shownLen += (p.len - p.shownLen) * (1 - Math.exp(-dt * 4))
     gulp = Math.max(0, gulp - dt * 4)
     const spin = cleared ? Math.min(1, clearTime / 1.2) : 0
     p.root.scaling.setAll(p.shownLen * (1 + Math.sin(gulp * Math.PI) * 0.18 + spin * 0.35))
     if (cleared) p.turn.rotation.y = p.yaw + spin * Math.PI * 4
-    if (p.anim) p.anim.speedRatio = 0.9 + (p.vel.length() / MAX_SPEED) * 2
+    const speed01 = Math.min(1, p.vel.length() / MAX_SPEED)
+    if (!cleared) swimWiggle(p, speed01, dt)
+    // Vệt bọt sau đuôi khi bơi nhanh.
+    trail.emitter = new Vector3(p.root.position.x - p.dir * p.shownLen * 0.5, p.root.position.y, 0)
+    trail.emitRate = speed01 > 0.3 ? 40 * speed01 : 0
+    // Há miệng khi có con ăn được ở ngay trước mặt hoặc đang bay vào miệng; ngậm lại một chút lúc nuốt.
+    chomp = Math.max(0, chomp - dt)
+    let wantOpen = npcs.some((f) => f.alive && f.eaten > 0)
+    if (!wantOpen && !cleared) {
+      const m = mouthOf(p)
+      for (const f of npcs) {
+        if (!f.alive || f.eaten > 0 || f.n >= p.n) continue
+        const dx = f.root.position.x - m.x
+        if (dx * p.dir > -f.len * 0.6 && Math.hypot(dx, f.root.position.y - m.y) < p.shownLen * 1.3 + f.len * 0.6) {
+          wantOpen = true
+          break
+        }
+      }
+    }
+    const mouthTarget = forceMouth !== null ? forceMouth : chomp > 0 ? 0 : wantOpen ? 1 : 0.08 + 0.06 * Math.sin(time * 2.5)
+    p.mouth += (mouthTarget - p.mouth) * (1 - Math.exp(-dt * (chomp > 0 ? 30 : 12)))
+    setJaw(p)
     invuln = Math.max(0, invuln - dt)
     const blink = invuln > 0 && Math.floor(invuln * 10) % 2 === 0
     for (const m of p.meshes) m.visibility = blink ? 0.35 : 1
@@ -813,14 +912,26 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
     for (const f of npcs) {
       if (!f.alive) continue
       if (f.eaten > 0) {
-        // Bị hút vào miệng cá bé rồi biến mất.
-        f.eaten += dt * 5
-        const mouth = p.root.position.add(new Vector3(p.dir * p.shownLen * 0.45, 0, 0))
-        f.root.position.addInPlace(mouth.subtract(f.root.position).scale(Math.min(1, dt * 14)))
-        f.root.scaling.setAll(f.len * Math.max(0, 1 - f.eaten))
-        f.badge.visibility = Math.max(0, 1 - f.eaten * 2)
+        // Bay theo đường cong vào miệng cá bé, vừa bay vừa lộn vòng, nhỏ dần; tới miệng thì cá bé ngậm lại nuốt.
+        f.eaten += dt / FLY_TIME
+        const t = Math.min(1, f.eaten)
+        const e = t * t * (3 - 2 * t)
+        const to = mouthOf(p)
+        const mid = f.from.add(to).scale(0.5)
+        mid.y += 1 + Vector3.Distance(f.from, to) * 0.35
+        const a = (1 - e) * (1 - e)
+        const b = 2 * e * (1 - e)
+        const c = e * e
+        f.root.position.set(f.from.x * a + mid.x * b + to.x * c, f.from.y * a + mid.y * b + to.y * c, f.from.z * a + mid.z * b + to.z * c)
+        f.tilt.rotation.z += f.tumble * dt
+        f.root.scaling.setAll(f.len * Math.max(0.05, 1 - 0.9 * Math.pow(t, 1.4)))
+        if (f.anim) f.anim.speedRatio = 4
+        f.badge.visibility = Math.max(0, 1 - t * 2.5)
         placeBadge(f)
-        if (f.eaten >= 1) disposeFish(f)
+        if (t >= 1) {
+          disposeFish(f)
+          swallow()
+        }
         continue
       }
       let vy = 0
@@ -841,6 +952,7 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       f.root.position.x += f.dir * f.speed * dt
       f.root.position.y = y
       f.vel.set(f.dir * f.speed, dt > 0 ? (y - prevY) / dt + vy : 0, 0)
+      swimWiggle(f, Math.min(1, f.speed / 5), dt)
       f.tilt.rotation.z = -Math.max(-0.4, Math.min(0.4, Math.atan2(f.vel.y, f.speed))) * f.dir
       placeBadge(f)
       if ((f.dir > 0 && f.root.position.x > halfW + f.len + 1) || (f.dir < 0 && f.root.position.x < -halfW - f.len - 1)) {
@@ -907,10 +1019,13 @@ export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEve
       engine.dispose()
       canvas.remove()
     },
+    debugMouth(open) {
+      forceMouth = open
+    },
     debugState() {
       const s = toScreen(player.root.position)
       return {
-        player: { x: s.x, y: s.y, n: player.n },
+        player: { x: s.x, y: s.y, n: player.n, },
         fish: npcs.filter((f) => f.alive && f.eaten === 0).map((f) => ({ ...toScreen(f.root.position), n: f.n, dir: f.dir })),
       }
     },
