@@ -119,7 +119,7 @@ export function Landing({
               <h2>{t.ideas.ctaTitle}</h2>
               <p>{t.ideas.ctaText}</p>
             </div>
-            <a href="/ideas" className="pn-btn pn-btn-secondary" onClick={inApp(onIdeas)}>
+            <a href="/ideas" className="pn-btn pn-btn-primary pn-btn-lg ld-ideas-btn" onClick={inApp(onIdeas)}>
               {t.ideas.nav}
             </a>
           </div>

@@ -525,6 +525,13 @@ html:has(.ld) {
   justify-content: space-between;
   gap: var(--pn-space-5);
   padding: var(--pn-space-6);
+  border: 2px solid var(--pn-sky);
+  background: var(--pn-sky-soft);
+  box-shadow: var(--pn-shadow-soft);
+}
+
+.ld-ideas-btn {
+  flex: none;
 }
 
 .ld-ideas h2 {
