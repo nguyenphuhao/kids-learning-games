@@ -185,8 +185,11 @@ export const strings = {
       time: 'Thời gian còn lại',
       score: 'Số quả vào rổ',
       record: 'Kỷ lục',
+      loading: 'Đang ra sân bóng rổ…',
       failed: 'Chưa tải được sân bóng rổ.',
       retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', physics: 'Đang khởi động', scene: 'Đang dựng sân' },
     },
     bowling: {
       loading: 'Đang dọn đường lăn…',
@@ -576,8 +579,11 @@ export const strings = {
       time: 'Time left',
       score: 'Baskets',
       record: 'Record',
+      loading: 'Heading to the court…',
       failed: "Couldn't load the court.",
       retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Downloading', physics: 'Starting up', scene: 'Building the court' },
     },
     bowling: {
       loading: 'Getting the lane ready…',
