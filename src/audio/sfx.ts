@@ -106,3 +106,61 @@ export class Engine {
     this.speed = 0
   }
 }
+
+/** Bắn tia laser: tiếng "piu" trượt xuống. */
+export function sfxLaser() {
+  tone('square', 1400, 320, 0, 0.16, 0.07)
+  tone('sine', 1800, 500, 0, 0.12, 0.1)
+}
+
+/** Thiên thạch nổ: tiếng ồn trắng qua bộ lọc thấp, tắt dần, kèm tiếng trầm. */
+export function sfxBoom() {
+  const o = sfxOutput()
+  if (!o || o.ctx.state !== 'running') return
+  const { ctx, out } = o
+  const dur = 0.5
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(1800, ctx.currentTime)
+  filter.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + dur)
+  const g = ctx.createGain()
+  g.gain.value = 0.5
+  src.connect(filter).connect(g).connect(out)
+  src.start()
+  tone('sine', 140, 40, 0, 0.35, 0.35)
+}
+
+/** Nhặt vật phẩm: chuỗi nốt đi lên. */
+export function sfxPowerUp() {
+  ;[523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, i * 0.06, 0.12, 0.06))
+}
+
+/** Trùm sắp tới: còi báo hai nốt, lặp ba lần. */
+export function sfxAlarm() {
+  for (let i = 0; i < 3; i++) {
+    tone('sawtooth', 440, 440, i * 0.5, 0.22, 0.08)
+    tone('sawtooth', 330, 330, i * 0.5 + 0.24, 0.22, 0.08)
+  }
+}
+
+/** Tia sét: tiếng "xẹt" rè. */
+export function sfxZap() {
+  tone('sawtooth', 1800, 120, 0, 0.18, 0.09)
+  tone('square', 900, 200, 0.02, 0.14, 0.06)
+}
+
+/** Quả cầu lửa: tiếng "vù" trầm. */
+export function sfxPlasma() {
+  tone('sine', 300, 90, 0, 0.3, 0.3)
+  tone('triangle', 600, 150, 0, 0.25, 0.12)
+}
+
+/** Phi thuyền bị trúng bom của trùm: tiếng "bùm" nhỏ. */
+export function sfxBump() {
+  tone('square', 160, 60, 0, 0.2, 0.15)
+}

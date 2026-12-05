@@ -1,0 +1,15 @@
+Tài nguyên của trò "Phi thuyền bắn thiên thạch" (src/games/space/). Tất cả giấy phép CC0 (public domain).
+
+Mô hình phi thuyền: Ultimate Spaceships Pack của Quaternius (https://quaternius.com/packs/ultimatespaceships.html, CC0).
+Đã chuyển glTF sang GLB, ảnh màu thu còn 1024×1024 JPEG.
+ship.glb    Striker, màu Blue       (phi thuyền của bé)
+boss1.glb   Dispatcher, màu Purple  (trùm màn 1)
+boss2.glb   Pancake, màu Orange     (trùm màn 2)
+boss3.glb   Executioner, màu Green  (trùm màn 3)
+boss4.glb   Challenger, màu Blue    (trùm màn 4)
+boss5.glb   Omen, màu Red           (trùm màn 5)
+
+Ảnh chất liệu đá: rock_boulder_dry của Poly Haven (https://polyhaven.com/a/rock_boulder_dry, CC0), bản 1k, thu còn 512×512.
+rock-color.jpg   ảnh màu, đổi sang xám và tăng sáng để tô màu được
+rock-normal.jpg  ảnh pháp tuyến (nor_gl)
+rock-arm.jpg     che sáng, độ nhám, kim loại
