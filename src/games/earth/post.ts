@@ -58,7 +58,7 @@ export function createPost(renderer: THREE.WebGLRenderer): Post {
         bloom.strength = strength
         bloom.threshold = threshold
         if (strength > 0.001) bloom.render(renderer, rt, rt, dt, false)
-        output.render(renderer, null, rt, dt, false)
+        output.render(renderer, rt, rt, dt, false) // ra màn hình (renderToScreen), không ghi vào ảnh đầu tiên
       } catch (err) {
         console.warn('Earth post-processing off:', err)
         on = false
