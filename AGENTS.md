@@ -13,6 +13,15 @@ Mọi trò đã làm theo kiểu này. Các trò dùng `.g-game` / `.flag-drive`
 - Chừa vùng an toàn của máy (`env(safe-area-inset-*)`) cho các nút sát mép.
 - Phần dùng chung nằm ở `src/games/shared/glass.css` (biến kính mờ, lớp `.glass`, khung toàn màn hình, câu hỏi, mức chơi, sao, nút trả lời của `.g-game`). Trò mới dùng lại các lớp này thay vì chép lại.
 
+## Màn hình tải: thanh tiến độ, tên bước, không đứng mãi
+
+Trò phải tải nặng (cảnh 3D, file wasm, ảnh lớn) có màn hình tải, không để bé nhìn màn hình trống. Mẫu: trò bowling (`src/games/bowling/BowlingGame.tsx`, lớp `.bw-loading` trong `bowling.css`, đếm byte tải trong `havokWasm.ts`).
+
+- Thẻ kính mờ (lớp `.glass`) ở giữa màn hình: biểu tượng của trò chuyển động nhẹ, tiêu đề, thanh tiến độ, dòng ghi bước đang làm kèm phần trăm (bước tải file thì kèm số MB, ví dụ "Đang tải trò · 1,3/2,1 MB · 50%").
+- Chia bước theo việc thật, ví dụ: tải code và file, khởi động engine hoặc vật lý, dựng cảnh (ảnh, shader). Tiến độ lấy từ số byte thật khi đếm được (đọc `fetch` theo luồng); bước không đo được thì nhích dần theo thời gian.
+- Lúc đang tải, ẩn câu nhắc, bảng điểm, thanh sao; chỉ hiện khi trò sẵn sàng.
+- Không đứng mãi: tiến độ đứng yên quá khoảng 20 giây thì huỷ lượt tải đang treo, tự thử lại một lần, vẫn kẹt thì báo lỗi kèm nút "Thử lại" và tên bước bị kẹt. Lỗi khi dựng cảnh cũng báo như vậy, kèm chi tiết lỗi bằng chữ nhỏ để người lớn báo lại.
+
 ## Cảnh 3D: engine, mô hình và ảnh chất liệu
 
 Đừng ghép nhân vật, xe, nhà từ hình khối (hộp, trụ, cầu) khi cần trông đẹp: kết quả trông như hình ghép. Dùng mô hình 3D và ảnh chất liệu miễn phí (CC0) dưới đây.
