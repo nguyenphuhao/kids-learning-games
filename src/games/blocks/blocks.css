@@ -1,6 +1,6 @@
 /* Trò "Xếp gạch rơi 3D": cảnh phủ kín màn hình (khung .game-screen.immersive), khung bảng gần đầy màn hình.
-   Không có nút điều khiển: bé chạm và kéo thẳng viên gạch. Chỉ có thanh sao (thẻ kính mờ, .glass trong
-   src/games/shared/glass.css, theo AGENTS.md) nổi trên cảnh, không chặn ngón tay. */
+   Không có nút điều khiển, thẻ hướng dẫn hay thanh sao: bé chạm và kéo thẳng viên gạch. Thẻ tải và thẻ báo lỗi
+   dùng kính mờ (.glass trong src/games/shared/glass.css, theo AGENTS.md). */
 .bl-game {
   position: absolute;
   inset: 0;
@@ -20,45 +20,6 @@
   /* Chạm và kéo viên gạch trên cảnh, không cuộn trang. */
   touch-action: none;
   outline: none;
-}
-
-/* ---------- Thanh sao: thẻ kính nhỏ ngay dưới thanh trên (← tên trò, chia sẻ, nhạc) ---------- */
-.bl-top {
-  position: absolute;
-  z-index: 4;
-  top: calc(var(--imm-pad-top, max(14px, env(safe-area-inset-top))) + var(--imm-btn, 64px) + 6px);
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  /* Thẻ chỉ để xem, ngón tay kéo gạch xuyên qua được. */
-  pointer-events: none;
-}
-
-.bl-stars {
-  padding: 3px 14px;
-  border-radius: 999px;
-}
-
-.bl-stars .g-stars {
-  font-size: 1.3rem;
-}
-
-.bl-stars .g-stars span {
-  color: rgb(255 255 255 / 35%);
-}
-
-.bl-stars .g-stars span.on {
-  color: #ffd54f;
-}
-
-/* Điện thoại xoay ngang (màn thấp): thanh sao lên cùng hàng với thanh trên để bảng gạch cao hết cỡ. */
-@media (orientation: landscape) and (max-height: 560px) {
-  .bl-top {
-    top: max(14px, env(safe-area-inset-top));
-    left: auto;
-    right: calc(max(14px, env(safe-area-inset-right)) + 2 * 64px + 24px);
-  }
 }
 
 /* Báo lỗi tải: chi tiết lỗi chữ nhỏ, nút Thử lại. */

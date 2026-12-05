@@ -1,14 +1,13 @@
 // Trò "Xếp gạch rơi 3D" cho bé khoảng 5 tuổi: bảy viên gạch 4 ô (I, O, T, S, Z, J, L) rơi từ trên xuống bảng 8 × 14 ô;
 // bé xếp cho đầy hàng ngang, đầy hàng thì hàng biến mất (luật trong blocks.ts).
 // Cảnh 3D (three.js, BlocksScene.ts) phủ kín màn hình, khung bảng gần đầy màn hình. Không có nút điều khiển, không có
-// thẻ chữ hướng dẫn, không chia mức: chỉ có thanh sao là thẻ kính mờ nổi trên cảnh (AGENTS.md).
+// thẻ chữ hướng dẫn, không chia mức, không có sao hay cúp: chơi mãi, chỉ có bảng gạch.
 //
 // Điều khiển: bé chạm vào viên gạch đang rơi rồi kéo, viên gạch đi theo ngón tay sang trái / phải và xuống dưới
 // (không kéo lên được). Đang giữ thì gạch tạm ngừng rơi. Chạm nhanh vào viên gạch để xoay; vuốt nhanh xuống thì
 // gạch rơi thẳng xuống đáy. Chạm chỗ khác trên bảng không làm gì. Bàn phím: ← → di chuyển, ↑ xoay, ↓ rơi một ô,
 // Space thả.
-// Mỗi lần xếp đầy hàng (một hay nhiều hàng cùng lúc) được một sao; đủ 5 sao thì hiện màn hình hoàn thành, cộng một cúp.
-// Đầy bảng không thua: gạch được dọn đi, bé chơi tiếp, sao vẫn giữ.
+// Đầy bảng không thua: gạch được dọn đi, bé chơi tiếp.
 //
 // Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò, dựng bảng gạch). Bước nào quá STALL_MS,
 // hoặc dựng cảnh lỗi, thì tự thử lại một lần; vẫn lỗi thì hiện thẻ báo lỗi (kèm chi tiết, chữ nhỏ) và nút "Thử lại".
@@ -20,11 +19,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { playLine } from '../../audio/audio'
 import { sfxBoing, sfxChime, sfxPop } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
-import { FinishScreen, StarBar } from '../shared/Rewards'
-import { useSession, type GameProps } from '../shared/session'
+import type { GameProps } from '../shared/session'
 import type { BlocksHandle } from './BlocksScene'
 import { FALL_MS, ROWS, absCells, clearRows, dropped, emptyBoard, fullRows, lock, move, rotate, spawn, type Board, type Piece } from './blocks'
-import '../shared/game.css'
 import './blocks.css'
 
 /** Một bước tải đứng quá chừng này thì coi là kẹt. */
@@ -39,8 +36,7 @@ const FLICK_SPEED = 12
 type LoadStep = 'download' | 'scene'
 type Action = 'left' | 'right' | 'rotate' | 'down' | 'drop'
 
-export function BlocksGame({ id, onExit }: GameProps) {
-  const session = useSession(id)
+export function BlocksGame(_props: GameProps) {
   const { lang, t } = useLanguage()
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -51,24 +47,20 @@ export function BlocksGame({ id, onExit }: GameProps) {
 
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const topRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<BlocksHandle | null>(null)
 
   // Trạng thái chơi giữ trong ref: vòng rơi và cử chỉ đọc / ghi trực tiếp, không cần vẽ lại React.
   // held: bé đang giữ viên gạch (gạch tạm ngừng rơi).
-  const game = useRef<{ board: Board; piece: Piece | null; busy: boolean; over: boolean; held: boolean }>({
+  const game = useRef<{ board: Board; piece: Piece | null; busy: boolean; held: boolean }>({
     board: emptyBoard(),
     piece: null,
     busy: false,
-    over: false,
     held: false,
   })
   const langRef = useRef(lang)
-  const sessionRef = useRef(session)
   const textRef = useRef(t)
   useLayoutEffect(() => {
     langRef.current = lang
-    sessionRef.current = session
     textRef.current = t
   })
 
@@ -126,12 +118,6 @@ export function BlocksGame({ id, onExit }: GameProps) {
     window.setTimeout(() => {
       g.board = clearRows(g.board, rows)
       g.busy = false
-      if (sessionRef.current.win()) {
-        g.over = true
-        draw()
-        sessionRef.current.finish()
-        return
-      }
       newPiece()
     }, FLASH_MS)
   }, [draw, newPiece])
@@ -140,7 +126,7 @@ export function BlocksGame({ id, onExit }: GameProps) {
   const act = useCallback(
     (kind: Action): boolean => {
       const g = game.current
-      if (!sceneRef.current || !g.piece || g.busy || g.over) return false
+      if (!sceneRef.current || !g.piece || g.busy) return false
       if (kind === 'drop') {
         g.piece = dropped(g.board, g.piece)
         g.busy = true
@@ -216,7 +202,7 @@ export function BlocksGame({ id, onExit }: GameProps) {
         const g = game.current
         g.busy = false
         g.held = false
-        if (!g.piece && !g.over) newPiece()
+        if (!g.piece) newPiece()
         else draw()
       })
       .catch(fail)
@@ -238,20 +224,23 @@ export function BlocksGame({ id, onExit }: GameProps) {
     return () => window.clearInterval(timer)
   }, [loading, failed, act, land])
 
-  // ---------- Chừa chỗ cho thanh sao ở trên ----------
+  // ---------- Chừa chỗ cho thanh trên (← tên trò, chia sẻ, nhạc) ----------
   useEffect(() => {
     if (loading) return
     const host = hostRef.current
+    const bar = host?.closest('.game-screen')?.querySelector('.game-header')
     if (!host) return
     const update = () => {
       const box = host.getBoundingClientRect()
-      const top = topRef.current ? topRef.current.getBoundingClientRect().bottom - box.top : 0
-      sceneRef.current?.setInsets({ top: top + 4, bottom: 4 })
+      // Màn ngang: các nút của thanh trên nằm sát hai mép, bảng gạch ở giữa nên cao được tới mép trên.
+      const wide = box.width > box.height * 1.4
+      const top = bar && !wide ? bar.getBoundingClientRect().bottom - box.top : 0
+      sceneRef.current?.setInsets({ top: Math.max(0, top) + 6, bottom: 4 })
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(host)
-    if (topRef.current) ro.observe(topRef.current)
+    if (bar) ro.observe(bar)
     return () => ro.disconnect()
   }, [loading])
 
@@ -292,7 +281,7 @@ export function BlocksGame({ id, onExit }: GameProps) {
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const g = game.current
     const scene = sceneRef.current
-    if (drag.current || !scene || !g.piece || g.busy || g.over) return
+    if (drag.current || !scene || !g.piece || g.busy) return
     const p = scene.toBoard(e.clientX, e.clientY)
     if (!p) return
     const grabbed = absCells(g.piece).some(([x, y]) => Math.abs(p.x - x) <= GRAB_CELLS && Math.abs(p.y - y) <= GRAB_CELLS)
@@ -350,17 +339,6 @@ export function BlocksGame({ id, onExit }: GameProps) {
     else if (!d.moved && now - d.t < 350) act('rotate')
   }
 
-  const replay = () => {
-    session.restart()
-    const g = game.current
-    g.board = emptyBoard()
-    g.piece = null
-    g.busy = false
-    g.over = false
-    g.held = false
-    newPiece()
-  }
-
   const retry = () => {
     game.current.busy = true
     setLoading(true)
@@ -412,15 +390,6 @@ export function BlocksGame({ id, onExit }: GameProps) {
         </div>
       )}
 
-      {!loading && (
-        <div ref={topRef} className="bl-top">
-          <div className="glass bl-stars">
-            <StarBar stars={session.stars} />
-          </div>
-        </div>
-      )}
-
-      {session.finished && <FinishScreen onReplay={replay} onExit={onExit} />}
     </div>
   )
 }
