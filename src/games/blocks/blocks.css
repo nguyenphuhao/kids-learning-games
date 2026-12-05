@@ -1,0 +1,326 @@
+/* Trò "Xếp gạch rơi 3D": cảnh phủ kín màn hình (khung .game-screen.immersive). Câu nhắc, mức chơi ở trên; thanh sao và
+   nút điều khiển ở dưới; tất cả là thẻ kính mờ nổi trên cảnh (.glass trong src/games/shared/glass.css, theo AGENTS.md).
+   Chỗ trống giữa các thẻ không chặn ngón tay để bé kéo, vuốt trên cảnh. */
+.bl-game {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 12%, rgb(255 255 255 / 55%) 0 8%, transparent 9%),
+    radial-gradient(circle at 82% 22%, rgb(255 255 255 / 40%) 0 6%, transparent 7%),
+    linear-gradient(180deg, #8ec5ff 0%, #b9a7ff 55%, #ffc2e2 100%);
+}
+
+.bl-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Kéo, vuốt trên cảnh để điều khiển gạch, không cuộn trang. */
+  touch-action: none;
+  outline: none;
+}
+
+/* ---------- Trên: câu nhắc và mức chơi, ngay dưới thanh trên (← tên trò, chia sẻ, nhạc) ---------- */
+.bl-top {
+  position: absolute;
+  z-index: 4;
+  top: calc(max(14px, env(safe-area-inset-top)) + 64px + 8px);
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.bl-top > * {
+  pointer-events: auto;
+}
+
+.bl-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: clamp(0.85rem, 3.4vw, 1.05rem);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.bl-prompt:has(.bl-error) {
+  flex-wrap: wrap;
+  border-radius: 18px;
+}
+
+.bl-retry {
+  margin-left: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+}
+
+.bl-error {
+  flex-basis: 100%;
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.bl-levels {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.bl-levels.side {
+  display: none;
+}
+
+.bl-levels button {
+  min-width: 52px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-shadow: inherit;
+}
+
+.bl-levels button.active {
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+}
+
+/* ---------- Dưới: thanh sao và nút điều khiển ---------- */
+.bl-bottom {
+  position: absolute;
+  z-index: 4;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.bl-stars {
+  padding: 4px 14px;
+  border-radius: 999px;
+}
+
+.bl-stars .g-stars {
+  font-size: 1.5rem;
+}
+
+.bl-stars .g-stars span {
+  color: rgb(255 255 255 / 35%);
+}
+
+.bl-stars .g-stars span.on {
+  color: #ffd54f;
+}
+
+.bl-pad {
+  display: flex;
+  justify-content: space-between;
+  width: min(560px, 100%);
+  gap: 12px;
+}
+
+.bl-pad-group {
+  display: flex;
+  gap: 12px;
+}
+
+.bl-btn {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  font-size: 2rem;
+  line-height: 1;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.bl-btn:active {
+  transform: scale(0.92);
+}
+
+.bl-btn.drop {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 40%) 0%, rgb(255 255 255 / 8%) 60%),
+    rgb(255 120 160 / 70%);
+}
+
+@media (max-width: 380px) {
+  .bl-btn {
+    width: 66px;
+    height: 66px;
+    font-size: 1.7rem;
+  }
+
+  .bl-pad-group {
+    gap: 8px;
+  }
+}
+
+/* Điện thoại xoay ngang: nút điều khiển ở hai góc dưới, bảng gạch dùng hết chiều cao ở giữa. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .bl-top {
+    top: calc(max(8px, env(safe-area-inset-top)) + 44px + 6px);
+  }
+
+  .bl-bottom {
+    top: 0;
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .bl-pad {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    pointer-events: none;
+  }
+
+  .bl-btn {
+    width: 64px;
+    height: 64px;
+    font-size: 1.6rem;
+  }
+
+  .bl-levels.top {
+    display: none;
+  }
+
+  /* Nút chọn mức ngay trên nút xoay và thả. */
+  .bl-levels.side {
+    display: flex;
+    position: absolute;
+    right: 0;
+    bottom: 76px;
+    pointer-events: auto;
+  }
+
+  /* Thanh sao ngay trên hai nút ◀ ▶. */
+  .bl-stars {
+    position: absolute;
+    left: 0;
+    bottom: 76px;
+  }
+
+  .bl-stars .g-stars {
+    font-size: 1.2rem;
+  }
+}
+
+/* ---------- Màn hình tải ---------- */
+.bl-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+}
+
+/* Ba ô gạch nhỏ lần lượt rơi xuống. */
+.bl-loading-icon {
+  display: flex;
+  gap: 6px;
+  height: 46px;
+  align-items: flex-end;
+}
+
+.bl-loading-icon i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 60%), 0 2px 4px rgb(0 0 0 / 25%);
+  animation: bl-fall 1.5s ease-in infinite;
+}
+
+.bl-loading-icon i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.bl-loading-icon i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+@keyframes bl-fall {
+  0% {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+  35%,
+  80% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+
+.bl-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.bl-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 22%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.bl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd54f, #ff9800);
+  transition: width 0.3s ease-out;
+}
+
+.bl-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bl-loading-icon i {
+    animation: none;
+  }
+}
