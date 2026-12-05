@@ -326,3 +326,203 @@ html:has(.ld) {
 .ld-footer .pn-wordmark {
   font-size: 1.25rem;
 }
+
+/* Trang góp ý tưởng (src/landing/Ideas.tsx) */
+.id-main {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-6);
+  padding: var(--pn-space-7) var(--pn-space-5) var(--pn-space-5);
+}
+
+.id-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-4);
+}
+
+.id-head h1 {
+  font-size: var(--pn-text-h1);
+}
+
+.id-head p {
+  color: var(--pn-slate);
+}
+
+.id-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-5);
+  padding: var(--pn-space-6);
+  box-shadow: var(--pn-shadow-soft);
+}
+
+@media (max-width: 520px) {
+  .id-card {
+    padding: var(--pn-space-5);
+  }
+}
+
+.id-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.id-field > span,
+.id-field legend {
+  padding: 0;
+  margin-bottom: var(--pn-space-2);
+  font-weight: 700;
+}
+
+.id-field input,
+.id-field textarea {
+  width: 100%;
+  min-height: var(--pn-touch);
+  padding: var(--pn-space-3) var(--pn-space-4);
+  border: 2px solid var(--pn-line);
+  border-radius: var(--pn-radius-md);
+  background: var(--pn-cloud);
+  color: var(--pn-night);
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.id-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.id-field input::placeholder,
+.id-field textarea::placeholder {
+  color: var(--pn-slate);
+  opacity: 0.8;
+}
+
+.id-field input:focus-visible,
+.id-field textarea:focus-visible {
+  outline: none;
+  border-color: var(--pn-sky);
+  background: var(--pn-white);
+}
+
+.id-age-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pn-space-2);
+}
+
+.id-age {
+  cursor: pointer;
+}
+
+.id-age input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.id-age.active {
+  border-color: var(--pn-sky);
+  background: var(--pn-sky-soft);
+}
+
+.id-age:has(input:focus-visible) {
+  outline: 3px solid var(--pn-sun);
+  outline-offset: 2px;
+}
+
+/* Ô bẫy bot: giấu khỏi màn hình và trình đọc màn hình. */
+.id-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.id-note {
+  color: var(--pn-slate);
+  font-size: var(--pn-text-small);
+}
+
+.id-error {
+  padding: var(--pn-space-3) var(--pn-space-4);
+  border: 2px solid var(--pn-sun);
+  border-radius: var(--pn-radius-md);
+  background: var(--pn-white);
+  color: var(--pn-night);
+  font-weight: 700;
+}
+
+.id-submit {
+  align-self: flex-start;
+}
+
+.id-submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.id-thanks {
+  align-items: flex-start;
+}
+
+.id-thanks h2 {
+  font-size: var(--pn-text-h2);
+}
+
+.id-thanks p {
+  color: var(--pn-slate);
+}
+
+.id-thanks-dot {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--pn-leaf);
+}
+
+.id-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pn-space-3);
+}
+
+.id-back {
+  align-self: flex-start;
+  color: var(--pn-sky);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.id-back:hover {
+  text-decoration: underline;
+}
+
+/* Khối mời góp ý tưởng trên landing page */
+.ld-ideas {
+  margin-top: var(--pn-space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-5);
+  padding: var(--pn-space-6);
+}
+
+.ld-ideas h2 {
+  font-size: var(--pn-text-h2);
+}
+
+.ld-ideas p {
+  margin-top: var(--pn-space-2);
+  color: var(--pn-slate);
+}

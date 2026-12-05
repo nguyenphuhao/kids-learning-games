@@ -20,7 +20,7 @@ function inApp(go: () => void) {
   }
 }
 
-export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame: (id: GameId) => void }) {
+export function Landing({ onPlay, onOpenGame, onIdeas }: { onPlay: () => void; onOpenGame: (id: GameId) => void; onIdeas: () => void }) {
   const { lang, t } = useLanguage()
   const l = t.landing
   return (
@@ -32,6 +32,9 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
         <nav className="ld-links">
           <a href="#games">{l.navGames}</a>
           <a href="#parents">{l.navParents}</a>
+          <a href="/ideas" onClick={inApp(onIdeas)}>
+            {t.ideas.nav}
+          </a>
         </nav>
         <div className="ld-nav-actions">
           <LanguageToggle />
@@ -97,6 +100,15 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
                 <p>{f.text}</p>
               </div>
             ))}
+          </div>
+          <div className="pn-card ld-ideas">
+            <div>
+              <h2>{t.ideas.ctaTitle}</h2>
+              <p>{t.ideas.ctaText}</p>
+            </div>
+            <a href="/ideas" className="pn-btn pn-btn-secondary" onClick={inApp(onIdeas)}>
+              {t.ideas.nav}
+            </a>
           </div>
         </section>
 
