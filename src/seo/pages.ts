@@ -64,6 +64,10 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé vuốt để lăn bóng bowling trên đường lăn 3D ngoài vườn, đổ 10 ki trắng sọc đỏ và nghe đếm số ki đổ.',
     en: 'Swipe to roll a bowling ball down a 3D garden lane, knock over 10 pins and hear how many fell.',
   },
+  blocks: {
+    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: kéo sang trái phải, chạm để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất. Mức Dễ rơi chậm.',
+    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: drag left and right, tap to turn, swipe down to drop, and fill a row to clear it. Easy level falls slowly.',
+  },
   bricks: {
     vi: 'Bé lắp gạch có núm trên bàn nền 3D như chơi gạch thật: chọn gạch, chọn màu, xếp chồng, xoay xem và lưu ảnh công trình.',
     en: 'Build with studded bricks on a 3D baseplate like real toy bricks: pick bricks and colors, stack them, look around and save a picture.',

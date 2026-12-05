@@ -3,6 +3,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { AddingGame } from './adding/AddingGame'
 import { BasketballGame } from './basketball/BasketballGame'
+import { BlocksGame } from './blocks/BlocksGame'
 import { BowlingGame } from './bowling/BowlingGame'
 import { ColorsGame } from './colors/ColorsGame'
 import { BrickGame } from './bricks/BrickGame'
@@ -23,7 +24,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'eggs'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball' | 'blocks' | 'eggs'
 
 export type GameDef = {
   id: GameId
@@ -316,8 +317,27 @@ const eggsIcon = (
   </svg>
 )
 
+// Biểu tượng trò xếp gạch rơi: bảng có vài ô gạch đã xếp, một viên chữ L đang rơi xuống.
+const blocksIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="18" y="8" width="64" height="84" rx="8" fill="#ede7ff" stroke="#7c6cf0" strokeWidth="4" />
+    <g stroke="#fff" strokeWidth="2">
+      <rect x="24" y="74" width="13" height="13" rx="3" fill="#7ed957" />
+      <rect x="37" y="74" width="13" height="13" rx="3" fill="#7ed957" />
+      <rect x="63" y="74" width="13" height="13" rx="3" fill="#4cc9f0" />
+      <rect x="63" y="61" width="13" height="13" rx="3" fill="#4cc9f0" />
+      <rect x="24" y="61" width="13" height="13" rx="3" fill="#ff6b8b" />
+      <rect x="43" y="22" width="13" height="13" rx="3" fill="#ffb347" />
+      <rect x="43" y="35" width="13" height="13" rx="3" fill="#ffb347" />
+      <rect x="56" y="35" width="13" height="13" rx="3" fill="#ffb347" />
+    </g>
+    <rect x="50" y="74" width="13" height="13" rx="3" fill="none" stroke="#ffb347" strokeWidth="2" strokeDasharray="3 2" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
   { id: 'eggs', color: '#fff3c4', icon: eggsIcon, component: EggGame, immersive: true },
+  { id: 'blocks', color: '#e1d8ff', icon: blocksIcon, component: BlocksGame, immersive: true },
   { id: 'basketball', color: '#ffe0b2', icon: basketballIcon, component: BasketballGame, immersive: true },
   { id: 'space', color: '#d1c4e9', icon: spaceIcon, component: SpaceGame, immersive: true },
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
