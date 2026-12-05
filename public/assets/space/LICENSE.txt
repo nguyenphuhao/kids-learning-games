@@ -2,7 +2,13 @@ Tài nguyên của trò "Phi thuyền bắn thiên thạch" (src/games/space/). 
 
 Mô hình phi thuyền: Ultimate Spaceships Pack của Quaternius (https://quaternius.com/packs/ultimatespaceships.html, CC0).
 Đã chuyển glTF sang GLB, ảnh màu thu còn 1024×1024 JPEG.
-ship.glb    Striker, màu Blue       (phi thuyền của bé)
+ship1.glb   Striker, màu Blue       (phi thuyền của bé, mẫu 1, mặc định)
+ship2.glb   Bob, màu Red            (mẫu 2)
+ship3.glb   Spitfire, màu Blue      (mẫu 3)
+ship4.glb   Challenger, màu Red     (mẫu 4)
+ship5.glb   Dispatcher, màu Green   (mẫu 5)
+ship6.glb   Omen, màu Orange        (mẫu 6)
+ship1.png … ship6.png   ảnh nhỏ 160×160 của từng mẫu (thẻ chọn phi thuyền), chụp từ chính các file .glb trên.
 boss1.glb   Dispatcher, màu Purple  (trùm màn 1)
 boss2.glb   Pancake, màu Orange     (trùm màn 2)
 boss3.glb   Executioner, màu Green  (trùm màn 3)

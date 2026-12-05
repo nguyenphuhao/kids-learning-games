@@ -1,4 +1,5 @@
-// Cảnh 3D của trò "Đua thú vui" (three.js): đường đua 3 làn uốn lượn giữa đồng cỏ. Bé là một bạn thú lái xe tự chạy
+// Cảnh 3D của trò "Đua thú vui" (three.js): đường đua 3 làn uốn lượn, năm cảnh (đường nhựa giữa đồng cỏ, đường đất
+// trong rừng, đường đất cắt ngang mấy con suối, mặt biển, bầu trời; xem worlds.ts). Bé là một bạn thú lái xe tự chạy
 // về phía trước, chuyển làn, nhảy qua khúc gỗ, nhặt táo, chạy qua tấm tăng tốc, bay lên từ dốc nhảy, và chạy qua cổng
 // có câu trả lời đúng để được tăng tốc thật mạnh. Ba bạn máy chạy cùng, luôn bám sát bé (lúc vượt lúc bị vượt)
 // nhưng về cuối bé gần như luôn về nhất hoặc nhì.
@@ -15,6 +16,7 @@ import { RACERS, racerById, type RacerId } from './characters'
 import type { Outfit } from './shop'
 import { buildRacerModel, CAR_LEN, disposeRacerModels, type CarId, type RacerModel } from './racerModels'
 import { COLOR_HEX, type Choice, type Question } from './questions'
+import { WORLDS, type WorldId } from './worlds'
 
 // ---------- Thông số ----------
 
@@ -41,6 +43,11 @@ const GATE_BOOST = { time: 2.6, mult: 1.9 }
 const BUMP = { time: 0.9, mult: 0.5 }
 /** Cách cổng bao xa thì hiện câu hỏi (m). Ở tốc độ thường là khoảng 9 giây. */
 export const ASK_AHEAD = 100
+/** Màn suối: chỗ bắt đầu từng con suối (s, m) và bề rộng suối theo hướng chạy. */
+const STREAMS = [130, 360, 580, 780]
+const STREAM_W = 16
+/** Bạn thú quay lại cười: thời gian (giây). */
+const LOOK_TIME = 1.9
 
 const SAMPLE = 0.5
 
@@ -70,6 +77,8 @@ export type RaceCallbacks = {
   onBump: () => void
   onBoost: () => void
   onJump: () => void
+  /** Xe của bé xuống nước (bắn nước). */
+  onSplash: () => void
   /** Bé về đích ở hạng `place` (1 = nhất). */
   onFinish: (place: number) => void
 }
@@ -84,9 +93,9 @@ export type RaceHandle = {
   /** Byte đã tải / tổng byte (cho màn hình tải). */
   loadProgress: () => { loaded: number; total: number }
   /** Màn chọn bạn: bạn `id` đứng ở vạch xuất phát, máy quay nhìn từ phía trước. */
-  showSelect: (id: RacerId, outfit?: Outfit) => void
+  showSelect: (id: RacerId, outfit?: Outfit, world?: WorldId) => void
   /** Xếp bé và ba bạn máy vào vạch xuất phát, dựng cổng câu hỏi. Chưa chạy. */
-  prepare: (id: RacerId, questions: Question[], outfit?: Outfit) => void
+  prepare: (id: RacerId, questions: Question[], outfit?: Outfit, world?: WorldId) => void
   /** Xuất phát (sau khi đếm 3, 2, 1). */
   go: () => void
   left: () => void
@@ -137,13 +146,13 @@ type Track = {
 }
 
 /** Đường cong cố định (để cây cối không mọc trên đường): lượn trái phải nhẹ nhàng. */
-function buildTrack(): Track {
+function buildTrack(seed: number): Track {
   const pts: THREE.Vector3[] = []
   const step = 55
   const n = Math.ceil(PATH_LEN / step) + 3
   for (let i = 0; i < n; i++) {
     const z = i * step
-    const x = i < 2 ? 0 : Math.sin(i * 0.62) * 34 + Math.sin(i * 0.23 + 1) * 26
+    const x = i < 2 ? 0 : Math.sin(i * 0.62 + seed) * 34 + Math.sin(i * 0.23 + 1 + seed * 0.7) * 26
     pts.push(new THREE.Vector3(x, 0, z))
   }
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal')
@@ -231,6 +240,102 @@ function roadTexture(): THREE.CanvasTexture {
   t.wrapS = THREE.ClampToEdgeWrapping
   t.wrapT = THREE.RepeatWrapping
   return t
+}
+
+/** Mặt đường nhựa xám: vạch chia làn trắng đứt khúc, hai vạch mép trắng liền. */
+function asphaltTexture(): THREE.CanvasTexture {
+  const t = canvasTexture(256, 512, (g) => {
+    g.fillStyle = '#62676e'
+    g.fillRect(0, 0, 256, 512)
+    let seed = 11
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let i = 0; i < 3000; i++) {
+      g.fillStyle = rnd() < 0.5 ? `rgba(30,30,35,${0.1 + rnd() * 0.15})` : `rgba(200,200,205,${0.06 + rnd() * 0.1})`
+      g.fillRect(rnd() * 256, rnd() * 512, 1 + rnd() * 2.5, 1 + rnd() * 2.5)
+    }
+    g.fillStyle = 'rgba(255,255,255,0.92)'
+    for (const lx of [-0.5, 0.5]) {
+      const u = (lx * LANE_W) / ROAD_W + 0.5
+      for (let y = 0; y < 512; y += 128) g.fillRect(u * 256 - 3, y + 20, 6, 70)
+    }
+    g.fillRect(12, 0, 6, 512)
+    g.fillRect(238, 0, 6, 512)
+    g.fillStyle = '#7cb342'
+    g.fillRect(0, 0, 6, 512)
+    g.fillRect(250, 0, 6, 512)
+  })
+  t.wrapS = THREE.ClampToEdgeWrapping
+  t.wrapT = THREE.RepeatWrapping
+  return t
+}
+
+/** Vạch làn trên nền trong suốt (mặt biển, đường mây trên trời): `base` là màu nền, `edge` là màu mép. */
+function laneTexture(base: string, line: string, edge: string): THREE.CanvasTexture {
+  const t = canvasTexture(256, 512, (g) => {
+    g.clearRect(0, 0, 256, 512)
+    g.fillStyle = base
+    g.fillRect(0, 0, 256, 512)
+    g.fillStyle = line
+    for (const lx of [-0.5, 0.5]) {
+      const u = (lx * LANE_W) / ROAD_W + 0.5
+      for (let y = 0; y < 512; y += 128) {
+        g.beginPath()
+        g.roundRect(u * 256 - 4, y + 20, 8, 70, 4)
+        g.fill()
+      }
+    }
+    g.fillStyle = edge
+    g.fillRect(0, 0, 12, 512)
+    g.fillRect(244, 0, 12, 512)
+  })
+  t.wrapS = THREE.ClampToEdgeWrapping
+  t.wrapT = THREE.RepeatWrapping
+  return t
+}
+
+/** Mặt nước: xanh, gợn sóng sáng (trôi dần cho nước có vẻ chảy). */
+function waterTexture(): THREE.CanvasTexture {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#2f9be0'
+    g.fillRect(0, 0, 256, 256)
+    let seed = 5
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * 256
+      const y = rnd() * 256
+      const w = 14 + rnd() * 30
+      g.strokeStyle = `rgba(255,255,255,${0.18 + rnd() * 0.3})`
+      g.lineWidth = 2 + rnd() * 2
+      g.lineCap = 'round'
+      for (const dx of [0, -256, 256]) {
+        g.beginPath()
+        g.moveTo(x + dx - w / 2, y)
+        g.quadraticCurveTo(x + dx, y - 5, x + dx + w / 2, y)
+        g.stroke()
+      }
+    }
+    for (let i = 0; i < 1500; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(10,80,150,0.12)' : 'rgba(140,220,255,0.12)'
+      g.fillRect(rnd() * 256, rnd() * 256, 2, 2)
+    }
+  })
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
+}
+
+/** Thanh chắn sọc đỏ trắng (vật cản ở màn đường nhựa). */
+function stripeTexture(): THREE.CanvasTexture {
+  return canvasTexture(256, 32, (g) => {
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#ffffff' : '#e53935'
+      g.beginPath()
+      g.moveTo(i * 32, 32)
+      g.lineTo(i * 32 + 16, 0)
+      g.lineTo(i * 32 + 48, 0)
+      g.lineTo(i * 32 + 32, 32)
+      g.fill()
+    }
+  })
 }
 
 function checkerTexture(cols: number, rows: number): THREE.CanvasTexture {
@@ -327,6 +432,14 @@ type Runner = {
   gap: number
   phase: number
   lastRamp: number
+  /** Phao (trên nước), cánh (trên trời): 0–1 để mọc ra từ từ. */
+  boatK: number
+  flyK: number
+  wet: boolean
+  /** Quay lại cười: giây còn lại, giây chờ tới lần sau, quay sang trái hay phải. */
+  lookT: number
+  lookWait: number
+  lookSide: number
 }
 
 type Gate = { s: number; q: Question; group: THREE.Group; asked: boolean; passed: boolean }
@@ -376,8 +489,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900)
-  const fogColor = new THREE.Color('#cfe3f2')
-  scene.fog = new THREE.Fog(fogColor, 90, 380)
+  scene.fog = new THREE.Fog('#cfe3f2', 90, 380)
 
   const disposables: { dispose: () => void }[] = []
   const keep = <T extends { dispose: () => void }>(x: T): T => {
@@ -442,40 +554,55 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   scene.add(sun, sun.target)
   const sunOffset = new THREE.Vector3(-30, 50, -18)
 
-  // ---- Mặt đất cỏ ----
+  // ---- Năm cảnh: mỗi cảnh một đường cong, mặt đất, mặt đường, cây cối riêng. Dựng sẵn hết, chỉ hiện cảnh đang chơi ----
   for (const t of [grassTex, grassNor]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(260, 260)
     t.anisotropy = 4
   }
-  const track = buildTrack()
-  const mid = new THREE.Vector3()
-  trackAt(track, PATH_LEN / 2, 0, mid)
-  const ground = new THREE.Mesh(
-    keep(new THREE.PlaneGeometry(2400, 2400)),
-    keep(new THREE.MeshStandardMaterial({ map: grassTex, normalMap: grassNor, roughness: 1, color: '#c8e6a0' })),
-  )
-  ground.rotation.x = -Math.PI / 2
-  ground.position.set(mid.x, 0, mid.z)
-  ground.receiveShadow = true
-  scene.add(ground)
+  const tmp = new THREE.Vector3()
+  const tmp2 = new THREE.Vector3()
+  const bigPlane = keep(new THREE.PlaneGeometry(2400, 2400))
+  const grassMat = (color: string) => keep(new THREE.MeshStandardMaterial({ map: grassTex, normalMap: grassNor, roughness: 1, color }))
+  const waterTex = keep(waterTexture())
+  const seaTex = keep(waterTex.clone())
+  seaTex.repeat.set(240, 240)
+  const streamTex = keep(waterTex.clone())
+  streamTex.repeat.set(36, 2)
+  const waterMat = (map: THREE.Texture) =>
+    keep(new THREE.MeshStandardMaterial({ map, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.94, envMapIntensity: 1.3 }))
+  const unitSphere = keep(new THREE.SphereGeometry(1, 18, 12))
+  const sandMat = keep(new THREE.MeshStandardMaterial({ color: '#e8d29a', roughness: 1 }))
+  const cloudMat = keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.28 }))
 
-  // ---- Mặt đường: dải băng theo đường cong ----
-  {
+  const flatGround = (g: THREE.Group, tr: Track, mat: THREE.Material, y = 0) => {
+    const mid = new THREE.Vector3()
+    trackAt(tr, PATH_LEN / 2, 0, mid)
+    const m = new THREE.Mesh(bigPlane, mat)
+    m.rotation.x = -Math.PI / 2
+    m.position.set(mid.x, y, mid.z)
+    m.receiveShadow = true
+    g.add(m)
+  }
+
+  /** Dải băng chạy theo đường cong (mặt đường). `skip(s)` = bỏ đoạn đó (chỗ có suối). */
+  const ribbon = (g: THREE.Group, tr: Track, width: number, y: number, mat: THREE.Material, skip?: (s: number) => boolean) => {
     const n = Math.floor(PATH_LEN / 2) + 1
     const posA = new Float32Array(n * 2 * 3)
     const uvA = new Float32Array(n * 2 * 2)
+    const norA = new Float32Array(n * 2 * 3)
     const idx: number[] = []
     const p = new THREE.Vector3()
     for (let i = 0; i < n; i++) {
       const s = i * 2
       for (let side = 0; side < 2; side++) {
-        trackAt(track, s, (side ? 1 : -1) * (ROAD_W / 2), p)
+        trackAt(tr, s, (side ? 1 : -1) * (width / 2), p)
         const k = i * 2 + side
-        posA.set([p.x, 0.03, p.z], k * 3)
+        posA.set([p.x, y, p.z], k * 3)
         uvA.set([side, s / 12], k * 2)
+        norA.set([0, 1, 0], k * 3)
       }
-      if (i > 0) {
+      if (i > 0 && !skip?.(s - 1)) {
         const a = (i - 1) * 2
         idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
       }
@@ -483,36 +610,32 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     const geo = keep(new THREE.BufferGeometry())
     geo.setAttribute('position', new THREE.BufferAttribute(posA, 3))
     geo.setAttribute('uv', new THREE.BufferAttribute(uvA, 2))
+    geo.setAttribute('normal', new THREE.BufferAttribute(norA, 3))
     geo.setIndex(idx)
-    geo.computeVertexNormals()
-    // Thứ tự đỉnh có thể làm pháp tuyến hướng xuống: ép hướng lên.
-    const nor = geo.getAttribute('normal') as THREE.BufferAttribute
-    for (let i = 0; i < nor.count; i++) nor.setXYZ(i, 0, 1, 0)
-    const road = new THREE.Mesh(geo, keep(new THREE.MeshStandardMaterial({ map: keep(roadTexture()), roughness: 0.95, side: THREE.DoubleSide })))
-    road.receiveShadow = true
-    scene.add(road)
+    const m = new THREE.Mesh(geo, mat)
+    m.receiveShadow = true
+    g.add(m)
+    return m
   }
 
-  const tmp = new THREE.Vector3()
-  const tmp2 = new THREE.Vector3()
-
-  // ---- Vạch xuất phát, vạch đích ----
+  // Vạch xuất phát, vạch đích, cổng đích.
   const checker = keep(checkerTexture(12, 2))
   const lineMat = keep(new THREE.MeshStandardMaterial({ map: checker, roughness: 0.8 }))
   const lineGeo = keep(new THREE.PlaneGeometry(ROAD_W, 1.4))
-  for (const s of [START_S, FINISH_S]) {
-    const yaw = trackAt(track, s, 0, tmp)
-    const m = new THREE.Mesh(lineGeo, lineMat)
-    m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
-    m.position.set(tmp.x, 0.05, tmp.z)
-    m.receiveShadow = true
-    scene.add(m)
-  }
-  // Cổng đích: hai cột và băng rôn ca rô.
   const postGeo = keep(new THREE.CylinderGeometry(0.22, 0.26, 1, 12))
   const postMat = keep(new THREE.MeshStandardMaterial({ color: '#eceff1', roughness: 0.5 }))
-  {
-    const yaw = trackAt(track, FINISH_S, 0, tmp)
+  const bannerGeo = keep(new THREE.BoxGeometry(ROAD_W + 1.2, 1.3, 0.2))
+  const bannerMat = keep(new THREE.MeshStandardMaterial({ map: keep(checkerTexture(16, 2)), roughness: 0.7 }))
+  const addLines = (g: THREE.Group, tr: Track, y: number) => {
+    for (const s of [START_S, FINISH_S]) {
+      const yaw = trackAt(tr, s, 0, tmp)
+      const m = new THREE.Mesh(lineGeo, lineMat)
+      m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
+      m.position.set(tmp.x, y, tmp.z)
+      m.receiveShadow = true
+      g.add(m)
+    }
+    const yaw = trackAt(tr, FINISH_S, 0, tmp)
     const arch = new THREE.Group()
     arch.position.copy(tmp)
     arch.rotation.y = yaw
@@ -523,80 +646,271 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       post.castShadow = true
       arch.add(post)
     }
-    const banner = new THREE.Mesh(
-      keep(new THREE.BoxGeometry(ROAD_W + 1.2, 1.3, 0.2)),
-      keep(new THREE.MeshStandardMaterial({ map: keep(checkerTexture(16, 2)), roughness: 0.7 })),
-    )
+    const banner = new THREE.Mesh(bannerGeo, bannerMat)
     banner.position.y = 5.8
     banner.castShadow = true
     arch.add(banner)
-    scene.add(arch)
+    g.add(arch)
   }
 
-  // ---- Cây, bụi, đá hai bên đường (InstancedMesh cho nhẹ) ----
-  {
+  // Cây, bụi, đá (InstancedMesh cho nhẹ): chuẩn hoá mỗi mô hình một lần (cây cao 1, đá và bụi rộng 1, chân chạm đất).
+  const sceneryParts = SCENERY.map((id, k) => {
+    const gltf = sceneryGltfs[k]
+    gltf.scene.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(gltf.scene)
+    const size = box.getSize(new THREE.Vector3())
+    const unit = id.startsWith('tree') ? 1 / size.y : 1 / Math.max(size.x, size.z)
+    const base = new THREE.Matrix4()
+      .makeScale(unit, unit, unit)
+      .multiply(new THREE.Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2))
+    const meshes: THREE.Mesh[] = []
+    gltf.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (mesh.isMesh) {
+        meshes.push(mesh)
+        keep(mesh.geometry)
+      }
+    })
+    return { id, base, meshes }
+  })
+  const scratch = new THREE.Matrix4()
+  const addScenery = (g: THREE.Group, id: SceneryId, mats: THREE.Matrix4[]) => {
+    if (!mats.length) return
+    const sp = sceneryParts[SCENERY.indexOf(id)]
+    for (const mesh of sp.meshes) {
+      const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, mats.length)
+      mats.forEach((m, i) => inst.setMatrixAt(i, scratch.multiplyMatrices(m, sp.base).multiply(mesh.matrixWorld)))
+      inst.castShadow = id.startsWith('tree')
+      inst.receiveShadow = true
+      inst.computeBoundingSphere()
+      g.add(inst)
+    }
+  }
+  const instSpheres = (g: THREE.Group, mat: THREE.Material, list: THREE.Matrix4[], shadow = false) => {
+    if (!list.length) return
+    const inst = new THREE.InstancedMesh(unitSphere, mat, list.length)
+    list.forEach((m, i) => inst.setMatrixAt(i, m))
+    inst.castShadow = shadow
+    inst.receiveShadow = true
+    inst.computeBoundingSphere()
+    g.add(inst)
+  }
+
+  type Spec = { n: number; scale: [number, number]; min: number; max: number }
+  /** Rải cây cối hai bên đường. `reject(p)` = không đặt ở chỗ đó (trong suối). */
+  const roadside = (g: THREE.Group, tr: Track, plan: Partial<Record<SceneryId, Spec>>, seed: number, reject?: (p: THREE.Vector3) => boolean) => {
     const near = (x: number, z: number, min: number) => {
-      for (let i = 0; i < track.count; i += 8) {
-        const dx = track.pos[i * 2] - x
-        const dz = track.pos[i * 2 + 1] - z
+      for (let i = 0; i < tr.count; i += 8) {
+        const dx = tr.pos[i * 2] - x
+        const dz = tr.pos[i * 2 + 1] - z
         if (dx * dx + dz * dz < min * min) return true
       }
       return false
     }
-    let seed = 12345
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    const plan: Record<SceneryId, { n: number; scale: [number, number]; min: number; max: number }> = {
-      tree1: { n: 70, scale: [2.2, 3.4], min: 11, max: 70 },
-      tree2: { n: 70, scale: [2.2, 3.4], min: 11, max: 70 },
-      tree3: { n: 60, scale: [2.2, 3.2], min: 11, max: 70 },
-      tree4: { n: 60, scale: [2.0, 3.0], min: 11, max: 70 },
-      bush1: { n: 90, scale: [1.4, 2.4], min: 8.5, max: 30 },
-      bush2: { n: 90, scale: [1.4, 2.4], min: 8.5, max: 30 },
-      rock1: { n: 40, scale: [1, 2.4], min: 8.5, max: 40 },
-      rock2: { n: 40, scale: [1, 2.4], min: 8.5, max: 40 },
-      rock3: { n: 40, scale: [1, 2.4], min: 8.5, max: 40 },
-    }
-    const place = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const sv = new THREE.Vector3()
-    SCENERY.forEach((id, k) => {
+    for (const id of SCENERY) {
       const spec = plan[id]
-      const gltf = sceneryGltfs[k]
-      // Chuẩn hoá: cao khoảng 1 đơn vị (cây) hoặc rộng 1 đơn vị (đá, bụi), đặt chân chạm đất.
-      gltf.scene.updateMatrixWorld(true)
-      const box = new THREE.Box3().setFromObject(gltf.scene)
-      const size = box.getSize(new THREE.Vector3())
-      const unit = id.startsWith('tree') ? 1 / size.y : 1 / Math.max(size.x, size.z)
-      const base = new THREE.Matrix4()
-        .makeScale(unit, unit, unit)
-        .multiply(new THREE.Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2))
+      if (!spec) continue
       const mats: THREE.Matrix4[] = []
       let guard = 0
       while (mats.length < spec.n && guard++ < spec.n * 20) {
         const s = rnd() * PATH_LEN
         const side = rnd() < 0.5 ? -1 : 1
         const off = side * (ROAD_W / 2 + spec.min + rnd() * (spec.max - spec.min))
-        trackAt(track, s, off, tmp)
-        if (near(tmp.x, tmp.z, ROAD_W / 2 + spec.min - 1)) continue
+        trackAt(tr, s, off, tmp)
+        if (near(tmp.x, tmp.z, ROAD_W / 2 + spec.min - 1) || reject?.(tmp)) continue
         const sc = spec.scale[0] + rnd() * (spec.scale[1] - spec.scale[0])
         q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * Math.PI * 2)
-        place.compose(tmp, q, sv.set(sc, sc * (0.85 + rnd() * 0.3), sc))
-        mats.push(place.clone().multiply(base))
+        mats.push(new THREE.Matrix4().compose(tmp, q, sv.set(sc, sc * (0.85 + rnd() * 0.3), sc)))
       }
-      gltf.scene.traverse((o) => {
-        const mesh = o as THREE.Mesh
-        if (!mesh.isMesh) return
-        const local = mesh.matrixWorld
-        const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, mats.length)
-        mats.forEach((m, i) => inst.setMatrixAt(i, place.multiplyMatrices(m, local)))
-        inst.castShadow = id.startsWith('tree')
-        inst.receiveShadow = true
-        inst.computeBoundingSphere()
-        keep(mesh.geometry)
-        scene.add(inst)
-      })
-    })
+      addScenery(g, id, mats)
+    }
   }
+
+  const trees = (n: number, min: number, max: number, scale: [number, number] = [2.2, 3.4]): Partial<Record<SceneryId, Spec>> => ({
+    tree1: { n, scale, min, max },
+    tree2: { n, scale, min, max },
+    tree3: { n, scale, min, max },
+    tree4: { n, scale: [scale[0] * 0.9, scale[1] * 0.9], min, max },
+  })
+  const bushes = (n: number, min: number, max: number): Partial<Record<SceneryId, Spec>> => ({
+    bush1: { n, scale: [1.4, 2.4], min, max },
+    bush2: { n, scale: [1.4, 2.4], min, max },
+  })
+  const rocks = (n: number, min: number, max: number): Partial<Record<SceneryId, Spec>> => ({
+    rock1: { n, scale: [1, 2.4], min, max },
+    rock2: { n, scale: [1, 2.4], min, max },
+    rock3: { n, scale: [1, 2.4], min, max },
+  })
+
+  const dirtMat = keep(new THREE.MeshStandardMaterial({ map: keep(roadTexture()), roughness: 0.95 }))
+  type Env = { group: THREE.Group; track: Track; fog: string; near: number; far: number; hemiGround: string }
+  const envs = {} as Record<WorldId, Env>
+  WORLDS.forEach((w, wi) => {
+    const tr = buildTrack(wi * 1.7)
+    const g = new THREE.Group()
+    g.visible = false
+    scene.add(g)
+    let env: Env = { group: g, track: tr, fog: '#cfe3f2', near: 90, far: 380, hemiGround: '#6b8e3a' }
+    if (w.id === 'road') {
+      // Đường nhựa phẳng giữa đồng cỏ rộng, cây thưa.
+      flatGround(g, tr, grassMat('#d4ec9e'))
+      ribbon(g, tr, ROAD_W, 0.03, keep(new THREE.MeshStandardMaterial({ map: keep(asphaltTexture()), roughness: 0.85 })))
+      addLines(g, tr, 0.05)
+      roadside(g, tr, { ...trees(16, 16, 90), ...bushes(40, 9, 40), ...rocks(10, 10, 40) }, 777)
+      env = { ...env, fog: '#d6e8f5', near: 120, far: 460 }
+    } else if (w.id === 'forest') {
+      // Đường đất xuyên rừng: cây rậm sát hai bên, sương xanh.
+      flatGround(g, tr, grassMat('#9cc06e'))
+      ribbon(g, tr, ROAD_W, 0.03, dirtMat)
+      addLines(g, tr, 0.05)
+      // Hai lớp: cây to sát đường thật rậm, thêm một lớp cây ở xa.
+      roadside(g, tr, { ...trees(300, 4.5, 26, [3.4, 5.4]), ...bushes(150, 3.6, 14), ...rocks(30, 4, 24) }, 4242)
+      roadside(g, tr, trees(160, 26, 90, [3.6, 5.8]), 977)
+      env = { ...env, fog: '#b6d3a8', near: 45, far: 230, hemiGround: '#4f7a2e' }
+    } else if (w.id === 'stream') {
+      // Đường đất cắt ngang bốn con suối: xe mọc phao nổi qua suối.
+      flatGround(g, tr, grassMat('#c8e6a0'))
+      const inStream = (s: number) => STREAMS.some((a) => s > a && s < a + STREAM_W)
+      ribbon(g, tr, ROAD_W, 0.03, dirtMat, inStream)
+      addLines(g, tr, 0.05)
+      const bankGeo = keep(new THREE.PlaneGeometry(300, STREAM_W + 5))
+      const waterGeo = keep(new THREE.PlaneGeometry(300, STREAM_W))
+      const wMat = waterMat(streamTex)
+      const centers: { x: number; z: number; dx: number; dz: number }[] = []
+      for (const a of STREAMS) {
+        const yaw = trackAt(tr, a + STREAM_W / 2, 0, tmp)
+        centers.push({ x: tmp.x, z: tmp.z, dx: Math.sin(yaw), dz: Math.cos(yaw) })
+        for (const [geo, mat, y] of [[bankGeo, sandMat, 0.012], [waterGeo, wMat, 0.06]] as const) {
+          const m = new THREE.Mesh(geo, mat)
+          m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
+          m.position.set(tmp.x, y, tmp.z)
+          m.receiveShadow = true
+          g.add(m)
+        }
+      }
+      const reject = (p: THREE.Vector3) =>
+        centers.some((c) => {
+          const along = (p.x - c.x) * c.dx + (p.z - c.z) * c.dz
+          const across = (p.x - c.x) * c.dz - (p.z - c.z) * c.dx
+          return Math.abs(along) < STREAM_W / 2 + 4 && Math.abs(across) < 152
+        })
+      roadside(g, tr, { ...trees(65, 11, 70), ...bushes(80, 8.5, 30), ...rocks(40, 8.5, 40) }, 12345, reject)
+    } else if (w.id === 'sea') {
+      // Mặt biển: làn đường là vạch nổi trên nước, phao cam hai bên, đảo cát có cây ở xa.
+      const seaMat = waterMat(seaTex)
+      seaMat.transparent = false
+      flatGround(g, tr, seaMat, 0.02)
+      ribbon(g, tr, ROAD_W, 0.06, keep(new THREE.MeshStandardMaterial({
+        map: keep(laneTexture('rgba(255,255,255,0.16)', 'rgba(255,255,255,0.95)', 'rgba(255,255,255,0.55)')),
+        transparent: true, depthWrite: false, roughness: 0.4,
+      }))).renderOrder = 1
+      addLines(g, tr, 0.08)
+      const buoys: THREE.Matrix4[] = []
+      for (let s = 0; s < PATH_LEN; s += 7)
+        for (const sx of [-1, 1]) {
+          trackAt(tr, s, sx * (ROAD_W / 2 + 0.3), tmp)
+          tmp.y = 0.1
+          buoys.push(new THREE.Matrix4().compose(tmp, new THREE.Quaternion(), new THREE.Vector3(0.32, 0.26, 0.32)))
+        }
+      instSpheres(g, keep(new THREE.MeshStandardMaterial({ color: '#ff7043', roughness: 0.4 })), buoys)
+      let seed = 909
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const isles: THREE.Matrix4[] = []
+      const treeMats: Partial<Record<SceneryId, THREE.Matrix4[]>> = {}
+      const q = new THREE.Quaternion()
+      for (let i = 0; i < 34; i++) {
+        const s = rnd() * PATH_LEN
+        const side = rnd() < 0.5 ? -1 : 1
+        const r = 7 + rnd() * 10
+        trackAt(tr, s, side * (ROAD_W / 2 + r + 14 + rnd() * 120), tmp)
+        const c = tmp.clone()
+        isles.push(new THREE.Matrix4().compose(new THREE.Vector3(c.x, -0.8, c.z), q, new THREE.Vector3(r, 2.2, r)))
+        const nTree = 1 + Math.floor(rnd() * 3)
+        for (let k = 0; k <= nTree; k++) {
+          const id = (k === nTree ? `rock${1 + Math.floor(rnd() * 3)}` : `tree${1 + Math.floor(rnd() * 4)}`) as SceneryId
+          const a = rnd() * Math.PI * 2
+          const d = rnd() * r * 0.5
+          const y = -0.8 + 2.2 * Math.sqrt(1 - (d / r) ** 2) - 0.15
+          const sc = id.startsWith('tree') ? 2.6 + rnd() * 1.4 : 1.2 + rnd()
+          q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * 6)
+          ;(treeMats[id] ??= []).push(new THREE.Matrix4().compose(new THREE.Vector3(c.x + Math.cos(a) * d, y, c.z + Math.sin(a) * d), q, new THREE.Vector3(sc, sc, sc)))
+          q.identity()
+        }
+      }
+      instSpheres(g, sandMat, isles)
+      for (const id of SCENERY) addScenery(g, id, treeMats[id] ?? [])
+      env = { ...env, fog: '#d3e9f7', near: 120, far: 520, hemiGround: '#3b8fc0' }
+    } else {
+      // Bầu trời: đường mây trắng, mây bồng bềnh quanh, đồng cỏ tít bên dưới.
+      // Biển mây phía dưới (mặt phẳng trắng xa, chìm trong sương).
+      flatGround(g, tr, keep(new THREE.MeshStandardMaterial({ color: '#f4f9ff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.2 })), -34)
+      ribbon(g, tr, ROAD_W, 0.02, keep(new THREE.MeshStandardMaterial({
+        map: keep(laneTexture('rgba(255,255,255,0.82)', 'rgba(255,214,79,0.95)', 'rgba(255,255,255,0.9)')),
+        transparent: true, depthWrite: false, roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.15,
+      }))).renderOrder = 1
+      addLines(g, tr, 0.04)
+      let seed = 31337
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const puffs: THREE.Matrix4[] = []
+      const q = new THREE.Quaternion()
+      const puff = (c: THREE.Vector3, size: number, n: number) => {
+        for (let k = 0; k < n; k++) {
+          const r = size * (0.55 + rnd() * 0.5)
+          puffs.push(new THREE.Matrix4().compose(
+            new THREE.Vector3(c.x + (rnd() - 0.5) * size * 2.2, c.y + (rnd() - 0.3) * size * 0.5, c.z + (rnd() - 0.5) * size * 2.2),
+            q,
+            new THREE.Vector3(r, r * 0.75, r),
+          ))
+        }
+      }
+      // Mây nhỏ viền hai mép đường.
+      for (let s = 0; s < PATH_LEN; s += 5)
+        for (const sx of [-1, 1]) {
+          trackAt(tr, s, sx * (ROAD_W / 2 + 0.9), tmp)
+          tmp.y = -0.25
+          puffs.push(new THREE.Matrix4().compose(tmp, q, new THREE.Vector3(0.9 + rnd() * 0.4, 0.55, 1.2)))
+        }
+      for (let i = 0; i < 170; i++) {
+        const s = rnd() * PATH_LEN
+        const side = rnd() < 0.5 ? -1 : 1
+        trackAt(tr, s, side * (ROAD_W / 2 + 10 + rnd() * 140), tmp)
+        tmp.y = -30 + rnd() * 48
+        puff(tmp, 3 + rnd() * 5, 5 + Math.floor(rnd() * 4))
+      }
+      instSpheres(g, cloudMat, puffs)
+      env = { ...env, fog: '#d9ecfa', near: 90, far: 360, hemiGround: '#cfe6ff' }
+    }
+    envs[w.id] = env
+  })
+
+  let world: WorldId = 'road'
+  let track: Track = envs.road.track
+  /** Đang ở dưới nước (suối, biển). */
+  const wetAt = (s: number) => world === 'sea' || (world === 'stream' && STREAMS.some((a) => s >= a && s <= a + STREAM_W))
+  /** Phao mọc ra: trên biển, và từ trước khi tới suối một đoạn tới lúc lên bờ. */
+  const boatAt = (s: number) => world === 'sea' || (world === 'stream' && STREAMS.some((a) => s >= a - 9 && s <= a + STREAM_W + 5))
+  const setWorld = (w: WorldId) => {
+    world = w
+    const env = envs[w]
+    track = env.track
+    for (const x of WORLDS) envs[x.id].group.visible = x.id === w
+    const fog = scene.fog as THREE.Fog
+    fog.color.set(env.fog)
+    fog.near = env.near
+    fog.far = env.far
+    hemi.groundColor.set(env.hemiGround)
+  }
+
+  // Vật cản theo cảnh: thanh chắn sọc (đường nhựa), khúc gỗ (rừng, suối, biển), đám mây mưa (trời).
+  const barrierPlank = keep(new THREE.BoxGeometry(LANE_W * 0.85, 0.34, 0.12))
+  const barrierMat = keep(new THREE.MeshStandardMaterial({ map: keep(stripeTexture()), roughness: 0.6 }))
+  const barrierLeg = keep(new THREE.BoxGeometry(0.12, 0.6, 0.5))
+  const legMat = keep(new THREE.MeshStandardMaterial({ color: '#455a64', roughness: 0.7 }))
+  const rainMat = keep(new THREE.MeshStandardMaterial({ color: '#8f9bb3', roughness: 1 }))
+  const dropMat = keep(new THREE.MeshStandardMaterial({ color: '#4fc3f7', roughness: 0.3, emissive: '#0277bd', emissiveIntensity: 0.3 }))
 
   // ---- Bạn đua: bạn thú trên xe ----
   const makeRunner = (id: RacerId, me: boolean, outfit: Outfit = {}): Runner => {
@@ -609,17 +923,34 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       id, me, holder, model, wheelA: 0, spinT: 0, happyT: 0,
       s: START_S, x: 0, lane: 0, y: 0, vy: 0, speed: 0, boostT: 0, boostMult: 1, bumpT: 0,
       finished: false, finishOrder: 0, thinkT: 1, gap: 0, phase: Math.random() * 10, lastRamp: -1,
+      boatK: 0, flyK: 0, wet: false, lookT: 0, lookWait: (me ? 6 : 3) + Math.random() * 8, lookSide: Math.random() < 0.5 ? -1 : 1,
     }
   }
 
   /** Bạn thú lắc lư, gật gù; xe nảy nhẹ; bánh quay. */
   const animateRunner = (r: Runner, dt: number, airborne: boolean) => {
     const m = r.model
-    r.wheelA += (r.speed * dt) / Math.max(0.15, m.wheelR)
-    for (const w of m.wheels) w.rotation.x = r.wheelA
     const t = time + r.phase
     const moving = r.speed > 1
-    m.car.position.y = !airborne && moving ? Math.abs(Math.sin(t * 9)) * 0.04 : 0
+    // Biến hình: gần suối, trên biển thì mọc phao; trên trời thì mọc cánh (nảy nhẹ khi mọc ra).
+    const boat = boatAt(r.s) ? 1 : 0
+    const fly = world === 'sky' ? 1 : 0
+    r.boatK += (boat - r.boatK) * Math.min(1, dt * 5)
+    r.flyK += (fly - r.flyK) * Math.min(1, dt * 5)
+    const pop = (k: number) => (k < 0.01 ? 0 : k * (1 + 0.3 * Math.sin(k * Math.PI)))
+    m.floats.scale.setScalar(pop(r.boatK))
+    m.wings.scale.setScalar(pop(r.flyK))
+    m.boatProp.rotation.z += dt * (moving ? 22 : 4) * r.boatK
+    m.airProp.rotation.z += dt * (moving ? 32 : 12) * r.flyK
+    if (!fly) r.wheelA += (r.speed * dt) / Math.max(0.15, m.wheelR)
+    for (const w of m.wheels) w.rotation.x = r.wheelA
+    const wet = wetAt(r.s) && !airborne
+    m.car.position.y = fly
+      ? 0.3 + Math.sin(t * 2.1) * 0.12
+      : wet
+        ? -0.14 + Math.sin(t * 3) * 0.05
+        : !airborne && moving ? Math.abs(Math.sin(t * 9)) * 0.04 : 0
+    m.car.rotation.z = fly ? Math.sin(t * 1.3) * 0.06 : wet ? Math.sin(t * 2.4) * 0.04 : 0
     m.head.rotation.z = Math.sin(t * (moving ? 5 : 2)) * (moving ? 0.08 : 0.12)
     m.head.rotation.x = Math.sin(t * 3.1) * 0.05 - (airborne ? 0.2 : 0)
     m.rider.rotation.z = Math.sin(t * 2.3) * 0.04
@@ -633,6 +964,26 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       m.root.rotation.y = (1 - r.spinT / BUMP.time) * Math.PI * 2
       m.head.rotation.z += Math.sin(r.spinT * 30) * 0.3
     } else m.root.rotation.y = 0
+    // Thỉnh thoảng quay người lại phía sau cười toe (miệng cười to ra), rồi quay lên lái tiếp.
+    let turn = 0
+    if (mode === 'race' && moving && !r.finished) {
+      r.lookWait -= dt
+      if (r.lookWait <= 0 && r.lookT <= 0 && r.spinT <= 0 && !airborne) {
+        r.lookT = LOOK_TIME
+        r.lookWait = 8 + Math.random() * 9
+        r.lookSide = -r.lookSide
+      }
+    }
+    if (r.lookT > 0) {
+      r.lookT = Math.max(0, r.lookT - dt)
+      const u = 1 - r.lookT / LOOK_TIME
+      turn = Math.min(1, Math.sin(u * Math.PI) * 1.7)
+    }
+    m.rider.rotation.y = turn * 2.5 * r.lookSide
+    m.head.rotation.y = turn * 0.45 * r.lookSide
+    m.head.rotation.z += turn * 0.15 * Math.sin(t * 10)
+    m.mouth.scale.set(1 + turn * 0.7, 1 + turn * 0.9, 1)
+    if (turn > 0 && r.happyT <= 0) m.rider.position.y = (m.rider.userData.baseY as number) + Math.abs(Math.sin(t * 8)) * 0.08 * turn
     // Bóng bay lắc lư, cờ bay phấp phới, sao xoay.
     for (const o of m.swing) {
       o.rotation.z = Math.sin(t * 2.2) * 0.15
@@ -690,6 +1041,47 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     return keep(g)
   })()
   const rampMat = keep(new THREE.MeshStandardMaterial({ map: keep(checkerTexture(6, 4)), color: '#ffb74d', roughness: 0.6, side: THREE.DoubleSide }))
+  const cloudRampMat = keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.3, side: THREE.DoubleSide }))
+
+  /** Một vật cản (bé nhảy qua hoặc đâm thì xe xoay một vòng, chậm lại), đổi kiểu theo cảnh. */
+  const makeObstacle = (w: WorldId, wet: boolean): THREE.Object3D => {
+    if (w === 'road') {
+      const g = new THREE.Group()
+      const plank = new THREE.Mesh(barrierPlank, barrierMat)
+      plank.position.y = 0.52
+      plank.castShadow = true
+      g.add(plank)
+      for (const sx of [-1, 1]) {
+        const leg = new THREE.Mesh(barrierLeg, legMat)
+        leg.position.set(sx * LANE_W * 0.34, 0.3, 0)
+        leg.castShadow = true
+        g.add(leg)
+      }
+      return g
+    }
+    if (w === 'sky') {
+      const g = new THREE.Group()
+      for (let i = 0; i < 4; i++) {
+        const c = new THREE.Mesh(unitSphere, rainMat)
+        const r = i === 1 || i === 2 ? 0.62 : 0.48
+        c.scale.set(r, r * 0.8, r)
+        c.position.set((i - 1.5) * LANE_W * 0.24, 0.55 + (i === 1 || i === 2 ? 0.12 : 0), 0)
+        c.castShadow = true
+        g.add(c)
+      }
+      for (let i = 0; i < 5; i++) {
+        const d = new THREE.Mesh(unitSphere, dropMat)
+        d.scale.set(0.06, 0.12, 0.06)
+        d.position.set((i - 2) * 0.45, 0.12, (i % 2) * 0.2)
+        g.add(d)
+      }
+      return g
+    }
+    const m = new THREE.Mesh(logGeo, logMat)
+    m.position.y = wet ? 0.24 : 0.42
+    m.castShadow = true
+    return m
+  }
   const ramps: number[] = []
   const gates: Gate[] = []
   const gateTextures: THREE.Texture[] = []
@@ -721,7 +1113,9 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     clearCourse()
     const nQ = questions.length
     const gateS = questions.map((_, i) => START_S + RACE_LEN * ((i + 1) / (nQ + 1)) + 40)
-    const rampS = [START_S + 150, START_S + 410, START_S + 640].filter((r) => gateS.every((g) => Math.abs(g - r) > 45))
+    const rampS = [START_S + 150, START_S + 410, START_S + 640].filter(
+      (r) => gateS.every((g) => Math.abs(g - r) > 45) && (world !== 'stream' || STREAMS.every((a) => r + RAMP_LEN + 30 < a || r - 16 > a + STREAM_W)),
+    )
     ramps.push(...rampS)
     const busy = (s: number, pad = 0) =>
       s < START_S + 45 || s > FINISH_S - 30 || gateS.some((g) => s > g - 30 - pad && s < g + 12 + pad) || rampS.some((r) => s > r - 16 - pad && s < r + RAMP_LEN + 26 + pad)
@@ -729,7 +1123,7 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     // Dốc nhảy.
     for (const r of rampS) {
       const yaw = trackAt(track, r, 0, tmp)
-      const m = new THREE.Mesh(rampGeo, rampMat)
+      const m = new THREE.Mesh(rampGeo, world === 'sky' ? cloudRampMat : rampMat)
       m.position.copy(tmp)
       m.rotation.y = yaw
       m.castShadow = true
@@ -754,7 +1148,8 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
         let lane = Math.floor(Math.random() * 3) - 1
         if (lane === lastLane) lane = ((lane + 2) % 3) - 1
         lastLane = lane
-        items.push({ kind: roll < 0.72 ? 'log' : 'pad', s, lane, y: 0, done: false, index: -1 })
+        // Tấm tăng tốc không đặt dưới nước (suối): thay bằng khúc gỗ trôi.
+        items.push({ kind: roll < 0.72 || (world === 'stream' && wetAt(s)) ? 'log' : 'pad', s, lane, y: 0, done: false, index: -1 })
       }
       s += 26 + Math.random() * 22
     }
@@ -781,11 +1176,17 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
         it.index = ai++
       } else if (it.s > 0) {
         const yaw = trackAt(track, it.s, it.lane * LANE_W, tmp)
-        const m = new THREE.Mesh(it.kind === 'log' ? logGeo : padGeo, it.kind === 'log' ? logMat : padMat)
-        m.position.set(tmp.x, it.kind === 'log' ? 0.42 : 0.06, tmp.z)
+        const wet = wetAt(it.s)
+        let m: THREE.Object3D
+        if (it.kind === 'log') {
+          m = makeObstacle(world, wet)
+          m.position.set(tmp.x, m.position.y, tmp.z)
+        } else {
+          m = new THREE.Mesh(padGeo, padMat)
+          m.position.set(tmp.x, world === 'sea' ? 0.1 : 0.06, tmp.z)
+          m.renderOrder = 2
+        }
         m.rotation.y = yaw
-        m.castShadow = it.kind === 'log'
-        m.renderOrder = it.kind === 'pad' ? 1 : 0
         itemGroup.add(m)
         it.mesh = m
       }
@@ -869,18 +1270,26 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   let finishCount = 0
   let time = 0
 
-  const showSelect = (id: RacerId, outfit: Outfit = {}) => {
+  const showSelect = (id: RacerId, outfit: Outfit = {}, w: WorldId = world) => {
+    const keepForm = me && w === world ? { boat: me.boatK, fly: me.flyK } : null
     clearRunners()
     clearCourse()
+    setWorld(w)
     me = makeRunner(id, true, outfit)
     runners = [me]
     scene.add(me.holder)
     mode = 'select'
+    // Đổi đồ thì giữ nguyên phao, cánh; đổi cảnh thì cho phao, cánh mọc ra.
+    if (keepForm) {
+      me.boatK = keepForm.boat
+      me.flyK = keepForm.fly
+    }
     placeRunner(me)
   }
 
-  const prepare = (id: RacerId, questions: Question[], outfit: Outfit = {}) => {
+  const prepare = (id: RacerId, questions: Question[], outfit: Outfit = {}, w: WorldId = world) => {
     clearRunners()
+    setWorld(w)
     buildCourse(questions)
     me = makeRunner(id, true, outfit)
     const others = RACERS.filter((r) => r.id !== id)
@@ -899,6 +1308,8 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       r.x = r.lane * LANE_W
       r.s = START_S + starts[i].ds - 0.8
       r.gap = [0, -1.5, 0, 2.5][i]
+      r.boatK = boatAt(r.s) ? 1 : 0
+      r.flyK = world === 'sky' ? 1 : 0
       scene.add(r.holder)
       placeRunner(r)
     })
@@ -1028,6 +1439,15 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       }
     } else r.y = gy
 
+    // Xuống nước (suối) hoặc rơi xuống biển sau khi nhảy: nước bắn tung toé.
+    const wetNow = wetAt(r.s) && r.y < 0.3
+    if (wetNow && !r.wet && (world === 'stream' || r.s > START_S + 2)) {
+      trackAt(track, r.s, r.x, tmp2)
+      tmp2.y = 0.4
+      burst(tmp2, r.me ? 24 : 10, ['#ffffff', '#b3e5fc', '#4fc3f7'], 4)
+      if (r.me) cb.onSplash()
+    }
+    r.wet = wetNow
     // Hình: vị trí, quay theo đường, nghiêng khi đổi làn, nhún khi chạy.
     const yaw = trackAt(track, r.s, r.x, tmp)
     const airborne = r.y > gy + 0.2
@@ -1212,9 +1632,15 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
     { level: 'easy', choices: [{ kind: 'number', n: 1 }, { kind: 'number', n: 2 }, { kind: 'number', n: 3 }], answer: 0 },
   ])
   updateCamera(0)
+  // Hiện cả năm cảnh và mọi kiểu vật cản một lúc để biên dịch hết shader.
+  const warm = new THREE.Group()
+  warm.add(makeObstacle('road', false), makeObstacle('sky', false), makeObstacle('forest', false), new THREE.Mesh(rampGeo, cloudRampMat))
+  scene.add(warm)
+  for (const x of WORLDS) envs[x.id].group.visible = true
   await renderer.compileAsync(scene, camera)
+  scene.remove(warm)
   if (destroyed) throw new Error('destroyed')
-  showSelect(RACERS[0].id)
+  showSelect(RACERS[0].id, {}, 'road')
 
   // ---- Vòng lặp ----
   const timer = new THREE.Timer()
@@ -1231,6 +1657,9 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       stepItems()
     }
     stepSparks(frameDt)
+    // Nước suối chảy ngang đường, sóng biển trôi chậm.
+    streamTex.offset.x += frameDt * 0.12
+    seaTex.offset.y += frameDt * 0.015
     updateCamera(frameDt)
     renderer.render(scene, camera)
   })

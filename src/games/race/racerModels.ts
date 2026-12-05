@@ -26,6 +26,14 @@ export type RacerModel = {
   head: THREE.Group
   /** Đồ gắn trên xe cần chuyển động (bóng bay lắc lư, cờ bay phấp phới). */
   swing: THREE.Object3D[]
+  /** Miệng cười (phóng to khi bạn thú quay lại cười). */
+  mouth: THREE.Object3D
+  /** Phao hai bên xe (hiện khi chạy trên nước) và cánh, đuôi (hiện khi bay); ẩn bằng cách thu nhỏ về 0. */
+  floats: THREE.Group
+  wings: THREE.Group
+  /** Cánh quạt (quay): `boatProp` sau phao, `airProp` trước mũi xe. */
+  boatProp: THREE.Object3D
+  airProp: THREE.Object3D
 }
 
 // ---------- Vật liệu dùng chung ----------
@@ -96,7 +104,7 @@ const LOOKS: Record<RacerId, Look> = {
 const HEAD_R = 0.56
 
 /** Một bạn thú (đầu, mình, tay). Gốc toạ độ ở đáy mình; đầu ở khoảng y = 0,95. */
-function buildRider(id: RacerId, outfit: Outfit): { rider: THREE.Group; head: THREE.Group } {
+function buildRider(id: RacerId, outfit: Outfit): { rider: THREE.Group; head: THREE.Group; mouth: THREE.Object3D } {
   const furItem = outfit.fur ? itemById(outfit.fur) : undefined
   const L = furItem?.color ? { ...LOOKS[id], fur: furItem.color } : LOOKS[id]
   const rider = new THREE.Group()
@@ -133,7 +141,8 @@ function buildRider(id: RacerId, outfit: Outfit): { rider: THREE.Group; head: TH
   const ny = my + 0.07
   if (id === 'fox' || id === 'deer') head.add(part(sphere(), mat(L.nose, 0.25), [0, ny, tip + 0.02], [0.08, 0.06, 0.06]))
   else for (const sx of [-1, 1]) head.add(part(sphere(), mat(L.nose), [sx * 0.08, ny, tip], 0.03))
-  head.add(part(smile(), mat('#3b2a2a', 0.5), [0, my - 0.02, zc + rz * 0.97], 1, [Math.PI + 0.35, 0, 0]))
+  const mouth = part(smile(), mat('#3b2a2a', 0.5), [0, my - 0.02, zc + rz * 0.97], 1, [Math.PI + 0.35, 0, 0])
+  head.add(mouth)
 
   // Mắt to: lòng trắng, con ngươi, chấm sáng.
   for (const sx of [-1, 1]) {
@@ -196,7 +205,7 @@ function buildRider(id: RacerId, outfit: Outfit): { rider: THREE.Group; head: TH
     rider.add(part(geo('scarf', () => new THREE.TorusGeometry(0.27, 0.07, 10, 24)), c, [0, 0.62, 0.02], 1, [Math.PI / 2, 0, 0]))
     rider.add(part(geo('scarfTail', () => new THREE.BoxGeometry(0.12, 0.3, 0.05)), c, [0.16, 0.5, -0.24], 1, [0.5, 0, 0.3]))
   }
-  return { rider, head }
+  return { rider, head, mouth }
 }
 
 /** Mũ và kính trên đầu (toạ độ của đầu: tâm đầu ở gốc, mắt ở khoảng y = 0,1, z = 0,44). */
@@ -379,7 +388,7 @@ function buildKart(): { car: THREE.Group; wheels: THREE.Object3D[]; seatY: numbe
 }
 
 /** Xe Kenney: phóng cho dài CAR_LEN, bánh chạm đất; trả về độ cao mui để bạn thú ló lên. */
-function buildKenneyCar(gltf: GLTF): { car: THREE.Group; wheels: THREE.Object3D[]; roofY: number; wheelR: number } {
+function buildKenneyCar(gltf: GLTF): { car: THREE.Group; wheels: THREE.Object3D[]; roofY: number; wheelR: number; width: number } {
   const src = cloneSkinned(gltf.scene)
   src.updateMatrixWorld(true)
   const box = new THREE.Box3().setFromObject(src)
@@ -403,13 +412,78 @@ function buildKenneyCar(gltf: GLTF): { car: THREE.Group; wheels: THREE.Object3D[
     const wb = new THREE.Box3().setFromObject(wheels[0])
     wheelR = (wb.max.y - wb.min.y) / 2 / src.scale.y
   }
-  return { car, wheels, roofY: size.y * k, wheelR }
+  return { car, wheels, roofY: size.y * k, wheelR, width: size.x * k }
+}
+
+/** Phao (hai ống phao cam sọc trắng hai bên xe, cánh quạt nhỏ phía sau) và cánh máy bay (hai cánh, đuôi, cánh quạt
+ *  trước mũi). Vẽ bằng code, gắn lên xe; ẩn lúc đầu (thu nhỏ về 0). */
+function addTransforms(car: THREE.Group, width: number, height: number) {
+  const tube = geo('floatTube', () => new THREE.CapsuleGeometry(1, 2, 8, 18).rotateX(Math.PI / 2))
+  const orange = mat('#ff9100', 0.45)
+  const white = mat('#ffffff', 0.45)
+  const dark = mat('#37474f', 0.5)
+  const floats = new THREE.Group()
+  // Ống phao dài khoảng 0,9 thân xe (hình viên nhộng cao 4 đơn vị theo trục z).
+  const len = (CAR_LEN * 0.9) / 4
+  for (const sx of [-1, 1]) {
+    const f = new THREE.Group()
+    f.position.set(sx * (width / 2 + 0.16), 0.3, 0)
+    f.add(part(tube, orange, [0, 0, 0], [0.24, 0.24, len]))
+    for (const z of [-0.55, 0.55]) f.add(part(cyl(), white, [0, 0, z * CAR_LEN * 0.5], [0.255, 0.16, 0.255], [Math.PI / 2, 0, 0]))
+    floats.add(f)
+  }
+  const boatProp = new THREE.Group()
+  boatProp.position.set(0, 0.28, -CAR_LEN / 2 - 0.12)
+  for (let i = 0; i < 3; i++) boatProp.add(part(geo('blade', () => new THREE.BoxGeometry(0.08, 0.34, 0.03).translate(0, 0.17, 0)), dark, [0, 0, 0], 1, [0, 0, (i / 3) * Math.PI * 2]))
+  boatProp.add(part(sphere(), dark, [0, 0, 0.04], 0.06))
+  floats.add(boatProp)
+  floats.scale.setScalar(0)
+  car.add(floats)
+
+  const wings = new THREE.Group()
+  const wingGeo = geo('wing', () => {
+    const sh = new THREE.Shape()
+    sh.moveTo(0, -0.42)
+    sh.lineTo(1.25, -0.2)
+    sh.quadraticCurveTo(1.45, 0, 1.25, 0.18)
+    sh.lineTo(0, 0.42)
+    sh.closePath()
+    return new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }).rotateX(Math.PI / 2)
+  })
+  const wingMat = mat('#ffffff', 0.35)
+  const tipMat = mat('#e53935', 0.4)
+  const wy = height * 0.48
+  for (const sx of [-1, 1]) {
+    const w = part(wingGeo, wingMat, [sx * (width / 2 - 0.1), wy, 0.05], [sx, 1, 1], [0, 0, sx * 0.12])
+    wings.add(w)
+    wings.add(part(sphere(), tipMat, [sx * (width / 2 + 1.25), wy + 0.16, 0.05], [0.1, 0.06, 0.2]))
+  }
+  // Đuôi: cánh đứng và cánh ngang nhỏ phía sau.
+  wings.add(part(geo('fin', () => {
+    const sh = new THREE.Shape()
+    sh.moveTo(0, 0)
+    sh.lineTo(0.55, 0)
+    sh.lineTo(0.75, 0.6)
+    sh.lineTo(0.5, 0.6)
+    sh.closePath()
+    return new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.03, 0, 0)
+  }), tipMat, [0, height * 0.55, -CAR_LEN / 2 + 0.55], 1))
+  wings.add(part(wingGeo, wingMat, [0, height * 0.55, -CAR_LEN / 2 + 0.05], [0.45, 1, 0.45]))
+  wings.add(part(wingGeo, wingMat, [0, height * 0.55, -CAR_LEN / 2 + 0.05], [-0.45, 1, 0.45]))
+  const airProp = new THREE.Group()
+  airProp.position.set(0, height * 0.42, CAR_LEN / 2 + 0.1)
+  for (let i = 0; i < 2; i++) airProp.add(part(geo('airBlade', () => new THREE.BoxGeometry(0.12, 0.62, 0.03).translate(0, 0.3, 0)), dark, [0, 0, 0], 1, [0, 0, i * Math.PI]))
+  airProp.add(part(cone(), tipMat, [0, 0, 0], [0.11, 0.18, 0.11], [Math.PI / 2, 0, 0]))
+  wings.add(airProp)
+  wings.scale.setScalar(0)
+  car.add(wings)
+  return { floats, wings, boatProp, airProp }
 }
 
 /** Dựng một bạn đua: bạn thú `id` trên xe `carId` (`carGltf` là mô hình xe Kenney, không cần với xe kart). */
 export function buildRacerModel(id: RacerId, carId: CarId, carGltf: GLTF | null, outfit: Outfit = {}): RacerModel {
   const root = new THREE.Group()
-  const { rider, head } = buildRider(id, outfit)
+  const { rider, head, mouth } = buildRider(id, outfit)
   if (carId === 'kart' || !carGltf) {
     const k = buildKart()
     rider.scale.setScalar(0.95)
@@ -418,7 +492,8 @@ export function buildRacerModel(id: RacerId, carId: CarId, carGltf: GLTF | null,
     k.car.add(rider)
     root.add(k.car)
     const swing = addCarExtra(k.car, outfit, 0.55, -1.2)
-    return { root, car: k.car, wheels: k.wheels, wheelR: k.wheelR, rider, head, swing }
+    const tf = addTransforms(k.car, 1.35, 0.7)
+    return { root, car: k.car, wheels: k.wheels, wheelR: k.wheelR, rider, head, swing, mouth, ...tf }
   }
   const c = buildKenneyCar(carGltf)
   // Bạn thú ló người lên khỏi mui (như búp bê ngồi trên xe đồ chơi), hơi lùi về sau.
@@ -428,5 +503,6 @@ export function buildRacerModel(id: RacerId, carId: CarId, carGltf: GLTF | null,
   c.car.add(rider)
   root.add(c.car)
   const swing = addCarExtra(c.car, outfit, c.roofY * 0.8, -CAR_LEN * 0.4)
-  return { root, car: c.car, wheels: c.wheels, wheelR: c.wheelR, rider, head, swing }
+  const tf = addTransforms(c.car, c.width, c.roofY)
+  return { root, car: c.car, wheels: c.wheels, wheelR: c.wheelR, rider, head, swing, mouth, ...tf }
 }

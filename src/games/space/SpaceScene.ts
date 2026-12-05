@@ -80,6 +80,8 @@ export const WEAPON_COLORS: Record<Weapon, string> = {
 }
 
 export const STAGE_COUNT = 5
+/** Số mẫu phi thuyền bé chọn được (assets/space/ship1.glb … ship6.glb, ảnh nhỏ ship1.png …). */
+export const SHIP_COUNT = 6
 
 export type SpaceEvent =
   /** Phần thiên thạch: đã bắn vỡ bao nhiêu / cần bao nhiêu. */
@@ -99,6 +101,10 @@ export type SpaceHandle = {
   /** Phần bên trái / phía trên màn hình bị thẻ che (px), để thiên thạch không bay dưới thẻ. */
   setInsets: (left: number, top: number) => void
   setView: (view: View) => void
+  /** Đổi mẫu phi thuyền (1…SHIP_COUNT). Xong khi mô hình mới đã hiện. */
+  setShip: (ship: number) => Promise<void>
+  /** Dừng / chạy tiếp (khi bé đang chọn phi thuyền). */
+  setPaused: (paused: boolean) => void
   destroy: () => void
   /** Mục tiêu trên màn hình (cho kiểm thử). */
   debugTargets: () => { kind: Kind; x: number; y: number; r: number }[]
@@ -274,6 +280,8 @@ export type SpaceSceneOptions = {
   urls?: Map<string, string>
   /** Báo bước đang làm cho màn hình tải: khởi động engine, dựng cảnh (mô hình, shader). */
   onStage?: (stage: 'start' | 'scene') => void
+  /** Mẫu phi thuyền của bé (1…SHIP_COUNT, file assets/space/ship<n>.glb). */
+  ship?: number
 }
 
 export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceEvent) => void, opts: SpaceSceneOptions = {}): Promise<SpaceHandle> {
@@ -568,33 +576,48 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   shipBank.parent = shipNode
   let shipLen = 3
   let shipMeshes: AbstractMesh[] = []
-  try {
-    const c = await loadModel('ship.glb')
-    c.addAllToScene()
-    const root = c.meshes[0]
-    root.parent = shipBank
-    const { min, max } = root.getHierarchyBoundingVectors(true)
-    const ext = max.subtract(min)
-    const scale = 4 / Math.max(ext.x, ext.z)
-    root.scaling.scaleInPlace(scale)
-    root.position.subtractInPlace(min.add(max).scale(0.5 * scale))
-    shipLen = ext.z * scale
-    shipMeshes = c.meshes.filter((m) => m.getTotalVertices() > 0)
-    for (const m of c.meshes) m.isPickable = false
-    for (const m of shipMeshes) m.overlayColor = new Color3(1, 0.2, 0.2)
-  } catch {
-    // Không tải được mô hình: vẫn chơi được, chỉ thiếu phi thuyền.
-  }
+  let shipContainer: AssetContainer | null = null
   const flameMat = glowMat('flameMat', '#66c2ff', 0.85)
   const flames = [-0.35, 0.35].map((x) => {
     const f = CreateCylinder('flame', { diameterTop: 0.34, diameterBottom: 0, height: 1.2, tessellation: 12 }, scene)
     f.material = flameMat
     f.rotation.x = Math.PI / 2
-    f.position.set(x, 0, -shipLen / 2 - 0.45)
+    f.position.x = x
     f.parent = shipBank
     f.isPickable = false
     return f
   })
+  let shipLoad = 0
+  async function loadShip(n: number) {
+    const my = ++shipLoad
+    const c = await loadModel(`ship${n}.glb`)
+    if (my !== shipLoad || scene.isDisposed) {
+      c.dispose()
+      return
+    }
+    shipContainer?.dispose()
+    shipContainer = c
+    c.addAllToScene()
+    const root = c.meshes[0]
+    // Đo khung bao khi mô hình còn ở gốc toạ độ (chưa gắn vào phi thuyền đang bay), rồi mới gắn vào.
+    const { min, max } = root.getHierarchyBoundingVectors(true)
+    const ext = max.subtract(min)
+    const scale = 4 / Math.max(ext.x, ext.z)
+    root.scaling.scaleInPlace(scale)
+    root.position.subtractInPlace(min.add(max).scale(0.5 * scale))
+    root.parent = shipBank
+    shipLen = ext.z * scale
+    shipMeshes = c.meshes.filter((m) => m.getTotalVertices() > 0)
+    for (const m of c.meshes) m.isPickable = false
+    for (const m of shipMeshes) m.overlayColor = new Color3(1, 0.2, 0.2)
+    for (const f of flames) f.position.z = -shipLen / 2 - 0.45
+  }
+  try {
+    await loadShip(Math.max(1, Math.min(SHIP_COUNT, opts.ship ?? 1)))
+  } catch {
+    // Không tải được mô hình: vẫn chơi được, chỉ thiếu phi thuyền.
+    for (const f of flames) f.position.z = -shipLen / 2 - 0.45
+  }
   const ship = { nx: 0, tnx: 0, bank: 0, recoil: 0, hurt: 0 }
   const shipPos = () => along(ship.nx, SHIP_NY, SHIP_DIST)
 
@@ -1134,7 +1157,9 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   // ---------- Vòng lặp ----------
 
   let time = 0
+  let paused = false
   scene.onBeforeRenderObservable.add(() => {
+    if (paused) return
     const dt = Math.min(0.05, engine.getDeltaTime() / 1000)
     time += dt
     phaseTime += dt
@@ -1359,6 +1384,14 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
     setView(v) {
       view = v
       if (v === 'cockpit') ship.tnx = 0
+    },
+    async setShip(n) {
+      await loadShip(Math.max(1, Math.min(SHIP_COUNT, n)))
+      await scene.whenReadyAsync()
+    },
+    setPaused(p) {
+      paused = p
+      if (p) holding = null
     },
     setInsets(l, t) {
       if (Math.abs(l - left) < 2 && Math.abs(t - top) < 2) return
