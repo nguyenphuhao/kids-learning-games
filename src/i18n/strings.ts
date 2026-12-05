@@ -197,6 +197,8 @@ export const strings = {
       retry: 'Thử lại',
       stuck: 'Tải quá lâu ở bước',
       steps: { download: 'Đang tải trò', start: 'Đang khởi động', scene: 'Đang dựng vũ trụ' },
+      pickShip: 'Chọn phi thuyền',
+      close: 'Đóng',
     },
     bowling: {
       loading: 'Đang dọn đường lăn…',
@@ -598,6 +600,8 @@ export const strings = {
       retry: 'Try again',
       stuck: 'Loading took too long at',
       steps: { download: 'Downloading', start: 'Starting up', scene: 'Building space' },
+      pickShip: 'Choose a spaceship',
+      close: 'Close',
     },
     bowling: {
       loading: 'Getting the lane ready…',
