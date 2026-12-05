@@ -9,6 +9,18 @@ import App from './App.tsx'
 // Sau App để bố cục máy tính đè lên CSS của từng trò.
 import './desktop.css'
 
+// Vừa đẩy bản mới thì tệp code cũ (tên có mã băm) bị xoá: trang đang mở từ trước vẫn đòi tệp cũ nên mở trò bị lỗi
+// "Failed to fetch dynamically imported module". Khi đó tải lại trang một lần để lấy bản mới nhất. Lần tải lại
+// trước mới cách đây chưa tới 30 giây thì thôi (mạng hỏng thật), để trò tự báo lỗi kèm nút "Thử lại".
+const RELOAD_KEY = 'klg:chunk-reload-at'
+window.addEventListener('vite:preloadError', (e) => {
+  const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0)
+  if (Date.now() - last < 30_000) return
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+  e.preventDefault()
+  location.reload()
+})
+
 const root = createRoot(document.getElementById('root')!)
 const preview = import.meta.env.DEV ? /^#art=(\w+)/.exec(location.hash) : null
 
