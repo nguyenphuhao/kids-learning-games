@@ -1,5 +1,5 @@
-// Trò "Cá lớn cá bé": bé kéo ngón tay cho cá bơi dưới biển (3D), chỉ ăn được cá mang số NHỎ HƠN số của mình,
-// đụng cá số lớn hơn hoặc bằng thì bị đẩy ra. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ NEED con thì qua màn. 5 màn,
+// Trò "Cá lớn cá bé": bé kéo ngón tay cho cá bơi dưới biển (3D), ăn được cá mang số NHỎ HƠN HOẶC BẰNG số của mình;
+// đụng cá số lớn hơn thì bị ăn mất (thua), chơi lại màn đó. Ăn đủ thì cá lớn thêm, số tăng; ăn đủ NEED con thì qua màn. 5 màn,
 // qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
 // Cảnh 3D (Babylon.js) chỉ tải khi mở trò (FishScene.ts); mô hình, ảnh tải song song với code (fishAssets.ts).
 // Màn hình tải làm theo AGENTS.md: thẻ kính, thanh tiến độ, tên bước kèm MB và phần trăm; đứng yên quá STALL_MS hoặc
@@ -46,6 +46,8 @@ export function FishGame({ id, onExit }: GameProps) {
   const [num, setNum] = useState(0)
   const [hint, setHint] = useState<{ n: number; key: number } | null>(null)
   const [cleared, setCleared] = useState(false)
+  /** Bị cá lớn hơn ăn: số của hai con để hiện trên thẻ thua. */
+  const [lost, setLost] = useState<{ mine: number; big: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [errorText, setErrorText] = useState('')
@@ -60,6 +62,7 @@ export function FishGame({ id, onExit }: GameProps) {
   const goStage = (s: number) => {
     setStage(s)
     setCleared(false)
+    setLost(null)
     setProgress(0)
     sceneRef.current?.startStage(s)
   }
@@ -75,6 +78,10 @@ export function FishGame({ id, onExit }: GameProps) {
         setHint((h) => ({ n: e.n, key: (h?.key ?? 0) + 1 }))
         window.clearTimeout(hintTimer.current)
         hintTimer.current = window.setTimeout(() => setHint(null), 3500)
+        break
+      case 'lost':
+        setLost({ mine: e.mine, big: e.big })
+        setHint(null)
         break
       case 'stageClear': {
         setCleared(true)
@@ -263,7 +270,7 @@ export function FishGame({ id, onExit }: GameProps) {
       )}
 
       {/* Câu nhắc khi số của cá bé đổi: "Ăn cá có số nhỏ hơn 5!" */}
-      {!loading && hint && !cleared && !session.finished && (
+      {!loading && hint && !cleared && !lost && !session.finished && (
         <div key={hint.key} className="glass fi-hint" aria-live="polite">
           {t.fish.hint.replace('{n}', String(hint.n))}
         </div>
@@ -304,6 +311,19 @@ export function FishGame({ id, onExit }: GameProps) {
               <path d="M10 21 L17 28 L31 13" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </span>
+        </div>
+      )}
+
+      {/* Thua: thẻ kính giữa màn hình, nói vì sao thua (so sánh hai số), nút chơi lại màn này. */}
+      {lost && !session.finished && (
+        <div className="glass fi-lost" role="alert">
+          <span className="fi-lost-compare">
+            <b className="fi-lost-num mine">{lost.mine}</b> &lt; <b className="fi-lost-num">{lost.big}</b>
+          </span>
+          <span className="fi-lost-title">{t.fish.lost.replace('{big}', String(lost.big)).replace('{mine}', String(lost.mine))}</span>
+          <button type="button" className="fi-loading-retry" onClick={() => goStage(stage)}>
+            <span aria-hidden="true">↻</span> {t.fish.playAgain}
+          </button>
         </div>
       )}
 

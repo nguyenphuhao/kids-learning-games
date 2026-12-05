@@ -66,7 +66,7 @@ export function RaceGame({ id, onExit }: GameProps) {
   const [slot, setSlot] = useState<Slot>('hat')
   const [shake, setShake] = useState<ItemId | null>(null)
   const [earned, setEarned] = useState(0)
-  // Năm màn: về nhất màn mới nhất thì mở màn tiếp theo.
+  // Năm màn: về nhất hoặc nhì màn mới nhất thì mở màn tiếp theo.
   const [unlocked, setUnlocked] = useState(loadUnlocked)
   const [world, setWorld] = useState<WorldId>(() => loadWorld(loadUnlocked()))
   const [newWorld, setNewWorld] = useState<WorldId | null>(null)
@@ -132,7 +132,7 @@ export function RaceGame({ id, onExit }: GameProps) {
       setPhaseBoth('finished')
       setPlace(p)
       const wi = WORLDS.findIndex((w) => w.id === world)
-      if (p === 1 && wi === unlocked - 1 && unlocked < WORLDS.length) {
+      if (p <= 2 && wi === unlocked - 1 && unlocked < WORLDS.length) {
         setUnlocked(unlocked + 1)
         saveUnlocked(unlocked + 1)
         setNewWorld(WORLDS[unlocked].id)
