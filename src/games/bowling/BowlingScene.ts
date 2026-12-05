@@ -3,8 +3,8 @@
 //     vân gỗ dùng chất liệu PBR (ảnh Poly Haven, CC0, dùng chung với demo Babylon trong public/assets/demo-babylon/).
 //   - Ki bowling: mặt tròn xoay (lathe) theo dáng ki thật, sơn trắng bóng có hai sọc đỏ ở cổ.
 //   - Hai bên đường lăn có thanh chắn (như làn chơi cho trẻ em) nên bóng không rơi xuống rãnh.
-//   - Vuốt lên để lăn bóng: hướng vuốt chỉnh hướng lăn (có mũi tên trên đường lăn), vuốt nhanh thì bóng lăn nhanh.
-//     Chạm (không vuốt) thì bóng lăn thẳng.
+//   - Ném hai bước, tự chạy: mũi tên trên đường lăn tự lắc qua lại, bé chạm để chốt hướng; rồi lực tự chạy lên
+//     xuống (mũi tên dài ra ngắn lại, thanh lực ở BowlingGame đọc power()), bé chạm để chốt lực và bóng lăn.
 //   - Lăn xong, đợi ki nằm yên rồi đếm số ki đổ trong lần lăn này và báo về (onResult). reset() xếp lại đủ 10 ki
 //     (đầu frame mới); nextBall() dọn ki đã đổ, dựng lại các ki còn đứng ngay chỗ cũ (lần lăn thứ hai, như máy
 //     xếp ki thật). Luật tính điểm 10 frame nằm ở scoring.ts.
@@ -58,6 +58,10 @@ const BACK_Z = DECK_END + 0.9 // vách sau
 const BALL_R = 0.12 // to hơn bóng thật (0,109 m) một chút cho dễ trúng
 const BALL_START = new Vector3(0, BALL_R + 0.002, 0.2)
 const MAX_AIM = 0.075 // góc lệch tối đa (radian)
+const AIM_PERIOD = 2.6 // giây cho mũi tên lắc một vòng (trái → phải → trái)
+const POWER_PERIOD = 1.8 // giây cho lực chạy một vòng (yếu → mạnh → yếu)
+const MIN_SPEED = 4.5 // m/s khi lực 0
+const MAX_SPEED = 9.5 // m/s khi lực đầy
 
 export type BowlingHandle = {
   /** Xếp lại đủ 10 ki, đặt bóng về chỗ, cho phép lăn tiếp. */
@@ -66,12 +70,16 @@ export type BowlingHandle = {
   nextBall: () => void
   /** Cho phép hoặc chặn lăn bóng (ví dụ khi đang hiện màn hình hoàn thành). */
   setEnabled: (on: boolean) => void
+  /** Lực đang chạy (0–1) ở bước chọn lực, để vẽ thanh lực. */
+  power: () => number
   destroy: () => void
 }
 
 export type BowlingEvents = {
   /** Bóng vừa được lăn đi. */
   onRoll: () => void
+  /** Đổi bước ném: 'aim' mũi tên đang lắc (chạm để chốt hướng), 'power' lực đang chạy (chạm để ném). */
+  onAimStep?: (step: 'aim' | 'power') => void
   /** Ki đã nằm yên: số ki đổ trong lần lăn này (0 tới số ki đang đứng). */
   onResult: (down: number) => void
   /** Bước đang làm khi dựng cảnh, để màn hình chờ hiện tiến độ: đợi vật lý (wasm), rồi dựng cảnh, ảnh, shader. */
@@ -598,6 +606,7 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
     phase = 'rolling'
     rollStart = performance.now()
     arrow.setEnabled(false)
+    arrow.scaling.z = 1
     const dir = new Vector3(Math.sin(angle), 0, Math.cos(angle))
     ball.agg.body.setLinearVelocity(dir.scale(speed))
     // Bóng lăn (không trượt): quay quanh trục nằm ngang vuông góc với hướng lăn.
@@ -605,61 +614,35 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
     events.onRoll()
   }
 
-  // Vuốt để lăn. Lấy hướng và tốc độ vuốt trong khoảng 120 ms cuối.
-  type Sample = { x: number; y: number; t: number }
-  let drag: { id: number; start: Sample; samples: Sample[] } | null = null
-  const aimFrom = (dx: number, dy: number) => {
-    if (dy > -8) return 0
-    return Math.max(-MAX_AIM, Math.min(MAX_AIM, Math.atan2(dx, -dy) * 0.22))
+  // Ném hai bước: chạm lần đầu chốt hướng (mũi tên đang lắc), chạm lần hai chốt lực (đang chạy) và lăn bóng.
+  // Chỉ tính là chạm khi ngón tay không kéo xa (kéo, vuốt thì bỏ qua).
+  let aimStep: 'aim' | 'power' = 'aim'
+  let aimT = 0
+  let powerT = 0
+  let power = 0
+  let down: { id: number; x: number; y: number } | null = null
+  const setAimStep = (step: 'aim' | 'power') => {
+    aimStep = step
+    if (step === 'aim') aimT = 0
+    else powerT = 0
+    events.onAimStep?.(step)
   }
   const onDown = (e: PointerEvent) => {
-    if (phase !== 'ready' || !enabled || drag) return
-    const s = { x: e.clientX, y: e.clientY, t: performance.now() }
-    drag = { id: e.pointerId, start: s, samples: [s] }
-    canvas.setPointerCapture?.(e.pointerId)
-  }
-  const onMove = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.id) return
-    const s = { x: e.clientX, y: e.clientY, t: performance.now() }
-    drag.samples.push(s)
-    if (drag.samples.length > 30) drag.samples.shift()
-    aim = aimFrom(s.x - drag.start.x, s.y - drag.start.y)
-    arrow.rotation.y = aim
+    if (phase !== 'ready' || !enabled || down) return
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY }
   }
   const onUp = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.id) return
-    const d = drag
-    drag = null
-    const end = { x: e.clientX, y: e.clientY, t: performance.now() }
-    const dx = end.x - d.start.x
-    const dy = end.y - d.start.y
-    const rect = canvas.getBoundingClientRect()
-    if (Math.hypot(dx, dy) < 14) {
-      // Chạm: lăn thẳng, vừa phải.
-      aim = 0
-      roll(0, 6.5)
-      return
-    }
-    if (dy > 0) {
-      // Vuốt xuống: huỷ, mũi tên về giữa.
-      aim = 0
-      arrow.rotation.y = 0
-      return
-    }
-    const recent = d.samples.filter((s) => end.t - s.t < 120)
-    const first = recent[0] ?? d.start
-    const dt = Math.max(16, end.t - first.t)
-    // Tốc độ vuốt theo chiều cao màn hình mỗi giây.
-    const v = Math.hypot(end.x - first.x, end.y - first.y) / dt / (rect.height / 1000)
-    const speed = Math.max(5, Math.min(9.5, 4.5 + v * 1.6))
-    aim = aimFrom(dx, dy)
-    roll(aim, speed)
+    if (!down || e.pointerId !== down.id) return
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y)
+    down = null
+    if (moved > 30 || phase !== 'ready' || !enabled) return
+    if (aimStep === 'aim') setAimStep('power')
+    else roll(aim, MIN_SPEED + power * (MAX_SPEED - MIN_SPEED))
   }
   const onCancel = () => {
-    drag = null
+    down = null
   }
   canvas.addEventListener('pointerdown', onDown)
-  canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onCancel)
 
@@ -703,6 +686,20 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
     camera.position.copyFrom(camPos)
     camera.setTarget(camTarget)
 
+    // Bước ném: mũi tên lắc qua lại (chọn hướng), rồi dài ra ngắn lại theo lực (chọn lực).
+    if (phase === 'ready' && enabled) {
+      if (aimStep === 'aim') {
+        aimT += dt
+        aim = MAX_AIM * Math.sin((aimT / AIM_PERIOD) * Math.PI * 2)
+        arrow.rotation.y = aim
+      } else {
+        powerT += dt
+        const u = (powerT / POWER_PERIOD) % 1
+        power = u < 0.5 ? u * 2 : 2 - u * 2
+        arrow.scaling.z = 0.45 + power * 0.9
+      }
+    }
+
     if (!ball) return
     const bp = ball.mesh.position
     if (phase === 'rolling') {
@@ -736,9 +733,12 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
   const ready = () => {
     placeBall()
     aim = 0
+    power = 0
     arrow.rotation.y = 0
+    arrow.scaling.z = 1
     arrow.setEnabled(true)
     phase = 'ready'
+    setAimStep('aim')
   }
 
   return {
@@ -753,10 +753,10 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
     setEnabled: (on: boolean) => {
       enabled = on
     },
+    power: () => (aimStep === 'power' && phase === 'ready' ? power : 0),
     destroy: () => {
       window.removeEventListener('resize', onResize)
       canvas.removeEventListener('pointerdown', onDown)
-      canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointercancel', onCancel)
       engine.stopRenderLoop()
