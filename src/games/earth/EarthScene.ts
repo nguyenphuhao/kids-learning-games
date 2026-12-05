@@ -18,6 +18,7 @@ import { sfxOutput } from '../../audio/audio'
 import { createCosmos, type CosmosHandle, type CosmosNames } from './CosmosScene'
 import { createGround, type GroundHandle, type ModelLoadState } from './GroundScene'
 import { disposeCritterModels, makeCritter, type CritterModel } from './critterModels'
+import { createPost } from './post'
 import { buildPlanetData, dirOf, PLATE_COUNT, Plates } from './planetData'
 import {
   ATMO_FRAG,
@@ -206,6 +207,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.1
+  const post = createPost(renderer)
   host.appendChild(renderer.domElement)
   renderer.domElement.style.touchAction = 'none'
   renderer.domElement.style.display = 'block'
@@ -893,6 +895,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     width = Math.max(1, host.clientWidth)
     height = Math.max(1, host.clientHeight)
     renderer.setSize(width, height, false)
+    post.resize(width, height)
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
     camera.aspect = width / height
@@ -919,7 +922,9 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     const time = timer.getElapsed()
     const sideScene = side()
     if (sideScene) {
-      sideScene.render(dt)
+      if (groundOn) post.setBloom(0.42, 1.15)
+      else post.setBloom(0.55, 1.0)
+      post.render(() => sideScene.render(dt), dt)
       return
     }
     stepTime += dt
@@ -1258,7 +1263,8 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
       }
     }
 
-    renderer.render(scene, camera)
+    post.setBloom(0.62, 0.95)
+    post.render(() => renderer.render(scene, camera), dt)
   }
   raf = requestAnimationFrame(tick)
 
@@ -1301,6 +1307,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
       disposeCritterModels()
       for (const s of Object.values(labelSprites)) s.material.map?.dispose()
       for (const d of disposables) d.dispose()
+      post.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     },
