@@ -1,0 +1,246 @@
+/* Trò "Bắn trứng": cảnh phủ kín màn hình (khung .game-screen.immersive). Điểm, kỷ lục là thẻ
+   kính mờ nổi trên cảnh (.glass trong src/games/shared/glass.css, theo AGENTS.md). Bé kéo trên cảnh để ngắm. */
+.eg-game {
+  position: absolute;
+  inset: 0;
+  background: #9fcdf2;
+}
+
+.eg-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Vuốt trên cảnh để ngắm, không cuộn trang. */
+  touch-action: none;
+  outline: none;
+}
+
+/* Hàng thẻ điểm / kỷ lục: dưới thanh trên (← tên trò, chia sẻ, nhạc). Không chặn ngón tay. */
+.eg-hud {
+  position: absolute;
+  z-index: 4;
+  top: calc(max(14px, env(safe-area-inset-top)) + 64px + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.eg-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px 16px;
+  border-radius: 22px;
+  font-size: clamp(1.15rem, 5vw, 1.6rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.eg-chip b {
+  display: inline-block;
+  min-width: 1.4em;
+  text-align: center;
+  font-weight: 800;
+}
+
+.eg-score {
+  font-size: clamp(1.35rem, 6vw, 1.9rem);
+}
+
+.eg-score b.pop {
+  animation: eg-pop 0.45s ease;
+}
+
+@keyframes eg-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.7); color: #ffd54f; }
+  100% { transform: scale(1); }
+}
+
+/* Thanh lực khi đang kéo ngắm: thẻ kính dọc bên phải. Vùng xanh là lực vừa đẹp; mũi tên chỉ hướng ném.
+   Không nhận ngón tay (ngón tay đang kéo trên cảnh). */
+.eg-gauge {
+  position: absolute;
+  z-index: 4;
+  right: max(16px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-30%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 8px;
+  border-radius: 22px;
+  pointer-events: none;
+}
+
+.eg-gauge-label {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.eg-gauge-bar {
+  position: relative;
+  width: 26px;
+  height: min(220px, 32vh);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 28%);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+
+.eg-gauge-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgb(76 230 90 / 55%);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 70%);
+}
+
+.eg-gauge-fill {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  max-height: calc(100% - 8px);
+  border-radius: 999px;
+  background: linear-gradient(0deg, #ffd54f, #ff9800);
+}
+
+.eg-gauge.good .eg-gauge-fill {
+  background: linear-gradient(0deg, #b9f6ca, #2ecc40);
+}
+
+.eg-gauge-arrow {
+  font-size: 1.8rem;
+  font-weight: 900;
+  line-height: 1;
+  transition: transform 0.08s linear;
+}
+
+.eg-gauge.good .eg-gauge-arrow {
+  color: #b9f6ca;
+}
+
+/* Màn hình tải (theo AGENTS.md, như trò bowling): thẻ kính giữa màn hình, quả trứng nảy, thanh tiến độ, tên bước. */
+.eg-loading {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, calc(100% - 48px));
+  padding: 20px 22px 18px;
+  border-radius: 24px;
+  text-align: center;
+}
+
+.eg-loading-icon {
+  font-size: 2.6rem;
+  line-height: 1;
+  animation: eg-bounce 0.9s ease-in-out infinite;
+}
+
+@keyframes eg-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+  50% {
+    transform: translateY(-16px) scale(1);
+  }
+}
+
+.eg-loading-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.eg-bar {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 22%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 30%);
+  overflow: hidden;
+}
+
+.eg-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd54f, #ff9800);
+  transition: width 0.3s ease-out;
+}
+
+.eg-loading-step {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Báo lỗi khi không tải được: câu báo, nút "Thử lại", chi tiết lỗi chữ nhỏ cho người lớn. Cả thẻ bấm được. */
+.eg-retry {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(340px, calc(100% - 48px));
+  padding: 18px 22px;
+  border-radius: 24px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.eg-retry-button {
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+  font-size: 1.3rem;
+  white-space: nowrap;
+}
+
+.eg-error {
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+/* Màn rộng: hàng thẻ nằm giữa thanh trên, giữa tên trò và nút chia sẻ / nhạc. */
+@media (min-width: 1100px) {
+  .eg-hud {
+    top: max(14px, env(safe-area-inset-top));
+  }
+
+  .eg-chip {
+    min-height: 64px;
+  }
+}
+
+/* Điện thoại xoay ngang (màn thấp): thẻ điểm lên cùng hàng với thanh trên để lưới trứng có nhiều chỗ nhất. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .eg-hud {
+    top: max(14px, env(safe-area-inset-top));
+  }
+
+  .eg-chip {
+    min-height: 64px;
+  }
+}

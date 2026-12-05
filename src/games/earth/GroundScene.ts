@@ -46,6 +46,8 @@ export type GroundHandle = {
   loadState: () => ModelLoadState
   /** Huỷ các mô hình đang tải dở (mạng treo) rồi tải lại; mô hình tải lỗi cũng tải lại. */
   retryModels: () => void
+  /** Mọi mô hình của thời kỳ (id trong story.ts) đã tải xong. */
+  modelsReady: (id: string) => boolean
   dispose: () => void
 }
 
@@ -1879,6 +1881,10 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
       }
       if (!known) st.total = 0
       return st
+    },
+    modelsReady(id) {
+      const e = ERAS[id]
+      return !e || modelsOf(e).every((m) => modelCache.get(m)?.done)
     },
     retryModels() {
       if (!era) return

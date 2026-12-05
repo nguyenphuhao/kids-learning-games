@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { GameScreen } from './components/GameScreen'
 import { HomeScreen, type HomeTab } from './components/HomeScreen'
+import { Landing } from './landing/Landing'
 import { useLanguage } from './i18n/useLanguage'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { loadValue, saveValue } from './lib/storage'
@@ -16,7 +17,7 @@ export default function App() {
   )
 }
 
-/** Mỗi trò chơi / truyện có link riêng (/games/<id>, /stories/<id>) để chia sẻ được. */
+/** Landing page ở /, danh sách trò ở /play. Mỗi trò chơi / truyện có link riêng (/games/<id>, /stories/<id>) để chia sẻ được. */
 function Router() {
   const { lang } = useLanguage()
   const [view, setView] = useState<Page>(() => pageFromPath(location.pathname))
@@ -29,7 +30,7 @@ function Router() {
     return () => removeEventListener('popstate', onPop)
   }, [])
 
-  // Link lạ (ví dụ /games/abc) thì đổi về trang chủ.
+  // Link lạ (ví dụ /games/abc) thì đổi về landing page.
   useEffect(() => {
     if (location.pathname !== pagePath(view)) history.replaceState(null, '', pagePath(view))
   }, [view])
@@ -41,8 +42,10 @@ function Router() {
   const open = (next: Page) => {
     history.pushState(null, '', pagePath(next))
     setView(next)
+    scrollTo(0, 0)
   }
-  const back = () => open(null)
+  // Thoát trò / truyện thì về danh sách trò.
+  const back = () => open({ kind: 'play' })
 
   const changeTab = (next: HomeTab) => {
     setTab(next)
@@ -56,13 +59,15 @@ function Router() {
         <GameScreen id={view.id} onBack={back} />
       ) : view?.kind === 'story' ? (
         <StoryScreen id={view.id} onBack={back} />
-      ) : (
+      ) : view?.kind === 'play' ? (
         <HomeScreen
           tab={tab}
           onTab={changeTab}
           onOpenGame={(id) => open({ kind: 'game', id })}
           onOpenStory={(id) => open({ kind: 'story', id })}
         />
+      ) : (
+        <Landing onPlay={() => open({ kind: 'play' })} onOpenGame={(id) => open({ kind: 'game', id })} />
       )}
     </>
   )

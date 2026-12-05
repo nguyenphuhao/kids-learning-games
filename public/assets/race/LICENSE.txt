@@ -1,0 +1,5 @@
+Trò "Đua thú vui".
+
+car/        Xe của Kenney Car Kit (CC0), xem car/LICENSE.txt.
+*.png       Ảnh thẻ chọn bạn (trex, velociraptor, triceratops, horse, fox, deer): chụp (render bằng three.js) từ hình
+            bạn thú vẽ bằng code (src/games/race/racerModels.ts) ngồi trên xe Kenney Car Kit (CC0) hoặc xe kart vẽ bằng code.

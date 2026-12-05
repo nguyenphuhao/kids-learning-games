@@ -1,0 +1,1033 @@
+// Cảnh 3D (Babylon.js) của trò "Cá lớn cá bé". Chỉ tải khi mở trò.
+//
+// Nhìn ngang dưới biển: máy quay đứng yên ở (0, 0, -CAM_D), nhìn theo trục +z (hệ toạ độ tay trái mặc định của
+// Babylon: x sang phải, y lên trên). Cá bơi trên mặt phẳng z = 0. Phía sau là đáy cát (ảnh chất liệu Poly Haven),
+// đá, rong biển đung đưa, tia nắng, bọt nước, sương nước theo màu của màn.
+//
+// Cách chơi: bé chạm và kéo ngón tay (hoặc rê chuột, bấm phím mũi tên), cá của bé bơi theo. Trên mỗi con cá có một
+// con số; cá của bé chỉ ăn được cá có số NHỎ HƠN số của mình. Cá càng to số càng lớn. Ăn được thì hiện phép so sánh
+// màu xanh (ví dụ "5 > 3"); đụng cá có số lớn hơn hoặc bằng thì bị đẩy ra, hiện "5 < 7" hoặc "5 = 5" màu cam (không
+// bị thua, không mất điểm). Cứ ăn GROW_EVERY con thì cá của bé lớn thêm, số tăng 1. Ăn đủ NEED con thì qua màn.
+// Từ màn 2, cá lớn ở gần sẽ bơi lại phía cá của bé (đuổi nhẹ).
+//
+// Mô hình cá, đá của Quaternius (CC0), ảnh cát của Poly Haven (CC0), xem LICENSE.txt trong từng thư mục tài nguyên.
+
+import { Engine } from '@babylonjs/core/Engines/engine'
+import { Constants } from '@babylonjs/core/Engines/constants'
+import { Scene } from '@babylonjs/core/scene'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
+import { Camera } from '@babylonjs/core/Cameras/camera'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration'
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
+import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import type { Mesh } from '@babylonjs/core/Meshes/mesh'
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode'
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder'
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder'
+import { CreateRibbon } from '@babylonjs/core/Meshes/Builders/ribbonBuilder'
+import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem'
+import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup'
+import type { AssetContainer } from '@babylonjs/core/assetContainer'
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader'
+import { registerBuiltInLoaders } from '@babylonjs/loaders/dynamic'
+// Các phần Babylon cần nạp trước (side effect) khi import từng file.
+import '@babylonjs/core/Particles/particleSystemComponent'
+import '@babylonjs/core/Animations/animatable'
+import { sfxBump, sfxChime, sfxPop, sfxPowerUp } from '../../audio/sfx'
+
+export const STAGE_COUNT = 5
+/** Số con cần ăn để qua một màn. */
+export const NEED = 9
+/** Ăn chừng này con thì lớn thêm, số tăng 1. */
+const GROW_EVERY = 3
+/** Số của cá bé lúc bắt đầu từng màn (cuối màn được thêm 2). */
+const START = [2, 3, 4, 5, 6]
+/** Mức đuổi của cá lớn từng màn (0: không đuổi). */
+const CHASE = [0, 0.5, 0.8, 1, 1.2]
+
+/** Màu nước từng màn: trên mặt (sáng), giữa (trùng màu sương), dưới sâu. */
+const THEMES = [
+  { top: '#9df0f5', mid: '#2fa7bd', deep: '#0b5d78' },
+  { top: '#8fd3ff', mid: '#2a7fc4', deep: '#0a3470' },
+  { top: '#b9ecc9', mid: '#3a9c7c', deep: '#0f4a3a' },
+  { top: '#c9b8ff', mid: '#5a4fb8', deep: '#1c1556' },
+  { top: '#ffe0a8', mid: '#4a92b8', deep: '#0f3f6a' },
+]
+
+/** Bảng màu cho cá khác (đổi sắc độ màu gốc của mô hình), để đàn cá nhiều màu. */
+const HUE_SHIFTS = [0, 0.08, 0.17, 0.33, 0.5, 0.62, 0.75, 0.88]
+
+export type FishEvent =
+  | { type: 'progress'; eaten: number; need: number }
+  /** Số của cá bé vừa đổi (đầu màn, hoặc lớn thêm). */
+  | { type: 'number'; n: number }
+  | { type: 'stageClear'; stage: number }
+
+export type FishHandle = {
+  startStage: (stage: number) => void
+  /** Phần trên màn hình bị thanh nút che (px), để cá không bơi dưới thanh nút. */
+  setInsets: (top: number, bottom: number) => void
+  destroy: () => void
+  /** Cho kiểm thử: vị trí trên màn hình (px CSS) của cá bé và các cá khác. */
+  /** Cho kiểm thử: ép miệng cá bé há (0…1), null để trả lại bình thường. */
+  debugMouth: (open: number | null) => void
+  debugState: () => { player: { x: number; y: number; n: number }; fish: { x: number; y: number; n: number; dir: number }[] }
+}
+
+export type FishSceneOptions = {
+  urls?: Map<string, string>
+  onStage?: (step: 'start' | 'scene') => void
+}
+
+/** Khoảng cách máy quay tới mặt phẳng cá bơi. */
+const CAM_D = 30
+/** Nửa cạnh ngắn của vùng nhìn thấy (đơn vị cảnh) trên mặt phẳng cá bơi. */
+const HALF_SHORT = 9.5
+const MAX_SPEED = 10
+
+const lenOf = (n: number) => 1.2 + n * 0.4
+/** Cá hề của bé thân mảnh hơn cá khác: phóng thêm cho cùng số thì trông cùng cỡ. */
+const PLAYER_SCALE = 1.15
+/** Cá quay đầu hơi về phía máy quay (nhìn 3/4) để thấy rõ đuôi vẫy khi bơi. */
+const YAW_3Q = 0.4
+/** Hàm dưới của cá bé há tối đa (rad). */
+const JAW_OPEN = 1.2
+/** Thời gian cá bị ăn bay vào miệng (giây). */
+const FLY_TIME = 0.42
+
+function rand(a: number, b: number) {
+  return a + Math.random() * (b - a)
+}
+function randInt(a: number, b: number) {
+  return a + Math.floor(Math.random() * (b - a + 1))
+}
+
+type Fish = {
+  root: TransformNode
+  tilt: TransformNode
+  turn: TransformNode
+  meshes: AbstractMesh[]
+  anim: AnimationGroup | null
+  badge: Mesh
+  badgeTex: DynamicTexture
+  n: number
+  len: number
+  /** Cỡ đang hiện (tiến dần tới len khi lớn thêm). */
+  shownLen: number
+  vel: Vector3
+  dir: 1 | -1
+  yaw: number
+  // Cá khác:
+  speed: number
+  baseY: number
+  phase: number
+  /** Đang bị ăn: 0…1 (0 là chưa). */
+  eaten: number
+  /** Chỗ bắt đầu bay vào miệng, hướng xoay lộn khi bay. */
+  from: Vector3
+  tumble: number
+  /** Nhịp vẫy đuôi. */
+  swim: number
+  /** Xương hàm dưới (chỉ cá bé có) và tư thế ngậm miệng ban đầu. */
+  jaw: TransformNode | null
+  jawRest: Quaternion | null
+  /** Miệng đang há: 0 (ngậm) … 1 (há to). */
+  mouth: number
+  alive: boolean
+}
+
+type Label = { mesh: Mesh; tex: DynamicTexture; life: number }
+
+const hex = (h: string) => Color3.FromHexString(h)
+
+export async function createFishScene(host: HTMLDivElement, onEvent: (e: FishEvent) => void, opts: FishSceneOptions = {}): Promise<FishHandle> {
+  opts.onStage?.('start')
+  const fileUrl = (path: string) => opts.urls?.get(path) ?? `${import.meta.env.BASE_URL}${path}`
+  const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif'
+  const canvas = document.createElement('canvas')
+  canvas.style.width = '100%'
+  canvas.style.height = '100%'
+  canvas.style.touchAction = 'none'
+  canvas.style.outline = 'none'
+  canvas.style.display = 'block'
+  canvas.tabIndex = 0
+  host.appendChild(canvas)
+
+  const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false, alpha: false }, false)
+  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2))
+  const scene = new Scene(engine)
+  scene.skipPointerMovePicking = true
+  const ip = scene.imageProcessingConfiguration
+  ip.toneMappingEnabled = true
+  ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
+  ip.exposure = 1.2
+  ip.contrast = 1.1
+
+  // Ánh sáng trời lọc sẵn (dùng lại của trò Thời tiết vui), không lọc ảnh HDR lúc tải (xem AGENTS.md).
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(fileUrl('assets/weather/sky-light.env'), scene, '.env')
+  scene.environmentIntensity = 0.6
+
+  const camera = new FreeCamera('cam', new Vector3(0, 0, -CAM_D), scene)
+  camera.setTarget(Vector3.Zero())
+  camera.minZ = 0.5
+  camera.maxZ = 400
+  camera.inputs.clear()
+  camera.fovMode = Camera.FOVMODE_VERTICAL_FIXED
+
+  // Nắng từ mặt nước chiếu xuống, ánh nước xanh hắt từ dưới.
+  const sun = new DirectionalLight('sun', new Vector3(0.25, -1, 0.35).normalize(), scene)
+  sun.intensity = 2.4
+  sun.diffuse = new Color3(1, 0.98, 0.9)
+  const fill = new HemisphericLight('fill', new Vector3(0, 1, -0.4), scene)
+  fill.intensity = 0.8
+  fill.diffuse = new Color3(0.85, 0.95, 1)
+  fill.groundColor = new Color3(0.15, 0.35, 0.45)
+
+  scene.fogMode = Scene.FOGMODE_EXP2
+  scene.fogDensity = 0.022
+
+  // ---------- Bố cục màn hình ----------
+
+  let halfH = HALF_SHORT
+  let halfW = HALF_SHORT
+  let insetTop = 0
+  let insetBottom = 0
+  const aspect = () => engine.getRenderWidth() / Math.max(1, engine.getRenderHeight())
+  /** Đơn vị cảnh trên một px CSS, tại mặt phẳng cá bơi. */
+  const unitPerPx = () => (2 * halfH) / Math.max(1, host.clientHeight)
+  const floorY = () => -halfH * 0.86
+  const bounds = () => {
+    const m = 0.6
+    return {
+      minX: -halfW + m,
+      maxX: halfW - m,
+      minY: floorY() + 1.2 + insetBottom * unitPerPx(),
+      maxY: halfH - m - insetTop * unitPerPx(),
+    }
+  }
+
+  const backdrop = CreatePlane('backdrop', { size: 1 }, scene)
+  const BACK_Z = 90
+  backdrop.position.z = BACK_Z
+  backdrop.isPickable = false
+
+  function resize() {
+    engine.resize()
+    const a = aspect()
+    halfH = a < 1 ? HALF_SHORT / a : HALF_SHORT
+    halfW = halfH * a
+    camera.fov = 2 * Math.atan(halfH / CAM_D)
+    const k = (BACK_Z + CAM_D) / CAM_D
+    backdrop.scaling.set(halfW * 2 * k * 1.1, halfH * 2 * k * 1.1, 1)
+    bubbles.minEmitBox.set(-halfW * 2.5, floorY(), 0)
+    bubbles.maxEmitBox.set(halfW * 2.5, floorY(), 40)
+  }
+
+  /** Toạ độ màn hình (px CSS) của một điểm trong cảnh. */
+  const toScreen = (p: Vector3) => {
+    const w = host.clientWidth
+    const h = host.clientHeight
+    const s = Vector3.Project(p, Matrix.IdentityReadOnly, camera.getViewMatrix().multiply(camera.getProjectionMatrix()), camera.viewport.toGlobal(w, h))
+    return { x: s.x, y: s.y }
+  }
+  /** Điểm trên mặt phẳng cá bơi (z = 0) dưới một điểm màn hình (px CSS). */
+  const toPlane = (px: number, py: number) => {
+    const far = Vector3.Unproject(new Vector3(px, py, 1), host.clientWidth, host.clientHeight, Matrix.IdentityReadOnly, camera.getViewMatrix(), camera.getProjectionMatrix())
+    const dir = far.subtract(camera.position)
+    return camera.position.add(dir.scale(-camera.position.z / dir.z))
+  }
+
+  // ---------- Nền nước: màu theo màn, tia nắng ----------
+
+  const backTex = new DynamicTexture('backTex', { width: 64, height: 512 }, scene, false)
+  const backMat = new StandardMaterial('backMat', scene)
+  backMat.disableLighting = true
+  backMat.emissiveTexture = backTex
+  backMat.fogEnabled = false
+  backdrop.material = backMat
+
+  const paintBack = (stage: number) => {
+    const th = THEMES[stage]
+    const ctx = backTex.getContext() as unknown as CanvasRenderingContext2D
+    const g = ctx.createLinearGradient(0, 0, 0, 512)
+    // Giữa ảnh (chân trời, chỗ đáy cát xa tan vào sương) đúng màu sương; nửa dưới bị đáy cát che.
+    g.addColorStop(0, th.top)
+    g.addColorStop(0.5, th.mid)
+    g.addColorStop(1, th.mid)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 512)
+    backTex.update()
+    const fog = hex(th.mid)
+    scene.fogColor = fog
+    scene.clearColor = Color4.FromColor3(hex(th.deep))
+    fill.groundColor = hex(th.deep).scale(1.4)
+    for (const r of rays) (r.material as StandardMaterial).emissiveColor = hex(th.top)
+    for (const w of weeds) w.mat.diffuseColor = w.base.scale(stage === 3 ? 0.8 : 1)
+  }
+
+  // Tia nắng: dải sáng mờ chéo xuống, đung đưa nhẹ.
+  const rayTex = new DynamicTexture('rayTex', { width: 64, height: 256 }, scene, false)
+  {
+    const ctx = rayTex.getContext() as unknown as CanvasRenderingContext2D
+    ctx.clearRect(0, 0, 64, 256)
+    const gx = ctx.createLinearGradient(0, 0, 64, 0)
+    gx.addColorStop(0, 'rgba(255,255,255,0)')
+    gx.addColorStop(0.5, 'rgba(255,255,255,1)')
+    gx.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = gx
+    ctx.fillRect(0, 0, 64, 256)
+    ctx.globalCompositeOperation = 'destination-in'
+    const gy = ctx.createLinearGradient(0, 0, 0, 256)
+    gy.addColorStop(0, 'rgba(0,0,0,1)')
+    gy.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = gy
+    ctx.fillRect(0, 0, 64, 256)
+    rayTex.hasAlpha = true
+    rayTex.update()
+  }
+  const rays: Mesh[] = []
+  for (let i = 0; i < 6; i++) {
+    const r = CreatePlane(`ray${i}`, { width: rand(3, 6), height: 60 }, scene)
+    const m = new StandardMaterial(`rayMat${i}`, scene)
+    m.disableLighting = true
+    m.diffuseTexture = rayTex
+    m.opacityTexture = rayTex
+    m.alphaMode = Constants.ALPHA_ADD
+    m.alpha = 0.18
+    m.fogEnabled = false
+    m.backFaceCulling = false
+    r.material = m
+    r.isPickable = false
+    r.position.set(rand(-40, 40), 10, rand(25, 60))
+    r.rotation.z = rand(0.25, 0.4)
+    r.metadata = { phase: rand(0, 6), x: r.position.x }
+    rays.push(r)
+  }
+
+  // ---------- Đáy cát, đá, rong biển ----------
+
+  const ground = CreateGround('sand', { width: 600, height: 160, subdivisions: 1 }, scene)
+  ground.position.z = 60
+  ground.isPickable = false
+  const sand = new PBRMaterial('sandMat', scene)
+  const sandTex = (path: string, linear = false) => {
+    const t = new Texture(fileUrl(path), scene, { noMipmap: false, gammaSpace: !linear })
+    t.uScale = 60
+    t.vScale = 16
+    return t
+  }
+  sand.albedoTexture = sandTex('assets/sea/sand-color.jpg')
+  sand.bumpTexture = sandTex('assets/sea/sand-normal.jpg', true)
+  sand.metallicTexture = sandTex('assets/sea/sand-arm.jpg', true)
+  sand.useAmbientOcclusionFromMetallicTextureRed = true
+  sand.useRoughnessFromMetallicTextureGreen = true
+  sand.useMetallnessFromMetallicTextureBlue = true
+  sand.albedoColor = new Color3(1, 0.97, 0.88)
+  sand.environmentIntensity = 0.5
+  ground.material = sand
+
+  // Đặt đáy cát và mọi thứ trên đáy theo chiều cao màn hình (floorY), dời lại khi đổi cỡ màn hình.
+  const floorItems: { node: TransformNode; dy: number }[] = []
+  const placeFloor = () => {
+    ground.position.y = floorY()
+    for (const it of floorItems) it.node.position.y = floorY() + it.dy
+  }
+
+  registerBuiltInLoaders()
+  const loadModel = (path: string) => LoadAssetContainerAsync(fileUrl(path), scene, { pluginExtension: '.glb' })
+  // Cá của bé: cá hề của Quaternius đã tách hàm dưới (xương Jaw) để há miệng nuốt (xem public/assets/sea/LICENSE.txt).
+  const [fish1, fish2, rock1, rock2, rock3, clown] = await Promise.all([
+    ...['fish1', 'fish2', 'rock1', 'rock2', 'rock3'].map((f) => loadModel(`assets/quaternius/${f}.glb`)),
+    loadModel('assets/sea/clownfish-jaw.glb'),
+  ])
+  opts.onStage?.('scene')
+
+  // Đá rải trên đáy (xa gần khác nhau, sương nước làm mờ đá xa).
+  const rocks = [rock1, rock2, rock3]
+  for (let i = 0; i < 26; i++) {
+    const inst = rocks[i % 3].instantiateModelsToScene((n) => n, false)
+    const root = inst.rootNodes[0] as TransformNode
+    const z = rand(4, 70)
+    root.position.set(rand(-1, 1) * (12 + z * 0.9), 0, z)
+    root.rotation.y = rand(0, Math.PI * 2)
+    root.scaling.scaleInPlace(rand(1.2, 3.5))
+    for (const m of root.getChildMeshes(false)) m.isPickable = false
+    floorItems.push({ node: root, dy: -0.3 })
+  }
+
+  // Rong biển: dải lá dài, mảnh dần lên ngọn, đung đưa theo sóng.
+  type Weed = { mesh: Mesh; mat: StandardMaterial; base: Color3; x: number; z: number; h: number; w: number; phase: number; paths: Vector3[][] }
+  const weeds: Weed[] = []
+  const WEED_COLORS = ['#3f9b4a', '#2f7d3c', '#6aae3a', '#4f8f2a', '#b5643a', '#c0485a']
+  const SEG = 10
+  const weedPaths = (w: Weed, t: number) => {
+    const fy = floorY()
+    for (let k = 0; k <= SEG; k++) {
+      const f = k / SEG
+      const sway = Math.sin(t * 1.2 + w.phase + f * 2.2) * f * f * w.h * 0.18
+      const half = (w.w / 2) * (1 - f * 0.8)
+      w.paths[0][k].set(w.x + sway - half, fy + f * w.h, w.z)
+      w.paths[1][k].set(w.x + sway + half, fy + f * w.h, w.z)
+    }
+  }
+  for (let i = 0; i < 34; i++) {
+    const z = i < 8 ? rand(1.5, 4) : rand(4, 45)
+    const side = Math.random() < 0.5 ? -1 : 1
+    const x = i < 8 ? side * rand(0.45, 1) * (HALF_SHORT * 2.2) : rand(-1, 1) * (14 + z * 0.9)
+    const color = hex(WEED_COLORS[i % WEED_COLORS.length])
+    const w: Weed = {
+      mesh: null as unknown as Mesh,
+      mat: new StandardMaterial(`weedMat${i}`, scene),
+      base: color,
+      x,
+      z,
+      h: rand(3, 9),
+      w: rand(0.35, 0.8),
+      phase: rand(0, 6),
+      paths: [Array.from({ length: SEG + 1 }, () => new Vector3()), Array.from({ length: SEG + 1 }, () => new Vector3())],
+    }
+    weedPaths(w, 0)
+    w.mesh = CreateRibbon(`weed${i}`, { pathArray: w.paths, updatable: true, sideOrientation: 2 }, scene)
+    w.mat.diffuseColor = color
+    w.mat.specularColor = new Color3(0.1, 0.15, 0.1)
+    w.mat.emissiveColor = color.scale(0.25)
+    w.mat.backFaceCulling = false
+    w.mesh.material = w.mat
+    w.mesh.isPickable = false
+    weeds.push(w)
+  }
+
+  // ---------- Bọt nước ----------
+
+  const bubbleTex = new DynamicTexture('bubbleTex', { width: 64, height: 64 }, scene, false)
+  {
+    const ctx = bubbleTex.getContext() as unknown as CanvasRenderingContext2D
+    ctx.clearRect(0, 0, 64, 64)
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'
+    ctx.beginPath()
+    ctx.arc(32, 32, 26, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(255,255,255,0.95)'
+    ctx.beginPath()
+    ctx.arc(23, 22, 6, 0, Math.PI * 2)
+    ctx.fill()
+    bubbleTex.hasAlpha = true
+    bubbleTex.update()
+  }
+  const bubbles = new ParticleSystem('bubbles', 300, scene)
+  bubbles.particleTexture = bubbleTex
+  bubbles.emitter = Vector3.Zero()
+  bubbles.minEmitBox = new Vector3(-30, -8, 0)
+  bubbles.maxEmitBox = new Vector3(30, -8, 40)
+  bubbles.direction1 = new Vector3(-0.2, 1, 0)
+  bubbles.direction2 = new Vector3(0.2, 1, 0)
+  bubbles.minEmitPower = 1.2
+  bubbles.maxEmitPower = 2.4
+  bubbles.minLifeTime = 7
+  bubbles.maxLifeTime = 12
+  bubbles.minSize = 0.12
+  bubbles.maxSize = 0.4
+  bubbles.emitRate = 14
+  bubbles.color1 = new Color4(1, 1, 1, 0.8)
+  bubbles.color2 = new Color4(0.8, 0.95, 1, 0.6)
+  bubbles.colorDead = new Color4(1, 1, 1, 0)
+  bubbles.blendMode = ParticleSystem.BLENDMODE_STANDARD
+  bubbles.preWarmCycles = 200
+  bubbles.start()
+
+  // Bọt bung ra khi cá bé ăn được một con.
+  const burst = new ParticleSystem('burst', 80, scene)
+  burst.particleTexture = bubbleTex
+  burst.emitter = new Vector3()
+  burst.minEmitBox = new Vector3(-0.2, -0.2, 0)
+  burst.maxEmitBox = new Vector3(0.2, 0.2, 0)
+  burst.direction1 = new Vector3(-1.2, 0.6, -0.3)
+  burst.direction2 = new Vector3(1.2, 1.8, 0.3)
+  burst.minEmitPower = 1.5
+  burst.maxEmitPower = 3.5
+  burst.minLifeTime = 0.6
+  burst.maxLifeTime = 1.2
+  burst.minSize = 0.12
+  burst.maxSize = 0.35
+  burst.emitRate = 0
+  burst.gravity = new Vector3(0, 1.5, 0)
+  burst.color1 = new Color4(1, 1, 1, 1)
+  burst.color2 = new Color4(0.85, 1, 1, 0.9)
+  burst.colorDead = new Color4(1, 1, 1, 0)
+  burst.start()
+  // Vệt bọt nhỏ sau đuôi cá bé khi bơi nhanh.
+  const trail = new ParticleSystem('trail', 120, scene)
+  trail.particleTexture = bubbleTex
+  trail.emitter = new Vector3()
+  trail.minEmitBox = new Vector3(-0.15, -0.15, 0)
+  trail.maxEmitBox = new Vector3(0.15, 0.15, 0)
+  trail.direction1 = new Vector3(-0.3, 0.4, -0.1)
+  trail.direction2 = new Vector3(0.3, 1, 0.1)
+  trail.minEmitPower = 0.3
+  trail.maxEmitPower = 0.8
+  trail.minLifeTime = 0.6
+  trail.maxLifeTime = 1.3
+  trail.minSize = 0.08
+  trail.maxSize = 0.2
+  trail.emitRate = 0
+  trail.gravity = new Vector3(0, 1.2, 0)
+  trail.color1 = new Color4(1, 1, 1, 0.9)
+  trail.color2 = new Color4(0.85, 1, 1, 0.7)
+  trail.colorDead = new Color4(1, 1, 1, 0)
+  trail.start()
+
+  const popBubbles = (p: Vector3, count: number) => {
+    ;(burst.emitter as Vector3).copyFrom(p)
+    burst.manualEmitCount = count
+  }
+
+  resize()
+  placeFloor()
+  const ro = new ResizeObserver(() => {
+    resize()
+    placeFloor()
+  })
+  ro.observe(host)
+
+  // ---------- Cá ----------
+
+  /** Số trên lưng cá: vòng tròn trắng, viền màu, chữ số đậm. */
+  const paintBadge = (tex: DynamicTexture, n: number, mine: boolean) => {
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D
+    ctx.clearRect(0, 0, 128, 128)
+    ctx.beginPath()
+    ctx.arc(64, 64, 54, 0, Math.PI * 2)
+    ctx.fillStyle = mine ? '#ffd54f' : '#ffffff'
+    ctx.fill()
+    ctx.lineWidth = 9
+    ctx.strokeStyle = mine ? '#ff6f00' : '#1e3a5f'
+    ctx.stroke()
+    ctx.fillStyle = mine ? '#4e2600' : '#14233a'
+    ctx.font = `900 ${n >= 10 ? 62 : 76}px ${font}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(String(n), 64, 70)
+    tex.update()
+  }
+
+  /** Hướng mô hình: quay quanh trục y bao nhiêu thì đầu cá hướng sang phải (+x). Tính lúc nạp mô hình. */
+  const faceRight = new Map<AssetContainer, number>()
+
+  const makeFish = (container: AssetContainer, n: number, mine: boolean, hue: number): Fish => {
+    const root = new TransformNode('fish', scene)
+    const tilt = new TransformNode('fishTilt', scene)
+    tilt.parent = root
+    const turn = new TransformNode('fishTurn', scene)
+    turn.parent = tilt
+    const inst = container.instantiateModelsToScene((nm) => nm, true)
+    const model = inst.rootNodes[0] as TransformNode
+    model.parent = turn
+    model.computeWorldMatrix(true)
+    const { min, max } = model.getHierarchyBoundingVectors(true)
+    const ext = max.subtract(min)
+    // Cá dài 1 đơn vị (root.scaling là chiều dài thật), tâm cá ở gốc.
+    const s = 1 / Math.max(ext.x, ext.z)
+    model.scaling.scaleInPlace(s)
+    model.position.subtractInPlace(min.add(max).scale(0.5 * s))
+    if (!faceRight.has(container)) faceRight.set(container, ext.z > ext.x ? Math.PI / 2 : 0)
+    const meshes = model.getChildMeshes(false)
+    for (const m of meshes) {
+      m.isPickable = false
+      // Cá ở gần máy quay: không để sương nước làm bạc màu.
+      if (m.material) m.material.fogEnabled = false
+      if (hue && m.material instanceof PBRMaterial) {
+        const hsv = m.material.albedoColor.toGammaSpace().toHSV()
+        const c = Color3.FromHSV((hsv.r + hue * 360) % 360, Math.min(1, hsv.g * 1.1), hsv.b)
+        m.material.albedoColor = c.toLinearSpace()
+      }
+    }
+    const anim = inst.animationGroups[0] ?? null
+    // Hàm dưới do code điều khiển: bỏ phần chuyển động bơi giữ hàm ở tư thế ngậm.
+    const jaw = (model.getDescendants(false).find((nd) => nd.name === 'Jaw') as TransformNode | undefined) ?? null
+    if (jaw && anim) for (const ta of [...anim.targetedAnimations]) if (ta.target === jaw) anim.removeTargetedAnimation(ta.animation)
+    const jawRest = jaw ? (jaw.rotationQuaternion ?? Quaternion.FromEulerVector(jaw.rotation)).clone() : null
+    if (anim) {
+      anim.play(true)
+      anim.goToFrame(Math.random() * (anim.to - anim.from) + anim.from)
+    }
+
+    const badgeTex = new DynamicTexture('badgeTex', { width: 128, height: 128 }, scene, false)
+    badgeTex.hasAlpha = true
+    const badge = CreatePlane('badge', { size: 1 }, scene)
+    const bm = new StandardMaterial('badgeMat', scene)
+    bm.disableLighting = true
+    bm.emissiveTexture = badgeTex
+    bm.opacityTexture = badgeTex
+    bm.fogEnabled = false
+    badge.material = bm
+    badge.renderingGroupId = 1
+    badge.isPickable = false
+    paintBadge(badgeTex, n, mine)
+
+    const len = lenOf(n) * (mine ? PLAYER_SCALE : 1)
+    root.scaling.setAll(len)
+    const f: Fish = {
+      root,
+      tilt,
+      turn,
+      meshes,
+      anim,
+      badge,
+      badgeTex,
+      n,
+      len,
+      shownLen: len,
+      vel: new Vector3(),
+      dir: 1,
+      yaw: faceRight.get(container)!,
+      speed: 0,
+      baseY: 0,
+      phase: rand(0, 6),
+      eaten: 0,
+      from: new Vector3(),
+      tumble: 0,
+      swim: rand(0, 6),
+      jaw,
+      jawRest,
+      mouth: 0,
+      alive: true,
+    }
+    turn.rotation.y = f.yaw
+    return f
+  }
+
+  const disposeFish = (f: Fish) => {
+    f.alive = false
+    f.anim?.dispose()
+    f.root.dispose(false, true)
+    f.badge.dispose(false, true)
+  }
+
+  /** Đặt số trên lưng cá theo vị trí, cỡ cá. Số luôn đủ to để bé đọc. */
+  const placeBadge = (f: Fish) => {
+    const size = Math.max(1.25, f.shownLen * 0.42)
+    f.badge.scaling.setAll(size)
+    f.badge.position.set(f.root.position.x, f.root.position.y + f.shownLen * 0.28 + size * 0.45, -0.5)
+  }
+
+  /** Góc quay quanh trục y để cá nhìn 3/4 về phía máy quay, đầu hướng sang phải (dir 1) hoặc trái (dir -1). */
+  const yawFor = (faceR: number, dir: 1 | -1) => (dir > 0 ? faceR - YAW_3Q : faceR + Math.PI + YAW_3Q)
+
+  /** Vẫy mình khi bơi: thân lắc qua lại, nhún lên xuống nhẹ, chuyển động vẫy đuôi nhanh theo tốc độ. `speed01`: 0…1. */
+  const swimWiggle = (f: Fish, speed01: number, dt: number) => {
+    f.swim += dt * (5 + speed01 * 9)
+    f.turn.rotation.y = f.yaw + Math.sin(f.swim) * (0.07 + speed01 * 0.12)
+    f.tilt.position.y = Math.sin(f.swim * 0.5) * 0.025
+    if (f.anim) f.anim.speedRatio = 0.7 + speed01 * 2.8
+  }
+
+  /** Quay đầu cá theo hướng bơi (dir), nghiêng theo vận tốc dọc. */
+  const steer = (f: Fish, faceR: number, dt: number) => {
+    const target = yawFor(faceR, f.dir)
+    f.yaw += (target - f.yaw) * (1 - Math.exp(-dt * 9))
+    const sp = Math.max(0.5, Math.abs(f.vel.x))
+    const ang = Math.max(-0.6, Math.min(0.6, Math.atan2(f.vel.y, sp)))
+    f.tilt.rotation.z += (-ang * f.dir - f.tilt.rotation.z) * (1 - Math.exp(-dt * 6))
+  }
+
+  /** Há / ngậm hàm dưới theo f.mouth. */
+  const setJaw = (f: Fish) => {
+    if (!f.jaw || !f.jawRest) return
+    f.jaw.rotationQuaternion = f.jawRest.multiply(Quaternion.RotationAxis(Vector3.Right(), f.mouth * JAW_OPEN))
+  }
+
+  /** Vị trí miệng cá (trong cảnh). */
+  const mouthOf = (f: Fish) => new Vector3(f.root.position.x + f.dir * f.shownLen * 0.5 * Math.cos(YAW_3Q), f.root.position.y - f.shownLen * 0.02, -f.shownLen * 0.5 * Math.sin(YAW_3Q))
+
+  // ---------- Chữ so sánh nổi lên (ví dụ "5 > 3") ----------
+
+  const labels: Label[] = []
+  const showLabel = (text: string, good: boolean, at: Vector3) => {
+    const tex = new DynamicTexture('labelTex', { width: 256, height: 128 }, scene, false)
+    tex.hasAlpha = true
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D
+    ctx.clearRect(0, 0, 256, 128)
+    ctx.fillStyle = good ? '#2e7d32' : '#e65100'
+    ctx.beginPath()
+    ctx.roundRect(8, 14, 240, 100, 50)
+    ctx.fill()
+    ctx.lineWidth = 7
+    ctx.strokeStyle = '#ffffff'
+    ctx.stroke()
+    ctx.fillStyle = '#fff'
+    ctx.font = `900 70px ${font}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(text, 128, 68)
+    tex.update()
+    const mesh = CreatePlane('label', { width: 3.2, height: 1.6 }, scene)
+    const m = new StandardMaterial('labelMat', scene)
+    m.disableLighting = true
+    m.emissiveTexture = tex
+    m.opacityTexture = tex
+    m.fogEnabled = false
+    mesh.material = m
+    mesh.renderingGroupId = 1
+    mesh.isPickable = false
+    const b = bounds()
+    mesh.position.set(Math.max(b.minX + 1.6, Math.min(b.maxX - 1.6, at.x)), Math.min(b.maxY - 0.8, at.y), -1)
+    labels.push({ mesh, tex, life: 0 })
+  }
+
+  // ---------- Trạng thái màn chơi ----------
+
+  let stage = 0
+  let eaten = 0
+  let cleared = false
+  let clearTime = 0
+  let invuln = 0
+  let gulp = 0
+  /** Còn bao lâu nữa thì hết ngậm miệng sau khi nuốt (giây). */
+  let chomp = 0
+  let forceMouth: number | null = null
+  let spawnTimer = 0
+  let time = 0
+  const npcs: Fish[] = []
+  let player = makeFish(clown, START[0], true, 0)
+  const target = new Vector3(0, 0, 0)
+
+  const targetCount = () => Math.round(Math.max(6, Math.min(10, (halfW * halfH) / 14)))
+
+  const spawn = (initial = false) => {
+    const p = player.n
+    const edible = npcs.filter((f) => f.alive && f.eaten === 0 && f.n < p).length
+    const small = edible < 3 || Math.random() < 0.55
+    let n: number
+    if (small) n = randInt(Math.max(1, p - 4), p - 1)
+    else n = Math.random() < 0.22 ? p : randInt(p + 1, Math.min(10, p + 4))
+    const model = Math.random() < 0.5 ? fish1 : fish2
+    const f = makeFish(model, n, false, HUE_SHIFTS[randInt(0, HUE_SHIFTS.length - 1)])
+    const b = bounds()
+    f.dir = Math.random() < 0.5 ? 1 : -1
+    // Không sinh ra sát cá bé.
+    let y = rand(b.minY + 0.5, b.maxY - 0.5)
+    if (Math.abs(y - player.root.position.y) < 2.5 && !small) y = y > player.root.position.y ? Math.min(b.maxY - 0.5, y + 3) : Math.max(b.minY + 0.5, y - 3)
+    const x = initial ? rand(b.minX + 2, b.maxX - 2) : f.dir > 0 ? -halfW - f.len : halfW + f.len
+    if (initial && Math.abs(x - player.root.position.x) < 4 && Math.abs(y - player.root.position.y) < 3) {
+      disposeFish(f)
+      return
+    }
+    f.root.position.set(x, y, 0)
+    f.baseY = y
+    f.speed = rand(1.7, 2.9) * (1.15 - n * 0.04)
+    f.vel.set(f.dir * f.speed, 0, 0)
+    f.yaw = yawFor(faceRight.get(model)!, f.dir)
+    f.turn.rotation.y = f.yaw
+    placeBadge(f)
+    npcs.push(f)
+  }
+
+  const startStage = (s: number) => {
+    stage = s
+    eaten = 0
+    cleared = false
+    invuln = 0
+    for (const f of npcs) disposeFish(f)
+    npcs.length = 0
+    for (const l of labels) {
+      l.mesh.dispose(false, true)
+      l.tex.dispose()
+    }
+    labels.length = 0
+    disposeFish(player)
+    player = makeFish(clown, START[s], true, 0)
+    player.root.position.set(0, 0, 0)
+    player.root.scaling.setAll(player.len * 0.2)
+    player.shownLen = player.len * 0.2
+    target.set(0, 0, 0)
+    paintBack(s)
+    for (let i = 0; i < targetCount() - 1; i++) spawn(true)
+    spawnTimer = 1
+    onEvent({ type: 'number', n: player.n })
+    onEvent({ type: 'progress', eaten: 0, need: NEED })
+  }
+
+  /** Con cá bay tới miệng: ngậm miệng nuốt, má phồng, bọt bung ra. */
+  const swallow = () => {
+    gulp = 1
+    chomp = 0.22
+    sfxPop()
+    popBubbles(mouthOf(player), 18)
+  }
+
+  const eat = (f: Fish) => {
+    f.eaten = 0.0001
+    f.from.copyFrom(f.root.position)
+    f.tumble = (Math.random() < 0.5 ? -1 : 1) * rand(8, 14)
+    eaten++
+    showLabel(`${player.n} > ${f.n}`, true, new Vector3(player.root.position.x, player.root.position.y + player.len * 0.5 + 2, 0))
+    onEvent({ type: 'progress', eaten, need: NEED })
+    if (eaten >= NEED) {
+      cleared = true
+      clearTime = 0
+      sfxChime()
+      onEvent({ type: 'stageClear', stage })
+    } else if (eaten % GROW_EVERY === 0) {
+      player.n += 1
+      player.len = lenOf(player.n) * PLAYER_SCALE
+      paintBadge(player.badgeTex, player.n, true)
+      window.setTimeout(() => sfxPowerUp(), 250)
+      onEvent({ type: 'number', n: player.n })
+    }
+  }
+
+  const bump = (f: Fish) => {
+    invuln = 1.3
+    sfxBump()
+    const away = player.root.position.subtract(f.root.position)
+    away.z = 0
+    if (away.lengthSquared() < 1e-4) away.set(-f.dir, 0.3, 0)
+    away.normalize()
+    player.vel.copyFrom(away.scale(13))
+    target.copyFrom(player.root.position.add(away.scale(3)))
+    const sign = player.n === f.n ? '=' : '<'
+    showLabel(`${player.n} ${sign} ${f.n}`, false, new Vector3(f.root.position.x, f.root.position.y + f.len * 0.5 + 2, 0))
+  }
+
+  // ---------- Điều khiển ----------
+
+  let dragging = false
+  const setTarget = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect()
+    const p = toPlane(e.clientX - r.left, e.clientY - r.top)
+    target.set(p.x, p.y, 0)
+  }
+  const onDown = (e: PointerEvent) => {
+    dragging = true
+    canvas.setPointerCapture?.(e.pointerId)
+    setTarget(e)
+  }
+  const onMove = (e: PointerEvent) => {
+    if (dragging || e.pointerType === 'mouse') setTarget(e)
+  }
+  const onUp = () => {
+    dragging = false
+  }
+  const keys = new Set<string>()
+  const onKey = (e: KeyboardEvent) => {
+    if (!e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    if (e.type === 'keydown') keys.add(e.key)
+    else keys.delete(e.key)
+  }
+  canvas.addEventListener('pointerdown', onDown)
+  canvas.addEventListener('pointermove', onMove)
+  canvas.addEventListener('pointerup', onUp)
+  canvas.addEventListener('pointercancel', onUp)
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('keyup', onKey)
+
+  // ---------- Mỗi khung hình ----------
+
+  const update = (dt: number) => {
+    time += dt
+    const b = bounds()
+
+    // Rong biển, tia nắng.
+    for (const w of weeds) {
+      weedPaths(w, time)
+      CreateRibbon(w.mesh.name, { pathArray: w.paths, instance: w.mesh })
+    }
+    for (const r of rays) {
+      const md = r.metadata as { phase: number; x: number }
+      r.position.x = md.x + Math.sin(time * 0.15 + md.phase) * 3
+      ;(r.material as StandardMaterial).alpha = 0.1 + 0.08 * Math.sin(time * 0.5 + md.phase)
+    }
+
+    // Cá của bé.
+    const p = player
+    if (keys.size) {
+      const kx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
+      const ky = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)
+      target.set(p.root.position.x + kx * 3, p.root.position.y + ky * 3, 0)
+    }
+    if (cleared) {
+      clearTime += dt
+      target.set(0, (b.minY + b.maxY) / 2, 0)
+    }
+    target.x = Math.max(b.minX, Math.min(b.maxX, target.x))
+    target.y = Math.max(b.minY, Math.min(b.maxY, target.y))
+    const to = target.subtract(p.root.position)
+    const dist = to.length()
+    const want = dist > 0.05 ? to.scale(Math.min(MAX_SPEED, dist * 3.2) / dist) : Vector3.Zero()
+    const k = 1 - Math.exp(-dt * (invuln > 0.9 ? 1.5 : 6))
+    p.vel.addInPlace(want.subtract(p.vel).scale(k))
+    p.root.position.addInPlace(p.vel.scale(dt))
+    p.root.position.x = Math.max(b.minX, Math.min(b.maxX, p.root.position.x))
+    p.root.position.y = Math.max(b.minY, Math.min(b.maxY, p.root.position.y))
+    if (p.vel.x > 0.4) p.dir = 1
+    else if (p.vel.x < -0.4) p.dir = -1
+    steer(p, faceRight.get(clown)!, dt)
+    // Lớn dần tới cỡ mới, phồng nhẹ khi vừa nuốt.
+    p.shownLen += (p.len - p.shownLen) * (1 - Math.exp(-dt * 4))
+    gulp = Math.max(0, gulp - dt * 4)
+    const spin = cleared ? Math.min(1, clearTime / 1.2) : 0
+    p.root.scaling.setAll(p.shownLen * (1 + Math.sin(gulp * Math.PI) * 0.18 + spin * 0.35))
+    if (cleared) p.turn.rotation.y = p.yaw + spin * Math.PI * 4
+    const speed01 = Math.min(1, p.vel.length() / MAX_SPEED)
+    if (!cleared) swimWiggle(p, speed01, dt)
+    // Vệt bọt sau đuôi khi bơi nhanh.
+    trail.emitter = new Vector3(p.root.position.x - p.dir * p.shownLen * 0.5, p.root.position.y, 0)
+    trail.emitRate = speed01 > 0.3 ? 40 * speed01 : 0
+    // Há miệng khi có con ăn được ở ngay trước mặt hoặc đang bay vào miệng; ngậm lại một chút lúc nuốt.
+    chomp = Math.max(0, chomp - dt)
+    let wantOpen = npcs.some((f) => f.alive && f.eaten > 0)
+    if (!wantOpen && !cleared) {
+      const m = mouthOf(p)
+      for (const f of npcs) {
+        if (!f.alive || f.eaten > 0 || f.n >= p.n) continue
+        const dx = f.root.position.x - m.x
+        if (dx * p.dir > -f.len * 0.6 && Math.hypot(dx, f.root.position.y - m.y) < p.shownLen * 1.3 + f.len * 0.6) {
+          wantOpen = true
+          break
+        }
+      }
+    }
+    const mouthTarget = forceMouth !== null ? forceMouth : chomp > 0 ? 0 : wantOpen ? 1 : 0.08 + 0.06 * Math.sin(time * 2.5)
+    p.mouth += (mouthTarget - p.mouth) * (1 - Math.exp(-dt * (chomp > 0 ? 30 : 12)))
+    setJaw(p)
+    invuln = Math.max(0, invuln - dt)
+    const blink = invuln > 0 && Math.floor(invuln * 10) % 2 === 0
+    for (const m of p.meshes) m.visibility = blink ? 0.35 : 1
+    placeBadge(p)
+
+    // Cá khác.
+    const chase = CHASE[stage]
+    for (const f of npcs) {
+      if (!f.alive) continue
+      if (f.eaten > 0) {
+        // Bay theo đường cong vào miệng cá bé, vừa bay vừa lộn vòng, nhỏ dần; tới miệng thì cá bé ngậm lại nuốt.
+        f.eaten += dt / FLY_TIME
+        const t = Math.min(1, f.eaten)
+        const e = t * t * (3 - 2 * t)
+        const to = mouthOf(p)
+        const mid = f.from.add(to).scale(0.5)
+        mid.y += 1 + Vector3.Distance(f.from, to) * 0.35
+        const a = (1 - e) * (1 - e)
+        const b = 2 * e * (1 - e)
+        const c = e * e
+        f.root.position.set(f.from.x * a + mid.x * b + to.x * c, f.from.y * a + mid.y * b + to.y * c, f.from.z * a + mid.z * b + to.z * c)
+        f.tilt.rotation.z += f.tumble * dt
+        f.root.scaling.setAll(f.len * Math.max(0.05, 1 - 0.9 * Math.pow(t, 1.4)))
+        if (f.anim) f.anim.speedRatio = 4
+        f.badge.visibility = Math.max(0, 1 - t * 2.5)
+        placeBadge(f)
+        if (t >= 1) {
+          disposeFish(f)
+          swallow()
+        }
+        continue
+      }
+      let vy = 0
+      if (cleared) {
+        // Qua màn: cả đàn bơi nhanh ra khỏi màn hình.
+        f.speed = Math.min(9, f.speed + dt * 6)
+      } else if (chase > 0 && f.n >= p.n && invuln === 0) {
+        const dx = p.root.position.x - f.root.position.x
+        const dy = p.root.position.y - f.root.position.y
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 5 && Math.sign(dx) === f.dir) {
+          f.baseY += Math.sign(dy) * Math.min(Math.abs(dy), dt * chase * 1.4)
+          vy = Math.sign(dy) * chase
+        }
+      }
+      f.baseY = Math.max(b.minY, Math.min(b.maxY, f.baseY))
+      const y = f.baseY + Math.sin(time * 0.9 + f.phase) * 0.5
+      const prevY = f.root.position.y
+      f.root.position.x += f.dir * f.speed * dt
+      f.root.position.y = y
+      f.vel.set(f.dir * f.speed, dt > 0 ? (y - prevY) / dt + vy : 0, 0)
+      swimWiggle(f, Math.min(1, f.speed / 5), dt)
+      f.tilt.rotation.z = -Math.max(-0.4, Math.min(0.4, Math.atan2(f.vel.y, f.speed))) * f.dir
+      placeBadge(f)
+      if ((f.dir > 0 && f.root.position.x > halfW + f.len + 1) || (f.dir < 0 && f.root.position.x < -halfW - f.len - 1)) {
+        disposeFish(f)
+        continue
+      }
+      // Chạm cá bé.
+      if (!cleared) {
+        const d = Vector3.Distance(f.root.position, p.root.position)
+        if (d < (f.len + p.shownLen) * 0.3) {
+          if (f.n < p.n) eat(f)
+          else if (invuln === 0) bump(f)
+        }
+      }
+    }
+    for (let i = npcs.length - 1; i >= 0; i--) if (!npcs[i].alive) npcs.splice(i, 1)
+
+    // Sinh thêm cá.
+    if (!cleared) {
+      spawnTimer -= dt
+      if (spawnTimer <= 0 && npcs.length < targetCount()) {
+        spawn()
+        spawnTimer = rand(0.6, 1.3)
+      }
+    }
+
+    // Chữ so sánh nổi lên rồi mờ dần.
+    for (let i = labels.length - 1; i >= 0; i--) {
+      const l = labels[i]
+      l.life += dt
+      l.mesh.position.y += dt * 0.8
+      const s = l.life < 0.2 ? l.life / 0.2 : 1
+      l.mesh.scaling.setAll(0.6 + 0.4 * s)
+      l.mesh.visibility = l.life > 1.2 ? Math.max(0, 1 - (l.life - 1.2) / 0.4) : 1
+      if (l.life > 1.6) {
+        l.mesh.dispose(false, true)
+        l.tex.dispose()
+        labels.splice(i, 1)
+      }
+    }
+  }
+
+  scene.onBeforeRenderObservable.add(() => update(Math.min(0.05, engine.getDeltaTime() / 1000)))
+  engine.runRenderLoop(() => scene.render())
+  paintBack(0)
+  await scene.whenReadyAsync()
+
+  return {
+    startStage,
+    setInsets(top, bottom) {
+      insetTop = top
+      insetBottom = bottom
+    },
+    destroy() {
+      ro.disconnect()
+      canvas.removeEventListener('pointerdown', onDown)
+      canvas.removeEventListener('pointermove', onMove)
+      canvas.removeEventListener('pointerup', onUp)
+      canvas.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKey)
+      engine.stopRenderLoop()
+      scene.dispose()
+      engine.dispose()
+      canvas.remove()
+    },
+    debugMouth(open) {
+      forceMouth = open
+    },
+    debugState() {
+      const s = toScreen(player.root.position)
+      return {
+        player: { x: s.x, y: s.y, n: player.n, },
+        fish: npcs.filter((f) => f.alive && f.eaten === 0).map((f) => ({ ...toScreen(f.root.position), n: f.n, dir: f.dir })),
+      }
+    },
+  }
+}

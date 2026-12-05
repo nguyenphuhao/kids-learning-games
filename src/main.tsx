@@ -1,5 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// Design system Playnika (màu, chữ, nút…), trước mọi CSS khác.
+import './styles/tokens.css'
 import './index.css'
 // Kính mờ dùng chung và khung màn chơi toàn màn hình (xem AGENTS.md).
 import './games/shared/glass.css'
@@ -31,6 +33,9 @@ if (location.hash === '#demo-r3f') {
 } else if (location.hash === '#demo-playcanvas') {
   // /#demo-playcanvas: màn demo PlayCanvas (thị trấn đồ chơi, lái xe); cũng có trên bản build, không có trong danh sách trò.
   import('./demos/playcanvas/PlayCanvasDemo').then(({ PlayCanvasDemo }) => root.render(<PlayCanvasDemo />))
+} else if (location.hash === '#design-system') {
+  // /#design-system: xem trước design system (màu, chữ, nút, thẻ); cũng có trên bản build, không có link từ app.
+  import('./styles/DesignSystemPreview').then(({ DesignSystemPreview }) => root.render(<DesignSystemPreview />))
 } else if (import.meta.env.DEV && location.hash === '#glyphs') {
   // Bản dev: /#glyphs xem trước nét viết của mọi chữ và số.
   import('./games/writing/GlyphPreview').then(({ GlyphPreview }) => root.render(<GlyphPreview />))
