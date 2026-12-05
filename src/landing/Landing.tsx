@@ -20,7 +20,17 @@ function inApp(go: () => void) {
   }
 }
 
-export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame: (id: GameId) => void }) {
+export function Landing({
+  onPlay,
+  onOpenGame,
+  onIdeas,
+  onDonate,
+}: {
+  onPlay: () => void
+  onOpenGame: (id: GameId) => void
+  onIdeas: () => void
+  onDonate: () => void
+}) {
   const { lang, t } = useLanguage()
   const l = t.landing
   return (
@@ -32,6 +42,12 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
         <nav className="ld-links">
           <a href="#games">{l.navGames}</a>
           <a href="#parents">{l.navParents}</a>
+          <a href="/ideas" onClick={inApp(onIdeas)}>
+            {t.ideas.nav}
+          </a>
+          <a href="/ung-ho" onClick={inApp(onDonate)}>
+            {l.navDonate}
+          </a>
         </nav>
         <div className="ld-nav-actions">
           <LanguageToggle />
@@ -98,6 +114,24 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
               </div>
             ))}
           </div>
+          <div className="pn-card ld-ideas">
+            <div>
+              <h2>{t.ideas.ctaTitle}</h2>
+              <p>{t.ideas.ctaText}</p>
+            </div>
+            <a href="/ideas" className="pn-btn pn-btn-secondary" onClick={inApp(onIdeas)}>
+              {t.ideas.nav}
+            </a>
+          </div>
+          <div className="pn-card ld-donate">
+            <div>
+              <h2>{l.donateTitle}</h2>
+              <p>{l.donateText}</p>
+            </div>
+            <a href="/ung-ho" className="pn-btn pn-btn-sun pn-btn-lg ld-donate-btn" onClick={inApp(onDonate)}>
+              {l.donateButton}
+            </a>
+          </div>
         </section>
 
         <section className="ld-cta">
@@ -110,6 +144,9 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
 
       <footer className="ld-footer">
         <Wordmark />
+        <a href="/ung-ho" onClick={inApp(onDonate)}>
+          {l.navDonate}
+        </a>
         <span>© {YEAR} Playnika · playnika.com</span>
       </footer>
     </div>

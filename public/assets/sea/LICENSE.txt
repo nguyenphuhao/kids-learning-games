@@ -2,6 +2,9 @@
 - coast_sand_01 (https://polyhaven.com/a/coast_sand_01), bản 1k, thu nhỏ còn 512x512 và nén JPEG:
   sand-color.jpg (Diffuse), sand-normal.jpg (nor_gl), sand-arm.jpg (arm: che sáng, độ nhám, kim loại).
 
-Mô hình cá hề clownfish.glb: tự dựng cho trò "Cá lớn cá bé" bằng script Blender scripts/blender/clownfish.py (thân, vây, mắt từ lưới chia mịn;
+Mô hình cá hề clownfish.glb: tự dựng cho trò "Cá lớn cá bé" bằng script Blender scripts/blender/fish.py (thân, vây, mắt từ lưới chia mịn;
 sọc trắng viền đen; khung xương Body, Face, Jaw, Tail1, Tail2, PecL, PecR; hoạt cảnh "Swim"). Không lấy từ
 nguồn ngoài.
+
+Mô hình cá khác fish-tall.glb (thân cao tròn, sọc đen qua mắt) và fish-plump.glb (thân tròn dài, bụng trắng): tự dựng
+bằng cùng script (loại tall, plump), không lấy từ nguồn ngoài. Trò đổi sắc độ màu lúc chạy để đàn cá nhiều màu.

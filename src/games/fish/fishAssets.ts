@@ -1,4 +1,4 @@
-// Tải trước tài nguyên của trò Cá lớn cá bé (2 mô hình cá, cá hề của bé, 3 hòn đá, ảnh cát, ánh sáng trời) song song với code
+// Tải trước tài nguyên của trò Cá lớn cá bé (cá hề của bé, 2 dáng cá khác, 3 hòn đá, ảnh cát, ánh sáng trời) song song với code
 // Babylon.js, đếm số byte để màn hình tải hiện thanh tiến độ và số MB. Mỗi file giữ dưới dạng blob URL, cảnh 3D đọc
 // thẳng từ đó (không tải lại). Huỷ được khi tải treo để lần thử lại tải từ đầu. File nhỏ, không import Babylon.js.
 
@@ -6,8 +6,8 @@ const BASE = import.meta.env.BASE_URL
 
 /** Cỡ file (byte), dùng khi máy chủ gửi file nén nên không biết trước cỡ thật. */
 const SIZES: Record<string, number> = {
-  'assets/quaternius/fish1.glb': 137_272,
-  'assets/quaternius/fish2.glb': 123_936,
+  'assets/sea/fish-tall.glb': 185_524,
+  'assets/sea/fish-plump.glb': 171_684,
   'assets/sea/clownfish.glb': 401_436,
   'assets/quaternius/rock1.glb': 3_956,
   'assets/quaternius/rock2.glb': 3_956,

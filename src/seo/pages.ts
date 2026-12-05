@@ -70,8 +70,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Aim and shoot colored eggs in 3D: match three or more of the same color to crack them and free the chicks. Score points and beat your record.',
   },
   fish: {
-    vi: 'Bé lái cá bơi dưới biển 3D, chỉ ăn được cá mang số nhỏ hơn số của mình để lớn dần, tránh cá số lớn hơn: vừa chơi vừa tập so sánh số qua 5 màn.',
-    en: 'Steer a fish through a 3D sea and only eat fish with smaller numbers than yours to grow, dodging bigger numbers: practice comparing numbers over 5 stages.',
+    vi: 'Bé lái cá bơi dưới biển 3D, ăn cá mang số nhỏ hơn hoặc bằng số của mình để lớn dần, tránh cá số lớn hơn kẻo bị ăn: vừa chơi vừa tập so sánh số qua 5 màn.',
+    en: 'Steer a fish through a 3D sea and eat fish with numbers smaller than or equal to yours to grow, and dodge bigger numbers or get eaten: practice comparing numbers over 5 stages.',
   },
   basketball: {
     vi: 'Bé kéo như ná thun để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',
@@ -145,18 +145,27 @@ export function gameDescription(id: GameId, lang: Lang): string {
   return GAME_DESCRIPTIONS[id][lang]
 }
 
-/** null: landing page (/). { kind: 'play' }: danh sách trò (/play). */
-export type Page = { kind: 'play' } | { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
+/** null: landing page (/). { kind: 'play' }: danh sách trò (/play). { kind: 'ideas' }: góp ý tưởng (/ideas). { kind: 'donate' }: trang ủng hộ (/ung-ho). */
+const IDEAS_DESCRIPTION: Record<Lang, string> = {
+  vi: 'Phụ huynh gửi ý tưởng trò chơi học tập cho bé 2–5 tuổi để Playnika làm thành trò mới.',
+  en: 'Parents share learning game ideas for kids aged 2–5 so Playnika can turn them into new games.',
+}
+
+export type Page = { kind: 'play' } | { kind: 'ideas' } | { kind: 'donate' } | { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
 
 export function pagePath(page: Page): string {
   if (!page) return '/'
   if (page.kind === 'play') return '/play'
+  if (page.kind === 'ideas') return '/ideas'
+  if (page.kind === 'donate') return '/ung-ho'
   return page.kind === 'game' ? `/games/${page.id}` : `/stories/${page.id}`
 }
 
 /** Đọc trang từ đường dẫn; đường dẫn lạ thì về landing page. */
 export function pageFromPath(path: string): Page {
   if (/^\/play\/?$/.test(path)) return { kind: 'play' }
+  if (/^\/ideas\/?$/.test(path)) return { kind: 'ideas' }
+  if (/^\/ung-ho\/?$/.test(path)) return { kind: 'donate' }
   const m = /^\/(games|stories)\/([\w-]+)\/?$/.exec(path)
   if (!m) return null
   if (m[1] === 'games') {
@@ -175,6 +184,8 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
   if (!page) return { title: SITE_NAMES[lang], description: SITE_DESCRIPTION }
   const app = strings[lang].appTitle
   if (page.kind === 'play') return { title: `${strings[lang].tabs.games} · ${app}`, description: `${PLAY_DESCRIPTION[lang]} ${SUFFIX[lang]}` }
+  if (page.kind === 'ideas') return { title: `${strings[lang].ideas.title} · ${app}`, description: IDEAS_DESCRIPTION[lang] }
+  if (page.kind === 'donate') return { title: `${strings[lang].donate.title} · ${app}`, description: strings[lang].donate.paragraphs[0] }
   if (page.kind === 'game') {
     return {
       title: `${strings[lang].games[page.id]} · ${app}`,
@@ -191,5 +202,5 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
 
 /** Mọi trang có link riêng (dùng để tạo HTML và sitemap lúc build). */
 export function allPages(): Page[] {
-  return [null, { kind: 'play' }, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
+  return [null, { kind: 'play' }, { kind: 'ideas' }, { kind: 'donate' }, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
 }

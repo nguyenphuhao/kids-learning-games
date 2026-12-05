@@ -1,0 +1,155 @@
+/* Trang ủng hộ (src/landing/Donate.tsx). Dùng chung khung .ld của landing page và biến của tokens.css. */
+
+.dn {
+  max-width: 1000px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+  align-items: start;
+  gap: var(--pn-space-7);
+  padding: var(--pn-space-8) var(--pn-space-5);
+}
+
+.dn-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-4);
+}
+
+.dn-copy h1 {
+  font-size: var(--pn-text-h1);
+}
+
+.dn-copy h2 {
+  margin-top: var(--pn-space-4);
+  font-size: var(--pn-text-h3);
+}
+
+.dn-copy p {
+  color: var(--pn-slate);
+}
+
+.dn-steps {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-2);
+  color: var(--pn-slate);
+}
+
+.dn-thanks {
+  margin-top: var(--pn-space-3);
+  color: var(--pn-night) !important;
+  font-weight: 700;
+}
+
+.dn-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--pn-space-4);
+  padding: var(--pn-space-5);
+  background: var(--pn-white);
+}
+
+/* Nền trắng quanh mã QR để có lề trống, máy quét dễ đọc. */
+.dn-qr {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: var(--pn-space-3);
+  background: var(--pn-white);
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-radius-md);
+  box-sizing: border-box;
+}
+
+.dn-info {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-2);
+  font-size: var(--pn-text-small);
+}
+
+.dn-info div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--pn-space-3);
+}
+
+.dn-info dt {
+  color: var(--pn-slate);
+}
+
+.dn-info dd {
+  margin: 0;
+  color: var(--pn-night);
+  font-weight: 700;
+  text-align: right;
+}
+
+.dn-account {
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+}
+
+.dn-account span {
+  user-select: all;
+  word-break: break-all;
+}
+
+.dn-copy-btn {
+  min-height: 36px;
+  padding: 0 var(--pn-space-3);
+  font-size: var(--pn-text-small);
+}
+
+.dn-save {
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .dn {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--pn-space-6);
+    padding: var(--pn-space-6) var(--pn-space-5);
+  }
+
+  .dn-card {
+    max-width: 380px;
+    width: 100%;
+    margin: 0 auto;
+  }
+}
+
+/* Số tài khoản dài: nhãn ở trên, số và nút Chép ở dưới, số không xuống dòng. */
+.dn-info div.dn-account-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--pn-space-1);
+}
+
+.dn-account-row .dn-account {
+  justify-content: space-between;
+  text-align: left;
+}
+
+.dn-account-row .dn-account span {
+  word-break: normal;
+  white-space: nowrap;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+
+/* Câu "Không ủng hộ cũng không sao": nền Trời nhạt cho phụ huynh thấy rõ, chữ Đêm. */
+.dn-copy p.dn-free {
+  padding: var(--pn-space-3) var(--pn-space-4);
+  border-radius: var(--pn-radius-md);
+  background: var(--pn-sky-soft);
+  color: var(--pn-night);
+  font-weight: 700;
+}
