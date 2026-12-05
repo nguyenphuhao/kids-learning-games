@@ -326,3 +326,12 @@ html:has(.ld) {
 .ld-footer .pn-wordmark {
   font-size: 1.25rem;
 }
+
+.ld-footer a {
+  color: var(--pn-slate);
+  font-weight: 700;
+}
+
+.ld-footer a:hover {
+  color: var(--pn-sky);
+}

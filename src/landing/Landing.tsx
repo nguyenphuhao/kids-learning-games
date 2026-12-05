@@ -20,7 +20,15 @@ function inApp(go: () => void) {
   }
 }
 
-export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame: (id: GameId) => void }) {
+export function Landing({
+  onPlay,
+  onOpenGame,
+  onDonate,
+}: {
+  onPlay: () => void
+  onOpenGame: (id: GameId) => void
+  onDonate: () => void
+}) {
   const { lang, t } = useLanguage()
   const l = t.landing
   return (
@@ -32,6 +40,9 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
         <nav className="ld-links">
           <a href="#games">{l.navGames}</a>
           <a href="#parents">{l.navParents}</a>
+          <a href="/ung-ho" onClick={inApp(onDonate)}>
+            {l.navDonate}
+          </a>
         </nav>
         <div className="ld-nav-actions">
           <LanguageToggle />
@@ -110,6 +121,9 @@ export function Landing({ onPlay, onOpenGame }: { onPlay: () => void; onOpenGame
 
       <footer className="ld-footer">
         <Wordmark />
+        <a href="/ung-ho" onClick={inApp(onDonate)}>
+          {l.navDonate}
+        </a>
         <span>© {YEAR} Playnika · playnika.com</span>
       </footer>
     </div>
