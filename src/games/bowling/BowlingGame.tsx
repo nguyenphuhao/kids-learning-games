@@ -46,6 +46,8 @@ export function BowlingGame({ id, onExit }: GameProps) {
   const [attempt, setAttempt] = useState(0)
   const [rolls, setRolls] = useState<number[]>([])
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // Lỗi lần đầu (thường do máy tạm mất WebGL) thì tự dựng lại một lần trước khi hiện nút "Thử lại".
+  const autoRetried = useRef(false)
   const handleRef = useRef<BowlingHandle | null>(null)
 
   const frames = buildFrames(rolls)
@@ -101,6 +103,11 @@ export function BowlingGame({ id, onExit }: GameProps) {
       handle?.destroy()
       handle = null
       handleRef.current = null
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
       setErrorText(e instanceof Error ? e.message : String(e))
       setFailed(true)
     }

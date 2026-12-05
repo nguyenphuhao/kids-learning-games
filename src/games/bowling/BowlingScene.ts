@@ -38,7 +38,6 @@ import '@babylonjs/core/Physics/joinedPhysicsEngineComponent'
 import '@babylonjs/core/Culling/ray'
 import '@babylonjs/core/Materials/standardMaterial'
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { Scene } from '@babylonjs/core/scene'
 import { sfxPop } from '../../audio/sfx'
 import { havokWasmUrl, loadHavokWasm } from './havokWasm'
@@ -202,13 +201,9 @@ async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: Bow
   sun.shadowMinZ = 1
   sun.shadowMaxZ = 40
 
-  const pipeline = new DefaultRenderingPipeline('fx', true, scene, [camera])
-  pipeline.fxaaEnabled = true
-  pipeline.bloomEnabled = true
-  pipeline.bloomThreshold = 0.85
-  pipeline.bloomWeight = 0.2
-  // Khử răng cưa nhiều mẫu nặng trên máy tính bảng / điện thoại màn sắc nét: ở đó chỉ dùng FXAA.
-  pipeline.samples = engine.getCaps().maxMSAASamples > 1 && (window.devicePixelRatio || 1) < 2 ? 4 : 1
+  // Không dùng DefaultRenderingPipeline (HDR, loá sáng, FXAA): nó tạo nhiều ảnh toàn màn hình rất tốn bộ nhớ đồ hoạ,
+  // làm iPad mất WebGL ngay lúc mở trò, rồi bộ làm mờ của nó lỗi ("e.toFixed"). Màu kiểu phim (ACES) ở trên vẫn
+  // áp trong shader của vật liệu; khử răng cưa dùng sẵn của canvas (Engine tạo với antialias).
 
   const pbrTex = (name: string, u: number, v: number) => {
     const load = (part: string) => {
