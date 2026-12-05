@@ -5,10 +5,13 @@
 //   - Hai bên đường lăn có thanh chắn (như làn chơi cho trẻ em) nên bóng không rơi xuống rãnh.
 //   - Vuốt lên để lăn bóng: hướng vuốt chỉnh hướng lăn (có mũi tên trên đường lăn), vuốt nhanh thì bóng lăn nhanh.
 //     Chạm (không vuốt) thì bóng lăn thẳng.
-//   - Lăn xong, đợi ki nằm yên rồi đếm số ki đổ và báo về (onResult). reset() xếp lại 10 ki và đặt bóng về chỗ.
+//   - Lăn xong, đợi ki nằm yên rồi đếm số ki đổ trong lần lăn này và báo về (onResult). reset() xếp lại đủ 10 ki
+//     (đầu frame mới); nextBall() dọn ki đã đổ, dựng lại các ki còn đứng ngay chỗ cũ (lần lăn thứ hai, như máy
+//     xếp ki thật). Luật tính điểm 10 frame nằm ở scoring.ts.
+//   - Tải nhanh: ảnh dùng bản thu nhỏ trong public/assets/bowling/ (trời dùng sky.env lọc sẵn), tải song song với file vật lý Havok (wasm);
+//     ảnh nào lỗi hoặc chậm thì sau READY_TIMEOUT_MS vẫn vẽ cảnh, không đợi mãi.
 
 import HavokPhysics from '@babylonjs/havok'
-import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url'
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Engine } from '@babylonjs/core/Engines/engine'
@@ -19,7 +22,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent'
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
-import { HDRCubeTexture } from '@babylonjs/core/Materials/Textures/hdrCubeTexture'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
@@ -35,11 +38,13 @@ import '@babylonjs/core/Physics/joinedPhysicsEngineComponent'
 import '@babylonjs/core/Culling/ray'
 import '@babylonjs/core/Materials/standardMaterial'
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { Scene } from '@babylonjs/core/scene'
 import { sfxPop } from '../../audio/sfx'
+import { havokWasmUrl, loadHavokWasm } from './havokWasm'
 
-const ASSETS = `${import.meta.env.BASE_URL}assets/demo-babylon`
+const ASSETS = `${import.meta.env.BASE_URL}assets/bowling`
+/** Đợi ảnh và shader tối đa chừng này rồi vẽ cảnh luôn (ảnh tải xong sau sẽ tự hiện). */
+const READY_TIMEOUT_MS = 6000
 const GRAVITY = new Vector3(0, -9.81, 0)
 
 // Kích thước theo mét, gần với sân bowling thật nhưng đường lăn ngắn hơn (khoảng 8 m thay vì 18 m).
@@ -55,8 +60,10 @@ const BALL_START = new Vector3(0, BALL_R + 0.002, 0.2)
 const MAX_AIM = 0.075 // góc lệch tối đa (radian)
 
 export type BowlingHandle = {
-  /** Xếp lại 10 ki, đặt bóng về chỗ, cho phép lăn tiếp. */
+  /** Xếp lại đủ 10 ki, đặt bóng về chỗ, cho phép lăn tiếp. */
   reset: () => void
+  /** Lần lăn tiếp trong cùng frame: dọn ki đã đổ, dựng lại ki còn đứng, đặt bóng về chỗ. */
+  nextBall: () => void
   /** Cho phép hoặc chặn lăn bóng (ví dụ khi đang hiện màn hình hoàn thành). */
   setEnabled: (on: boolean) => void
   destroy: () => void
@@ -65,7 +72,7 @@ export type BowlingHandle = {
 export type BowlingEvents = {
   /** Bóng vừa được lăn đi. */
   onRoll: () => void
-  /** Ki đã nằm yên: số ki đổ (0–10). */
+  /** Ki đã nằm yên: số ki đổ trong lần lăn này (0 tới số ki đang đứng). */
   onResult: (down: number) => void
 }
 
@@ -119,18 +126,40 @@ function smoothProfile(points: [number, number][], steps: number): Vector3[] {
 }
 
 export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEvents): Promise<BowlingHandle> {
+  // Mất WebGL giữa chừng (iPhone, iPad thiếu bộ nhớ đồ hoạ…) thì Babylon tự dựng lại khi trình duyệt trả WebGL,
+  // nên không coi là lỗi. Lỗi thật khi dựng cảnh thì giải phóng WebGL rồi báo ra để trò hiện nút "Thử lại".
   const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false }, false)
+  try {
+    return await buildScene(engine, canvas, events)
+  } catch (e) {
+    engine.dispose()
+    throw e
+  }
+}
+
+/** Khởi tạo Havok: dùng file wasm BowlingGame đã tải trước; lỗi thì để Havok tự tải như cách cũ. */
+function initHavok() {
+  return loadHavokWasm()
+    .then((wasmBinary) => HavokPhysics({ wasmBinary }))
+    .catch((e) => {
+      console.warn('Bowling: Havok từ wasm tải trước lỗi, thử tải lại', e)
+      return HavokPhysics({ locateFile: () => havokWasmUrl })
+    })
+}
+
+async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: BowlingEvents): Promise<BowlingHandle> {
+  // File vật lý (wasm, nặng nhất) đã được BowlingGame bắt đầu tải; khởi tạo song song với ảnh bên dưới.
+  const havokReady = initHavok()
   // Nét trên màn hình sắc nét nhưng không quá nặng: tối đa 2 điểm ảnh thật cho mỗi điểm CSS.
   engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2))
 
   const scene = new Scene(engine)
   scene.clearColor = new Color4(0.75, 0.85, 0.95, 1)
 
-  const havok = await HavokPhysics({ locateFile: () => havokWasmUrl })
-  scene.enablePhysics(GRAVITY, new HavokPlugin(true, havok))
-
   // Ánh sáng ảnh trời thật (IBL) và màu kiểu phim (ACES).
-  scene.environmentTexture = new HDRCubeTexture(`${ASSETS}/sky.hdr`, scene, 128, false, true, false, true)
+  // Ánh sáng trời dùng file .env đã lọc sẵn (tạo từ ảnh .hdr bằng Babylon trên máy tính), không bắt máy lọc ảnh
+  // số thực lúc mở trò: iPad lọc không xong thì mọi vật liệu PBR không bao giờ "sẵn sàng", cảnh chỉ còn màu nền xanh.
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${ASSETS}/sky.env`, scene)
   scene.environmentIntensity = 0.85
   const ip = scene.imageProcessingConfiguration
   ip.toneMappingEnabled = true
@@ -166,7 +195,7 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   sun.position = new Vector3(6, 18, -4)
   sun.intensity = 3.6
   sun.diffuse = new Color3(1, 0.96, 0.88)
-  const shadows = new ShadowGenerator(2048, sun)
+  const shadows = new ShadowGenerator(1024, sun)
   shadows.usePercentageCloserFiltering = true
   shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM
   shadows.bias = 0.0015
@@ -174,12 +203,9 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   sun.shadowMinZ = 1
   sun.shadowMaxZ = 40
 
-  const pipeline = new DefaultRenderingPipeline('fx', true, scene, [camera])
-  pipeline.fxaaEnabled = true
-  pipeline.bloomEnabled = true
-  pipeline.bloomThreshold = 0.85
-  pipeline.bloomWeight = 0.2
-  pipeline.samples = engine.getCaps().maxMSAASamples > 1 ? 4 : 1
+  // Không dùng DefaultRenderingPipeline (HDR, loá sáng, FXAA): nó tạo nhiều ảnh toàn màn hình rất tốn bộ nhớ đồ hoạ,
+  // làm iPad mất WebGL ngay lúc mở trò, rồi bộ làm mờ của nó lỗi ("e.toFixed"). Màu kiểu phim (ACES) ở trên vẫn
+  // áp trong shader của vật liệu; khử răng cưa dùng sẵn của canvas (Engine tạo với antialias).
 
   const pbrTex = (name: string, u: number, v: number) => {
     const load = (part: string) => {
@@ -203,8 +229,14 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
     return m
   }
 
+  // Tạo hết ảnh chất liệu trước để trình duyệt tải song song với wasm, rồi mới đợi vật lý.
+  const grassTex = pbrTex('grass', 70, 70)
+  const laneTex = pbrTex('wood', 1.2, 10)
+  const darkWoodTex = pbrTex('wood', 2, 1)
+  scene.enablePhysics(GRAVITY, new HavokPlugin(true, await havokReady))
+
   // Mặt cỏ quanh đường lăn.
-  const grass = pbr('grass', pbrTex('grass', 70, 70))
+  const grass = pbr('grass', grassTex)
   grass.albedoColor = new Color3(1, 1.05, 0.9)
   const ground = CreateGround('ground', { width: 400, height: 400, subdivisions: 2 }, scene)
   ground.position.y = -0.12
@@ -217,7 +249,7 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   const laneLen = DECK_END - LANE_START
   const lane = CreateBox('lane', { width: LANE_W, height: 0.12, depth: laneLen }, scene)
   lane.position.set(0, -0.06, LANE_START + laneLen / 2)
-  const laneMat = pbr('laneWood', pbrTex('wood', 1.2, 10))
+  const laneMat = pbr('laneWood', laneTex)
   laneMat.roughness = 0.6
   laneMat.albedoColor = new Color3(0.92, 0.66, 0.4)
   laneMat.clearCoat.isEnabled = true
@@ -311,7 +343,7 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   }
 
   // Vách sau và hai vách bên chỗ đặt ki (gỗ sơn tối) để ki không văng ra cỏ.
-  const darkWood = pbr('darkWood', pbrTex('wood', 2, 1))
+  const darkWood = pbr('darkWood', darkWoodTex)
   darkWood.albedoColor = new Color3(0.35, 0.22, 0.16)
   darkWood.roughness = 0.8
   const pitFloor = CreateBox('pit', { width: LANE_W + 0.6, height: 0.1, depth: BACK_Z - DECK_END }, scene)
@@ -412,17 +444,21 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
     sfxPop()
   }
 
-  type Pin = { mesh: Mesh; agg: PhysicsAggregate; home: Vector3 }
+  type Pin = { mesh: Mesh; agg: PhysicsAggregate; home: Vector3; index: number }
   let pins: Pin[] = []
-  const rackPins = () => {
+  /** Dựng ki ở các chỗ `standing` (theo thứ tự 0–9 từ ki đầu); bỏ trống thì đủ 10 ki. */
+  const rackPins = (standing?: number[]) => {
     pins.forEach((p) => {
       p.agg.dispose()
       p.mesh.dispose()
     })
     pins = []
+    let index = -1
     for (let row = 0; row < 4; row++) {
       for (let i = 0; i <= row; i++) {
-        const mesh = pinTemplate.clone(`pin${pins.length}`)
+        index++
+        if (standing && !standing.includes(index)) continue
+        const mesh = pinTemplate.clone(`pin${index}`)
         mesh.setEnabled(true)
         mesh.position.set((i - row / 2) * PIN_SPACING, 0.001, HEAD_Z + row * ROW_DZ)
         mesh.isPickable = false
@@ -433,7 +469,7 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
         agg.body.getCollisionObservable().add((ev) => {
           if (ev.impulse > 0.5) knock()
         })
-        pins.push({ mesh, agg, home: mesh.position.clone() })
+        pins.push({ mesh, agg, home: mesh.position.clone(), index })
       }
     }
   }
@@ -622,16 +658,13 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', onCancel)
 
-  const countDown = () => {
-    let n = 0
-    for (const p of pins) {
-      const m = p.mesh
-      const up = Vector3.TransformNormal(Vector3.Up(), m.getWorldMatrix())
-      const moved = Math.hypot(m.position.x - p.home.x, m.position.z - p.home.z)
-      if (up.y < 0.85 || moved > 0.15 || m.position.y < -0.05) n++
-    }
-    return n
+  const isDown = (p: Pin) => {
+    const m = p.mesh
+    const up = Vector3.TransformNormal(Vector3.Up(), m.getWorldMatrix())
+    const moved = Math.hypot(m.position.x - p.home.x, m.position.z - p.home.z)
+    return up.y < 0.85 || moved > 0.15 || m.position.y < -0.05
   }
+  const countDown = () => pins.filter(isDown).length
 
   const pinsResting = () =>
     pins.every((p) => p.agg.body.getLinearVelocity().length() < 0.05 && p.agg.body.getAngularVelocity().length() < 0.3)
@@ -685,7 +718,8 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
 
   rackPins()
   placeBall()
-  await scene.whenReadyAsync()
+  // Đợi ảnh và shader sẵn sàng, nhưng không quá READY_TIMEOUT_MS (ảnh lỗi mạng thì scene không bao giờ "sẵn sàng").
+  await Promise.race([scene.whenReadyAsync().catch(() => {}), new Promise((r) => window.setTimeout(r, READY_TIMEOUT_MS))])
 
   engine.runRenderLoop(() => scene.render())
   const onResize = () => {
@@ -694,14 +728,22 @@ export async function createBowling(canvas: HTMLCanvasElement, events: BowlingEv
   }
   window.addEventListener('resize', onResize)
 
+  const ready = () => {
+    placeBall()
+    aim = 0
+    arrow.rotation.y = 0
+    arrow.setEnabled(true)
+    phase = 'ready'
+  }
+
   return {
     reset: () => {
       rackPins()
-      placeBall()
-      aim = 0
-      arrow.rotation.y = 0
-      arrow.setEnabled(true)
-      phase = 'ready'
+      ready()
+    },
+    nextBall: () => {
+      rackPins(pins.filter((p) => !isDown(p)).map((p) => p.index))
+      ready()
     },
     setEnabled: (on: boolean) => {
       enabled = on

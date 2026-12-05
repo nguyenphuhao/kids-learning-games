@@ -37,7 +37,7 @@ export type GroundHandle = {
   /** Cập nhật và vẽ một khung hình. */
   render: (dt: number) => void
   resize: (width: number, height: number) => void
-  setInsets: (top: number, bottom: number) => void
+  setInsets: (top: number, bottom: number, left?: number) => void
   /** Kéo để nhìn quanh. */
   look: (dx: number, dy: number) => void
   /** Phóng to / thu nhỏ (nhân góc nhìn). */
@@ -424,6 +424,7 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
   let height = 1
   let insetTop = 0
   let insetBottom = 0
+  let insetLeft = 0
   let fovZoom = 1
 
   const shared: Shared = { uTime: { value: 0 } }
@@ -1768,7 +1769,7 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
 
   const applyOffset = () => {
     const shift = (insetTop - insetBottom) / 2
-    camera.setViewOffset(width, height, 0, -shift * 0.6, width, height)
+    camera.setViewOffset(width, height, -insetLeft * 0.3, -shift * 0.6, width, height)
   }
 
   return {
@@ -1796,9 +1797,10 @@ export function createGround(renderer: THREE.WebGLRenderer): GroundHandle {
       camera.updateProjectionMatrix()
       applyOffset()
     },
-    setInsets(top, bottom) {
+    setInsets(top, bottom, left = 0) {
       insetTop = top
       insetBottom = bottom
+      insetLeft = left
       applyOffset()
     },
     look(dx, dy) {

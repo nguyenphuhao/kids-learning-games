@@ -43,8 +43,8 @@ export type EarthHandle = {
   /** Chạy lại hoạt cảnh của bước hiện tại. */
   replay: () => void
   setLabels: (labels: SceneLabels) => void
-  /** Chỗ bị thẻ chữ (trên) và thanh thời kỳ (dưới) che, để đặt Trái Đất vào giữa phần còn lại. */
-  setInsets: (top: number, bottom: number) => void
+  /** Chỗ bị thẻ chữ (trên, hoặc bên trái khi màn ngang thấp) và thanh thời kỳ (dưới) che, để đặt Trái Đất vào giữa phần còn lại. */
+  setInsets: (top: number, bottom: number, left?: number) => void
   destroy: () => void
 }
 
@@ -614,7 +614,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     if (!cosmos) {
       cosmos = createCosmos(renderer)
       cosmos.resize(width, height)
-      cosmos.setInsets(insetTop, insetBottom)
+      cosmos.setInsets(insetTop, insetBottom, insetLeft)
       if (names) cosmos.setNames(names)
     }
     return cosmos
@@ -625,7 +625,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     if (!ground) {
       ground = createGround(renderer)
       ground.resize(width, height)
-      ground.setInsets(insetTop, insetBottom)
+      ground.setInsets(insetTop, insetBottom, insetLeft)
     }
     return ground
   }
@@ -640,6 +640,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   let zoom = 1
   let insetTop = 0
   let insetBottom = 0
+  let insetLeft = 0
   let width = 1
   let height = 1
 
@@ -650,7 +651,8 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   const fitDist = (radius: number) => {
     const free = Math.max(0.3, (height - insetTop - insetBottom) / height)
     const halfV = Math.atan(Math.tan((camera.fov * DEG) / 2) * free)
-    const halfH = Math.atan(Math.tan((camera.fov * DEG) / 2) * camera.aspect)
+    const freeW = Math.max(0.3, (width - insetLeft) / width)
+    const halfH = Math.atan(Math.tan((camera.fov * DEG) / 2) * camera.aspect * freeW)
     return radius / Math.sin(Math.min(halfV, halfH))
   }
 
@@ -875,7 +877,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
   // ---------- Kích thước ----------
   const applyOffset = () => {
     const shift = (insetTop - insetBottom) / 2
-    camera.setViewOffset(width, height, 0, -shift, width, height)
+    camera.setViewOffset(width, height, -insetLeft / 2, -shift, width, height)
   }
   const resize = () => {
     width = Math.max(1, host.clientWidth)
@@ -1241,12 +1243,13 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
       }
     },
     setLabels,
-    setInsets(top, bottom) {
+    setInsets(top, bottom, left = 0) {
       insetTop = top
       insetBottom = bottom
+      insetLeft = left
       applyOffset()
-      ground?.setInsets(top, bottom)
-      cosmos?.setInsets(top, bottom)
+      ground?.setInsets(top, bottom, left)
+      cosmos?.setInsets(top, bottom, left)
     },
     destroy() {
       cancelAnimationFrame(raf)

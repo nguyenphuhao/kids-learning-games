@@ -188,11 +188,17 @@ export const strings = {
     },
     bowling: {
       loading: 'Đang dọn đường lăn…',
-      intro: 'Bé vuốt lên để lăn bóng nhé! Chạm nhẹ thì bóng lăn thẳng.',
+      intro: 'Vuốt lên để lăn bóng!',
+      turn: 'Frame {frame} · lần {ball}',
       rolling: 'Bóng đang lăn…',
       down: 'Đổ {n} ki!',
-      strike: 'Đổ hết 10 ki! Giỏi quá!',
-      miss: 'Chưa đổ ki nào. Thử lại nhé!',
+      strike: 'Strike! Đổ hết 10 ki!',
+      spare: 'Spare! Đổ hết ki còn lại!',
+      miss: 'Chưa đổ ki nào!',
+      total: 'Tổng điểm',
+      finish: 'Xong 10 frame! Bé được {n} điểm!',
+      failed: 'Chưa tải được đường lăn.',
+      retry: 'Thử lại',
     },
     weather: {
       lines: {
@@ -291,6 +297,8 @@ export const strings = {
       next: 'Tiếp theo',
       restart: 'Xem lại từ đầu',
       start: 'Bắt đầu kể chuyện',
+      hideText: 'Thu gọn chữ',
+      showText: 'Hiện chữ',
       labels: {
         core: 'Lõi',
         mantle: 'Lớp phủ',
@@ -567,11 +575,17 @@ export const strings = {
     },
     bowling: {
       loading: 'Getting the lane ready…',
-      intro: 'Swipe up to roll the ball! Tap to roll it straight.',
+      intro: 'Swipe up to roll!',
+      turn: 'Frame {frame} · ball {ball}',
       rolling: 'Rolling…',
       down: '{n} pins down!',
-      strike: 'All 10 pins down! Great job!',
-      miss: 'No pins this time. Try again!',
+      strike: 'Strike! All 10 pins!',
+      spare: 'Spare! Got the rest!',
+      miss: 'No pins this time!',
+      total: 'Total score',
+      finish: 'All 10 frames done! You scored {n}!',
+      failed: "Couldn't load the lane.",
+      retry: 'Try again',
     },
     weather: {
       lines: {
@@ -670,6 +684,8 @@ export const strings = {
       next: 'Next',
       restart: 'Watch again from the start',
       start: 'Start the story',
+      hideText: 'Hide the text',
+      showText: 'Show the text',
       labels: {
         core: 'Core',
         mantle: 'Mantle',

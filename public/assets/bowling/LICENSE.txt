@@ -1,0 +1,8 @@
+Ảnh trong thư mục này lấy từ Poly Haven (https://polyhaven.com), giấy phép CC0 (public domain).
+Là bản thu nhỏ của ảnh trong public/assets/demo-babylon/ để trò bowling tải nhanh hơn:
+sky.env (ánh sáng trời lọc sẵn bằng Babylon EnvironmentTextureTools từ sky.hdr 1024x512, cube 128, ảnh PNG),
+sky.jpg 2048x1024, grass-*.jpg 512x512; wood-*.jpg giữ nguyên.
+
+sky.env, sky.jpg   kloofendal_48d_partly_cloudy_puresky   https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+grass-*.jpg        leafy_grass                            https://polyhaven.com/a/leafy_grass
+wood-*.jpg         white_maple_veneer                     https://polyhaven.com/a/white_maple_veneer

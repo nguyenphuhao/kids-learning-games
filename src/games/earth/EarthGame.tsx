@@ -16,6 +16,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine, preloadLines, setMusicProvider } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
+import { loadValue, saveValue } from '../../lib/storage'
 import type { GameProps } from '../shared/session'
 import type { EarthHandle } from './EarthScene'
 import { createEarthMusic } from './earthMusic'
@@ -26,6 +27,8 @@ import './earth.css'
 const AUTO_PAUSE_MS = 2500
 /** Mỗi bước hiện ít nhất chừng này (cho hoạt cảnh chạy xong, và khi không có file giọng đọc). */
 const AUTO_MIN_MS = 7000
+/** Màn ngang thấp (điện thoại nằm ngang): thẻ chữ thành cột bên trái. Khớp với earth.css. */
+const SIDE_MQ = '(orientation: landscape) and (max-height: 500px)'
 
 export function EarthGame(_props: GameProps) {
   const { lang, t } = useLanguage()
@@ -33,9 +36,16 @@ export function EarthGame(_props: GameProps) {
   const [ready, setReady] = useState(false)
   // Lời kể chỉ bắt đầu khi bé bấm nút Play lớn giữa màn hình.
   const [started, setStarted] = useState(false)
+  // Thu thẻ chữ lại chỉ còn tên thời kỳ, để bé xem cảnh rộng hơn (giọng kể vẫn đọc). Nhớ lựa chọn trên máy.
+  const [collapsed, setCollapsed] = useState(() => loadValue('earthTextHidden', false))
+  const toggleText = () =>
+    setCollapsed((c) => {
+      saveValue('earthTextHidden', !c)
+      return !c
+    })
   const hostRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<HTMLDivElement>(null)
-  const cardRef = useRef<HTMLButtonElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<EarthHandle | null>(null)
@@ -114,24 +124,35 @@ export function EarthGame(_props: GameProps) {
   }, [ready, t])
 
   // Báo cho cảnh 3D chỗ bị thẻ chữ và thanh dưới che, để đặt Trái Đất vào giữa phần còn lại.
+  // Màn ngang thấp: thẻ chữ là cột bên trái, nên che bên trái thay vì phía trên.
   useLayoutEffect(() => {
     const game = gameRef.current
     const card = cardRef.current
     const bar = barRef.current
     if (!ready || !game || !card || !bar) return
+    const mq = window.matchMedia(SIDE_MQ)
     const update = () => {
       const g = game.getBoundingClientRect()
       const c = card.getBoundingClientRect()
       const b = bar.getBoundingClientRect()
-      sceneRef.current?.setInsets(Math.max(0, c.bottom - g.top), Math.max(0, g.bottom - b.top))
+      const bottom = Math.max(0, g.bottom - b.top)
+      if (mq.matches && !collapsed) {
+        sceneRef.current?.setInsets(Math.max(0, c.top - g.top), bottom, Math.max(0, c.right - g.left))
+      } else {
+        sceneRef.current?.setInsets(Math.max(0, c.bottom - g.top), bottom, 0)
+      }
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(game)
     ro.observe(card)
     ro.observe(bar)
-    return () => ro.disconnect()
-  }, [ready])
+    mq.addEventListener('change', update)
+    return () => {
+      ro.disconnect()
+      mq.removeEventListener('change', update)
+    }
+  }, [ready, collapsed])
 
   // Giữ ô thời kỳ đang xem trong tầm nhìn của dải thời kỳ.
   useEffect(() => {
@@ -173,28 +194,40 @@ export function EarthGame(_props: GameProps) {
     <div ref={gameRef} className="ea-game">
       <div ref={hostRef} className="ea-canvas" />
 
-      <button ref={cardRef} type="button" className="glass ea-card" onClick={replay} aria-label={t.common.replay}>
-        <span className="ea-head">
-          <span className="ea-icon" aria-hidden="true">
-            {chapter.icon}
+      <div ref={cardRef} className={`ea-cardwrap${collapsed ? ' collapsed' : ''}`}>
+        <button type="button" className="glass ea-card" onClick={replay} aria-label={t.common.replay}>
+          <span className="ea-head">
+            <span className="ea-icon" aria-hidden="true">
+              {chapter.icon}
+            </span>
+            <span className="ea-title">{chapterText.title}</span>
+            <span className="ea-when">{chapterText.when}</span>
           </span>
-          <span className="ea-title">{chapterText.title}</span>
-          <span className="ea-when">{chapterText.when}</span>
-        </span>
-        <span className="ea-line" aria-live="polite">
-          <span className="ea-speaker" aria-hidden="true">
-            🔊
+          <span className="ea-line" aria-live="polite">
+            <span className="ea-speaker" aria-hidden="true">
+              🔊
+            </span>
+            {line}
           </span>
-          {line}
-        </span>
-        {stepsInChapter.length > 1 && (
-          <span className="ea-dots" aria-hidden="true">
-            {stepsInChapter.map((s, i) => (
-              <span key={s.id} className={i === posInChapter ? 'on' : undefined} />
-            ))}
-          </span>
-        )}
-      </button>
+          {stepsInChapter.length > 1 && (
+            <span className="ea-dots" aria-hidden="true">
+              {stepsInChapter.map((s, i) => (
+                <span key={s.id} className={i === posInChapter ? 'on' : undefined} />
+              ))}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          className="glass ea-fold"
+          onClick={toggleText}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? t.earth.showText : t.earth.hideText}
+          title={collapsed ? t.earth.showText : t.earth.hideText}
+        >
+          <span aria-hidden="true">{collapsed ? '▾' : '▴'}</span>
+        </button>
+      </div>
 
       <div ref={barRef} className="ea-bar">
         <button type="button" className="glass ea-nav" onClick={prev} disabled={index === 0} aria-label={t.earth.prev}>
@@ -220,7 +253,12 @@ export function EarthGame(_props: GameProps) {
             )
           })}
         </div>
-        <button type="button" className={`glass ea-nav ea-next${ready ? ' ready' : ''}`} onClick={next} aria-label={last ? t.earth.restart : t.earth.next}>
+        <button
+          type="button"
+          className={`glass ea-nav ea-next${ready ? ' ready' : ''}`}
+          onClick={next}
+          aria-label={last ? t.earth.restart : t.earth.next}
+        >
           {last ? '↺' : '▶'}
         </button>
       </div>
