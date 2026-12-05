@@ -11,12 +11,14 @@
 //
 // Âm thanh: câu hỏi ghép từ globe-this + country-<MÃ> + globe-which + country-<MÃ> (195 nước),
 // flags-great, flags-retry.
-// three.js và hình các nước chỉ được tải khi mở trò (GlobeScene.ts).
+// three.js và hình các nước chỉ được tải khi mở trò (GlobeScene.ts). Lúc tải có thẻ tải (GameLoading):
+// bước tải code rồi bước vẽ bản đồ, không đo được byte nên tiến độ nhích dần theo thời gian.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine, playLines, preloadLines } from '../../audio/audio'
 import { useLanguage } from '../../i18n/useLanguage'
 import { flagSrc, type Country } from '../flag-drive/countries'
+import { GameLoading } from '../shared/GameLoading'
 import { GameTop } from '../shared/GameTop'
 import type { GameProps } from '../shared/session'
 import '../shared/game.css'
@@ -24,6 +26,11 @@ import { countryOf, makeChoices, placeOf } from './countries'
 import type { GlobeHandle, TapInfo } from './GlobeScene'
 import { symbolsOf } from './symbols'
 import './globe.css'
+
+/** Một bước tải đứng quá chừng này thì coi là kẹt. */
+const STALL_MS = 20000
+
+type LoadStep = 'download' | 'scene'
 
 type Phase =
   | { kind: 'explore' }
@@ -38,27 +45,93 @@ export function GlobeGame(_props: GameProps) {
   const [painted, setPainted] = useState<string[]>([])
   const [retry, setRetry] = useState(false)
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [errorText, setErrorText] = useState('')
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number }>({ step: 'download', progress: 0 })
+  const [attempt, setAttempt] = useState(0)
+  const autoRetried = useRef(false)
+  const textRef = useRef(t)
+  useLayoutEffect(() => {
+    textRef.current = t
+  })
   const hostRef = useRef<HTMLDivElement>(null)
   const globeRef = useRef<GlobeHandle | null>(null)
 
   // Dựng quả cầu một lần (tải three.js khi mở trò), huỷ khi rời trò.
+  // Kẹt hoặc lỗi thì tự thử lại một lần, lần sau vẫn hỏng thì báo lỗi kèm nút "Thử lại".
   const onTap = useRef<(tap: TapInfo) => void>(() => {})
   useEffect(() => {
     let cancelled = false
     let handle: GlobeHandle | null = null
-    import('./GlobeScene').then(({ createGlobe }) => {
-      if (cancelled || !hostRef.current) return
-      handle = createGlobe(hostRef.current, (tap) => onTap.current(tap))
-      handle.setIdleSpin(true)
-      globeRef.current = handle
-      setReady(true)
-    })
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let timer = 0
+    const fail = (e: unknown) => {
+      if (cancelled) return
+      cancelled = true
+      window.clearInterval(watch)
+      window.clearTimeout(timer)
+      console.error('Globe: không dựng được quả cầu', e)
+      handle?.destroy()
+      handle = null
+      globeRef.current = null
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    // Tiến độ: tải code 0–75%, vẽ bản đồ và dựng quả cầu 75–98%.
+    const watch = window.setInterval(() => {
+      const el = performance.now() - stepStart
+      const progress = step === 'download' ? 0.75 * (1 - Math.exp(-el / 2500)) : 0.75 + 0.23 * (1 - Math.exp(-el / 800))
+      setLoad({ step, progress })
+      if (el > STALL_MS) {
+        const tg = textRef.current.globe
+        fail(new Error(`${tg.stuck}: ${tg.steps[step]} (${Math.round(progress * 100)}%)`))
+      }
+    }, 200)
+    import('./GlobeScene')
+      .then(({ createGlobe }) => {
+        if (cancelled || !hostRef.current) return
+        step = 'scene'
+        stepStart = performance.now()
+        setLoad({ step, progress: 0.75 })
+        // Vẽ bản đồ chặn luồng chính một lúc: chờ một khung hình để thẻ tải kịp hiện bước "Đang vẽ bản đồ".
+        requestAnimationFrame(() => {
+          timer = window.setTimeout(() => {
+            if (cancelled || !hostRef.current) return
+            try {
+              handle = createGlobe(hostRef.current, (tap) => onTap.current(tap))
+            } catch (e) {
+              fail(e)
+              return
+            }
+            window.clearInterval(watch)
+            handle.setIdleSpin(true)
+            globeRef.current = handle
+            setReady(true)
+          }, 0)
+        })
+      })
+      .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
+      window.clearTimeout(timer)
       handle?.destroy()
       globeRef.current = null
     }
-  }, [])
+  }, [attempt])
+
+  const reload = () => {
+    setFailed(false)
+    setErrorText('')
+    setLoad({ step: 'download', progress: 0 })
+    setAttempt((a) => a + 1)
+  }
 
   // Tải sẵn hai đoạn câu hỏi dùng chung; tên nước được tải khi bé chạm vào nước đó.
   useEffect(() => {
@@ -143,15 +216,19 @@ export function GlobeGame(_props: GameProps) {
 
   return (
     <div className="globe-game">
-      <GameTop text={prompt} onReplay={() => {}} levels={[]} />
+      {ready && <GameTop text={prompt} onReplay={() => {}} levels={[]} />}
       <div className="gl-stage">
-        <div ref={hostRef} className="gl-host" />
-        {!ready && (
-          <div className="gl-loading" aria-hidden="true">
-            🌍
-          </div>
-        )}
+        <div key={attempt} ref={hostRef} className="gl-host" />
       </div>
+      {!ready && (
+        <GameLoading
+          icon="🌍"
+          title={t.globe.loading}
+          progress={load.progress}
+          step={t.globe.steps[load.step]}
+          failed={failed ? { title: t.globe.failed, detail: errorText, retry: t.globe.retry, onRetry: reload } : undefined}
+        />
+      )}
 
       {phase.kind === 'ask' && (
         <div className="gl-card gl-ask" role="dialog" aria-label={prompt}>

@@ -61,6 +61,14 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé lái phi thuyền ngoài vũ trụ qua 5 màn 3D: bắn vỡ thiên thạch, nhặt vật phẩm để đổi đạn (ba tia, cầu lửa, tia sét, đạn chùm) và bắn hạ trùm cuối mỗi màn.',
     en: 'Fly a spaceship through 5 stages in 3D: blast space rocks, grab power-ups that change your shots (triple, fireball, lightning, spread) and beat the boss of each stage.',
   },
+  race: {
+    vi: 'Bé chọn một bạn thú dễ thương, mỗi bạn một chiếc xe, rồi đua xe 3D với ba bạn khác: đổi làn, nhảy qua khúc gỗ, nhặt táo, chạy qua cổng có màu hoặc số đúng để tăng tốc.',
+    en: 'Pick a cute animal friend, each with its own car, and race three others in 3D: switch lanes, hop over logs, grab apples and drive through the gate with the right color or number for a speed boost.',
+  },
+  eggs: {
+    vi: 'Bé ngắm và bắn trứng màu trong cảnh 3D: ba quả cùng màu trở lên thì vỡ, gà con bay ra. Ghi điểm và phá kỷ lục của mình.',
+    en: 'Aim and shoot colored eggs in 3D: match three or more of the same color to crack them and free the chicks. Score points and beat your record.',
+  },
   fish: {
     vi: 'Bé lái cá bơi dưới biển 3D, chỉ ăn được cá mang số nhỏ hơn số của mình để lớn dần, tránh cá số lớn hơn: vừa chơi vừa tập so sánh số qua 5 màn.',
     en: 'Steer a fish through a 3D sea and only eat fish with smaller numbers than yours to grow, dodging bigger numbers: practice comparing numbers over 5 stages.',

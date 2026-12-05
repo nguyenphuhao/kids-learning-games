@@ -1,0 +1,3 @@
+Xe trong thư mục này lấy từ Kenney Car Kit (https://kenney.nl/assets/car-kit), giấy phép CC0 (public domain),
+giấy phép gốc: LICENSE-kenney-car-kit.txt. Chép từ public/assets/demo-playcanvas/car/ (police, sedan-sports, suv,
+taxi, van). Giữ nguyên thư mục Textures/ cạnh file .glb: file .glb đọc ảnh Textures/colormap.png theo đường dẫn tương đối.

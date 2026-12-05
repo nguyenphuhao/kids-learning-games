@@ -6,7 +6,8 @@
 // Tiến độ (đang ở màn mấy) lưu trên máy, riêng cho chế độ chữ và số. Qua màn 10 thì được cúp.
 //
 // Mức chơi: Dễ (từ 2–3 chữ / 3 số, viết được lệch nhiều), Khó (từ 4–5 chữ / 5 số, viết phải sát nét hơn).
-// Phaser chỉ được tải khi mở trò này.
+// Phaser chỉ được tải khi mở trò này. Lúc tải có thẻ tải (GameLoading): tải code (nhích theo thời gian),
+// tải hình (đếm theo số hình đã tải của Phaser), dựng cảnh. Lúc đó ẩn câu nhắc, các tab và thẻ màn chơi.
 //
 // Âm thanh: dùng lại write-watch, write-trace, common-great, common-retry, common-finish.
 // Các câu nhắc riêng của trò (lái xe, chạm bạn thú, cứu bạn, cổng rừng) chưa có file giọng đọc.
@@ -16,6 +17,7 @@ import { playLine } from '../../audio/audio'
 import type { Lang } from '../../i18n/strings'
 import { useLanguage } from '../../i18n/useLanguage'
 import { loadValue, saveValue } from '../../lib/storage'
+import { GameLoading } from '../shared/GameLoading'
 import { GameTop } from '../shared/GameTop'
 import { FinishScreen } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
@@ -28,6 +30,11 @@ import type { ForestConfig, ForestEvent, ForestGameHandle, ForestItem } from './
 import { pickRescue, RESCUES, STAGE_COUNT, TIMES, type Rescue } from './stages'
 import { numberRun, WORDS, type Word } from './words'
 import './forest.css'
+
+/** Một bước tải đứng quá chừng này thì coi là kẹt. */
+const STALL_MS = 20000
+
+type LoadStep = 'download' | 'images' | 'scene'
 
 type Mode = 'letters' | 'numbers'
 type Stage = 'drive' | 'meet' | 'rescue' | 'rescued' | 'gate' | 'atGate'
@@ -112,6 +119,18 @@ export function ForestGame({ id, onExit }: GameProps) {
   const lastRetry = useRef(0)
   const hostRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<ForestGameHandle | null>(null)
+  const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [errorText, setErrorText] = useState('')
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number }>({ step: 'download', progress: 0 })
+  const [attempt, setAttempt] = useState(0)
+  const autoRetried = useRef(false)
+  const textRef = useRef(t)
+  const runRef = useRef(run)
+  useLayoutEffect(() => {
+    textRef.current = t
+    runRef.current = run
+  })
 
   const sayRetry = useCallback(() => {
     const now = Date.now()
@@ -238,21 +257,87 @@ export function ForestGame({ id, onExit }: GameProps) {
   )
 
   // Tạo game Phaser một lần (tải Phaser khi mở trò), huỷ khi rời trò.
+  // Kẹt hoặc lỗi thì tự thử lại một lần, lần sau vẫn hỏng thì báo lỗi kèm nút "Thử lại".
   const firstRun = useRef(run)
   useEffect(() => {
     let cancelled = false
     let handle: ForestGameHandle | null = null
-    import('./ForestScene').then(({ createForestGame }) => {
-      if (cancelled || !hostRef.current) return
-      handle = createForestGame(hostRef.current, config(firstRun.current))
-      gameRef.current = handle
-    })
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let images = 0
+    let lastChange = stepStart
+    const fail = (e: unknown) => {
+      if (cancelled) return
+      cancelled = true
+      window.clearInterval(watch)
+      console.error('Forest: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
+      gameRef.current = null
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    const toStep = (s: LoadStep) => {
+      step = s
+      stepStart = lastChange = performance.now()
+    }
+    // Tiến độ: tải code 0–60% (nhích theo thời gian), tải hình 60–90% (theo số hình Phaser đã tải), dựng cảnh 90–98%.
+    // Kẹt: bước tải hình thì tính từ lần cuối có thêm hình, các bước khác tính từ lúc bắt đầu bước.
+    const watch = window.setInterval(() => {
+      const now = performance.now()
+      const el = now - stepStart
+      const progress =
+        step === 'download' ? 0.6 * (1 - Math.exp(-el / 3000)) : step === 'images' ? 0.6 + 0.3 * images : 0.9 + 0.08 * (1 - Math.exp(-el / 800))
+      setLoad({ step, progress })
+      if (now - lastChange > STALL_MS) {
+        const tf = textRef.current.forest
+        fail(new Error(`${tf.stuck}: ${tf.steps[step]} (${Math.round(progress * 100)}%)`))
+      }
+    }, 200)
+    import('./ForestScene')
+      .then(({ createForestGame }) => {
+        if (cancelled || !hostRef.current) return
+        toStep('images')
+        const r = runRef.current
+        firstRun.current = r
+        handle = createForestGame(hostRef.current, config(r), {
+          progress: (p) => {
+            if (p === images) return
+            images = p
+            lastChange = performance.now()
+          },
+          loaded: () => {
+            if (!cancelled) toStep('scene')
+          },
+          ready: () => {
+            if (cancelled) return
+            window.clearInterval(watch)
+            gameRef.current = handle
+            setReady(true)
+          },
+          error: (msg) => fail(new Error(msg)),
+        })
+      })
+      .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
       handle?.destroy()
       gameRef.current = null
     }
-  }, [config])
+  }, [attempt, config])
+
+  const reload = () => {
+    setFailed(false)
+    setErrorText('')
+    setLoad({ step: 'download', progress: 0 })
+    setAttempt((a) => a + 1)
+  }
 
   // Đổi ngôn ngữ khi đang chơi chữ: từ cần viết đổi theo, chơi lại màn đang ở.
   if (mode === 'letters' && run.lang !== lang) startRun(makeRun(mode, level, lang, run.stage, null))
@@ -326,16 +411,19 @@ export function ForestGame({ id, onExit }: GameProps) {
 
   return (
     <div className="g-game fr-game">
-      <GameTop text={text} onReplay={replay} level={level} onLevel={changeLevel} levels={LEVELS} />
-      <div className="w-tabs" role="tablist">
-        {(['letters', 'numbers'] as const).map((m) => (
-          <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => changeMode(m)}>
-            {m === 'letters' ? 'a b c' : '1 2 3'} <small>{t.forest[m]}</small>
-          </button>
-        ))}
-      </div>
+      {ready && <GameTop text={text} onReplay={replay} level={level} onLevel={changeLevel} levels={LEVELS} />}
+      {ready && (
+        <div className="w-tabs" role="tablist">
+          {(['letters', 'numbers'] as const).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? 'active' : ''} onClick={() => changeMode(m)}>
+              {m === 'letters' ? 'a b c' : '1 2 3'} <small>{t.forest[m]}</small>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Màn đang chơi và thanh chữ đã tìm được: thẻ kính dưới câu nhắc. */}
+      {ready && (
       <div className="fr-hud">
         <span className="fr-stage">
           <span aria-hidden="true">{time.icon}</span> {t.forest.stage.replace('{n}', String(run.stage + 1))}/{STAGE_COUNT}
@@ -351,11 +439,22 @@ export function ForestGame({ id, onExit }: GameProps) {
           })}
         </div>
       </div>
+      )}
 
       {/* Cảnh rừng phủ kín màn hình, nằm dưới các thẻ; tối đi khi đang viết chữ. */}
       <div className={`g-scene fr-scene${challenge ? ' dim' : ''}`}>
-        <div ref={hostRef} className="fr-canvas" />
+        <div key={attempt} ref={hostRef} className="fr-canvas" />
       </div>
+
+      {!ready && (
+        <GameLoading
+          icon="🚙"
+          title={t.forest.loading}
+          progress={load.progress}
+          step={t.forest.steps[load.step]}
+          failed={failed ? { title: t.forest.failed, detail: errorText, retry: t.forest.retry, onRetry: reload } : undefined}
+        />
+      )}
 
       {/* Thử thách viết chữ: nằm trong chỗ trống dưới các thẻ. */}
       {challenge && item && (
