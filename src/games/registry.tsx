@@ -2,6 +2,7 @@
 
 import type { ComponentType, ReactNode } from 'react'
 import { AddingGame } from './adding/AddingGame'
+import { BasketballGame } from './basketball/BasketballGame'
 import { BowlingGame } from './bowling/BowlingGame'
 import { ColorsGame } from './colors/ColorsGame'
 import { BrickGame } from './bricks/BrickGame'
@@ -21,7 +22,7 @@ import { TracingGame } from './tracing/TracingGame'
 import { WeatherGame } from './weather/WeatherGame'
 import { LettersGame, NumbersGame } from './writing/WritingGame'
 
-export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space'
+export type GameId = 'counting' | 'colors' | 'shapes' | 'compare' | 'flags' | 'builder' | 'tracing' | 'letters' | 'numbers' | 'forest' | 'memory' | 'adding' | 'globe' | 'weather' | 'earth' | 'bricks' | 'bowling' | 'jigsaw' | 'space' | 'basketball'
 
 export type GameDef = {
   id: GameId
@@ -286,7 +287,21 @@ const bowlingIcon = (
   </svg>
 )
 
+// Biểu tượng trò ném bóng rổ: bảng rổ, vành cam có lưới và quả bóng đang bay vào.
+const basketballIcon = (
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <rect x="22" y="8" width="56" height="38" rx="4" fill="#e3f2fd" stroke="#fff" strokeWidth="3" />
+    <rect x="40" y="22" width="20" height="16" fill="none" stroke="#e53935" strokeWidth="3" />
+    <path d="M34 46 L40 70 L60 70 L66 46" fill="none" stroke="#fff" strokeWidth="2.5" />
+    <path d="M38 52 L62 62 M62 52 L38 62 M36 46 L58 70 M64 46 L42 70" stroke="#fff" strokeWidth="1.8" />
+    <ellipse cx="50" cy="46" rx="18" ry="4" fill="none" stroke="#f4511e" strokeWidth="4" />
+    <circle cx="74" cy="76" r="16" fill="#ef6c00" />
+    <path d="M58 76 H90 M74 60 V92 M63 64 C69 70 69 82 63 88 M85 64 C79 70 79 82 85 88" stroke="#3e2723" strokeWidth="2" fill="none" />
+  </svg>
+)
+
 export const GAMES: GameDef[] = [
+  { id: 'basketball', color: '#ffe0b2', icon: basketballIcon, component: BasketballGame, immersive: true },
   { id: 'space', color: '#d1c4e9', icon: spaceIcon, component: SpaceGame, immersive: true },
   { id: 'earth', color: '#c5cae9', icon: earthIcon, component: EarthGame, immersive: true },
   { id: 'bowling', color: '#e1bee7', icon: bowlingIcon, component: BowlingGame, immersive: true },

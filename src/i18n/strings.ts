@@ -36,6 +36,7 @@ export const strings = {
       bricks: 'Lắp gạch 3D',
       space: 'Phi thuyền bắn thiên thạch',
       bowling: 'Lăn bóng bowling',
+      basketball: 'Ném bóng rổ',
       jigsaw: 'Ghép tranh',
     },
     tabs: {
@@ -175,6 +176,15 @@ export const strings = {
       colors: 'Màu',
       bricks: 'Khay gạch',
       rotate: 'Xoay viên gạch',
+    },
+    basketball: {
+      intro: 'Bé vuốt lên để ném bóng vào rổ nhé! Có 90 giây.',
+      result: 'Bé ném vào {n} quả!',
+      newRecord: 'Kỷ lục mới!',
+      zero: 'Hết giờ! Mình chơi lại nhé!',
+      time: 'Thời gian còn lại',
+      score: 'Số quả vào rổ',
+      record: 'Kỷ lục',
     },
     bowling: {
       loading: 'Đang dọn đường lăn…',
@@ -405,6 +415,7 @@ export const strings = {
       bricks: '3D brick builder',
       space: 'Space rock blaster',
       bowling: 'Bowling',
+      basketball: 'Basketball',
       jigsaw: 'Jigsaw puzzle',
     },
     tabs: {
@@ -544,6 +555,15 @@ export const strings = {
       colors: 'Colors',
       bricks: 'Bricks',
       rotate: 'Turn the brick',
+    },
+    basketball: {
+      intro: 'Swipe up to throw the ball into the hoop! You have 90 seconds.',
+      result: 'You scored {n} baskets!',
+      newRecord: 'New record!',
+      zero: 'Time is up! Let us play again!',
+      time: 'Time left',
+      score: 'Baskets',
+      record: 'Record',
     },
     bowling: {
       loading: 'Getting the lane ready…',
