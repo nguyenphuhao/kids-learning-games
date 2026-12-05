@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { GameScreen } from './components/GameScreen'
 import { HomeScreen, type HomeTab } from './components/HomeScreen'
+import { Ideas } from './landing/Ideas'
 import { Landing } from './landing/Landing'
 import { useLanguage } from './i18n/useLanguage'
 import { LanguageProvider } from './i18n/LanguageContext'
@@ -66,8 +67,14 @@ function Router() {
           onOpenGame={(id) => open({ kind: 'game', id })}
           onOpenStory={(id) => open({ kind: 'story', id })}
         />
+      ) : view?.kind === 'ideas' ? (
+        <Ideas onHome={() => open(null)} />
       ) : (
-        <Landing onPlay={() => open({ kind: 'play' })} onOpenGame={(id) => open({ kind: 'game', id })} />
+        <Landing
+          onPlay={() => open({ kind: 'play' })}
+          onOpenGame={(id) => open({ kind: 'game', id })}
+          onIdeas={() => open({ kind: 'ideas' })}
+        />
       )}
     </>
   )
