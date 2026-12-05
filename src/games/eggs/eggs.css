@@ -52,3 +52,20 @@
     opacity: 1;
   }
 }
+
+/* Hàng nút mức chơi (không có thẻ chữ hướng dẫn): nằm ngang, ở giữa, chiếm ít chỗ. */
+.game-screen.immersive .g-game > .eg-top {
+  justify-content: center;
+}
+
+.eg-top .g-levels {
+  flex-direction: row;
+  border-radius: 999px;
+}
+
+.eg-top .g-levels button {
+  min-width: 72px;
+  min-height: 40px;
+  border-radius: 999px;
+  font-size: 1rem;
+}

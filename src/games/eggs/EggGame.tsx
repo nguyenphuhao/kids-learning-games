@@ -1,6 +1,6 @@
 // Trò "Bắn trứng": bắn trứng màu lên lưới, từ 3 quả cùng màu nối nhau trở lên thì vỡ, gà con nhảy ra.
-// Cảnh vẽ bằng canvas 2D phủ kín màn hình (EggScene.ts); câu hướng dẫn, mức chơi, thanh sao là thẻ kính nổi trên cảnh
-// (lớp .g-game dùng chung, theo AGENTS.md). Trò nhẹ, không phải tải gì nên không có màn hình tải.
+// Cảnh vẽ bằng canvas 2D phủ kín màn hình (EggScene.ts); mức chơi, thanh sao là thẻ kính nổi trên cảnh
+// (lớp .g-game dùng chung, theo AGENTS.md). Không có thẻ chữ hướng dẫn, câu hướng dẫn chỉ đọc bằng giọng. Trò nhẹ, không phải tải gì nên không có màn hình tải.
 // Mỗi ván bắn hết trứng được một sao; đủ 5 sao hiện màn hình hoàn thành và cộng một cúp.
 // Trứng chạm vạch đỏ thì nhắc "Thử lại nhé!" và dựng lại ván đó (không mất sao).
 // Mức chơi: Dễ 3 màu, 4 hàng, trượt 7 lần mới thêm hàng, đường ngắm dài tới chỗ trứng dính;
@@ -11,10 +11,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { playLine, speakText } from '../../audio/audio'
 import { sfxChime } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
-import { GameTop } from '../shared/GameTop'
 import { FinishScreen, StarBar } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
-import { useLevel, type Level } from '../shared/useLevel'
+import { LEVELS as LEVEL_IDS, useLevel, type Level } from '../shared/useLevel'
 import { createEggScene, type EggHandle, type EggLevel, type Insets } from './EggScene'
 import '../shared/game.css'
 import './eggs.css'
@@ -134,7 +133,16 @@ export function EggGame({ id, onExit }: GameProps) {
   return (
     <div className="g-game eg-game" ref={rootRef}>
       <canvas ref={canvasRef} className="eg-canvas" aria-label={t.eggs.intro} />
-      <GameTop text={t.eggs.intro} onReplay={() => speakText(lang, t.eggs.intro)} level={level} onLevel={changeLevel} />
+      {/* Không có thẻ chữ hướng dẫn (để lưới trứng có nhiều chỗ): câu hướng dẫn chỉ đọc bằng giọng. */}
+      <div className="g-top eg-top">
+        <div className="g-levels" role="group" aria-label={t.common.level}>
+          {LEVEL_IDS.map((l) => (
+            <button key={l} type="button" className={l === level ? 'active' : ''} aria-pressed={l === level} onClick={() => changeLevel(l)}>
+              {t.common[l]}
+            </button>
+          ))}
+        </div>
+      </div>
       <StarBar stars={session.stars} />
       {toast && (
         <div className={`glass eg-toast ${toast}`} role="status">
