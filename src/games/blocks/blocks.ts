@@ -4,8 +4,6 @@
 // Gạch là bảy viên 4 ô quen thuộc (I, O, T, S, Z, J, L). Bảng hẹp và thấp hơn kiểu thường gặp (8 × 14)
 // để bé 5 tuổi dễ lấp đầy hàng.
 
-import type { Level } from '../shared/useLevel'
-
 export const COLS = 8
 export const ROWS = 14
 
@@ -56,8 +54,8 @@ function nextShape(): Shape {
   return SHAPES[bag.pop()!]
 }
 
-/** Mọi mức đều có đủ bảy viên; mức chỉ khác tốc độ rơi một ô (ms). */
-export const FALL_MS: Record<Level, number> = { easy: 1100, medium: 850, hard: 650 }
+/** Thời gian rơi một ô (ms). Không chia mức, tốc độ không tăng dần. */
+export const FALL_MS = 1000
 
 export function emptyBoard(): Board {
   return Array.from({ length: ROWS }, () => Array<string | null>(COLS).fill(null))
