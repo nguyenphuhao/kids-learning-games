@@ -12,6 +12,7 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RACERS, racerById, type RacerId } from './characters'
+import type { Outfit } from './shop'
 import { buildRacerModel, CAR_LEN, disposeRacerModels, type CarId, type RacerModel } from './racerModels'
 import { COLOR_HEX, type Choice, type Question } from './questions'
 
@@ -83,9 +84,9 @@ export type RaceHandle = {
   /** Byte đã tải / tổng byte (cho màn hình tải). */
   loadProgress: () => { loaded: number; total: number }
   /** Màn chọn bạn: bạn `id` đứng ở vạch xuất phát, máy quay nhìn từ phía trước. */
-  showSelect: (id: RacerId) => void
+  showSelect: (id: RacerId, outfit?: Outfit) => void
   /** Xếp bé và ba bạn máy vào vạch xuất phát, dựng cổng câu hỏi. Chưa chạy. */
-  prepare: (id: RacerId, questions: Question[]) => void
+  prepare: (id: RacerId, questions: Question[], outfit?: Outfit) => void
   /** Xuất phát (sau khi đếm 3, 2, 1). */
   go: () => void
   left: () => void
@@ -598,10 +599,10 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   }
 
   // ---- Bạn đua: bạn thú trên xe ----
-  const makeRunner = (id: RacerId, me: boolean): Runner => {
+  const makeRunner = (id: RacerId, me: boolean, outfit: Outfit = {}): Runner => {
     const r = racerById(id)
     const carGltf = r.car === 'kart' ? null : carGltfs[CARS.indexOf(r.car)]
-    const model = buildRacerModel(id, r.car, carGltf)
+    const model = buildRacerModel(id, r.car, carGltf, outfit)
     const holder = new THREE.Group()
     holder.add(model.root)
     return {
@@ -632,6 +633,12 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
       m.root.rotation.y = (1 - r.spinT / BUMP.time) * Math.PI * 2
       m.head.rotation.z += Math.sin(r.spinT * 30) * 0.3
     } else m.root.rotation.y = 0
+    // Bóng bay lắc lư, cờ bay phấp phới, sao xoay.
+    for (const o of m.swing) {
+      o.rotation.z = Math.sin(t * 2.2) * 0.15
+      o.rotation.x = -Math.min(0.5, r.speed * 0.03) + Math.sin(t * 7) * 0.05
+      o.rotation.y = Math.sin(t * 6) * 0.25
+    }
   }
 
   let runners: Runner[] = []
@@ -862,20 +869,20 @@ export async function createRace(canvas: HTMLCanvasElement, cb: RaceCallbacks, l
   let finishCount = 0
   let time = 0
 
-  const showSelect = (id: RacerId) => {
+  const showSelect = (id: RacerId, outfit: Outfit = {}) => {
     clearRunners()
     clearCourse()
-    me = makeRunner(id, true)
+    me = makeRunner(id, true, outfit)
     runners = [me]
     scene.add(me.holder)
     mode = 'select'
     placeRunner(me)
   }
 
-  const prepare = (id: RacerId, questions: Question[]) => {
+  const prepare = (id: RacerId, questions: Question[], outfit: Outfit = {}) => {
     clearRunners()
     buildCourse(questions)
-    me = makeRunner(id, true)
+    me = makeRunner(id, true, outfit)
     const others = RACERS.filter((r) => r.id !== id)
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)

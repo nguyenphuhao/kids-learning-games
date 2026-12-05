@@ -19,6 +19,7 @@ import { useSession, type GameProps } from '../shared/session'
 import { LEVELS, useLevel } from '../shared/useLevel'
 import { RACERS, racerById, type RacerId } from './characters'
 import { COLOR_HEX, makeQuestions, type Question } from './questions'
+import { ITEMS, SLOTS, loadOutfits, loadOwned, loadWallet, saveOutfits, saveOwned, saveWallet, type ItemId, type Outfit, type ShopItem, type Slot } from './shop'
 import type { LoadStage, RaceHandle, RaceLoading, RaceStatus } from './RaceScene'
 import '../shared/game.css'
 import './race.css'
@@ -27,6 +28,7 @@ import './race.css'
 const GATES = 3
 const STALL_MS = 20000
 const PICK_KEY = 'race-racer'
+const SLOT_ICON: Record<Slot, string> = { fur: '🎨', hat: '🎩', glasses: '👓', extra: '🎈' }
 
 type Phase = 'select' | 'countdown' | 'race' | 'finished'
 
@@ -55,6 +57,15 @@ export function RaceGame({ id, onExit }: GameProps) {
   const [status, setStatus] = useState<RaceStatus | null>(null)
   const [place, setPlace] = useState(1)
   const [showResult, setShowResult] = useState(false)
+  // Cửa hàng: túi táo, đồ đã mua, bộ đồ của từng bạn (lưu trên máy).
+  const [wallet, setWallet] = useState(loadWallet)
+  const [owned, setOwned] = useState<ItemId[]>(loadOwned)
+  const [outfits, setOutfits] = useState(loadOutfits)
+  const [shopOpen, setShopOpen] = useState(false)
+  const [slot, setSlot] = useState<Slot>('hat')
+  const [shake, setShake] = useState<ItemId | null>(null)
+  const [earned, setEarned] = useState(0)
+  const outfit: Outfit = outfits[racer] ?? {}
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const handleRef = useRef<RaceHandle | null>(null)
@@ -113,6 +124,13 @@ export function RaceGame({ id, onExit }: GameProps) {
     onFinish: (p: number) => {
       setPhaseBoth('finished')
       setPlace(p)
+      // Táo nhặt được cộng vào túi táo để mua đồ ở cửa hàng.
+      setEarned(apples)
+      setWallet((w) => {
+        const next = w + apples
+        saveWallet(next)
+        return next
+      })
       setQuestion(null)
       sfxHorn()
       later(() => {
@@ -226,8 +244,8 @@ export function RaceGame({ id, onExit }: GameProps) {
 
   // Màn chọn bạn: bạn đang chọn đứng ở vạch xuất phát.
   useEffect(() => {
-    if (!loading && phase === 'select') handleRef.current?.showSelect(racer)
-  }, [loading, phase, racer])
+    if (!loading && phase === 'select') handleRef.current?.showSelect(racer, outfits[racer] ?? {})
+  }, [loading, phase, racer, outfits])
 
   useEffect(() => {
     if (!loading) speakText(lang, t.race.pick)
@@ -280,9 +298,45 @@ export function RaceGame({ id, onExit }: GameProps) {
     setFeedback(null)
     setStatus(null)
     setShowResult(false)
-    handleRef.current?.prepare(racer, qs)
+    setShopOpen(false)
+    handleRef.current?.prepare(racer, qs, outfit)
     setCount(3)
     setPhaseBoth('countdown')
+  }
+
+  // ---- Cửa hàng ----
+  const itemName = (it: ShopItem) => t.race.items[it.id]
+  const tapItem = (it: ShopItem) => {
+    const equipped = outfit[it.slot] === it.id
+    const has = owned.includes(it.id)
+    if (!has && wallet < it.price) {
+      setShake(it.id)
+      later(() => setShake(null), 500)
+      sfxBoing()
+      speakText(lang, t.race.need.replace('{n}', String(it.price - wallet)))
+      return
+    }
+    if (!has) {
+      const w = wallet - it.price
+      setWallet(w)
+      saveWallet(w)
+      const o = [...owned, it.id]
+      setOwned(o)
+      saveOwned(o)
+      sfxChime()
+      speakText(lang, `${itemName(it)}! ${t.race.bought}`)
+    } else {
+      sfxPop()
+      if (!equipped) speakText(lang, itemName(it))
+    }
+    const next = { ...outfits, [racer]: { ...outfit, [it.slot]: equipped && has ? undefined : it.id } }
+    setOutfits(next)
+    saveOutfits(next)
+  }
+  const openShop = () => {
+    setShopOpen(true)
+    sfxPop()
+    speakText(lang, t.race.shopHint)
   }
 
   const replay = () => {
@@ -327,7 +381,7 @@ export function RaceGame({ id, onExit }: GameProps) {
   }, [])
 
   const placeWord = (p: number) => t.race.places[Math.min(t.race.places.length, p) - 1]
-  const finishText = t.race.finish.replace('{place}', placeWord(place)).replace('{apples}', String(apples))
+  const finishText = `${t.race.finish.replace('{place}', placeWord(place)).replace('{apples}', String(earned))} ${t.race.walletNow.replace('{n}', String(wallet))}`
   useEffect(() => {
     if (showResult) {
       const x = window.setTimeout(() => speakText(lang, finishText), 1600)
@@ -396,22 +450,62 @@ export function RaceGame({ id, onExit }: GameProps) {
             </div>
           </div>
           <div className="rc-select">
-            <div className="rc-cards" role="radiogroup" aria-label={t.race.pick}>
-              {RACERS.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={r.id === racer}
-                  className={`glass rc-card${r.id === racer ? ' active' : ''}`}
-                  style={{ ['--rc-color' as string]: r.color }}
-                  onClick={() => pick(r.id)}
-                >
-                  <img src={r.thumb} alt="" draggable={false} />
-                  <span>{t.race.names[r.id]}</span>
-                </button>
-              ))}
+            <div className="rc-select-bar">
+              <span className="glass rc-chip rc-wallet" aria-label={t.race.wallet}>
+                <span aria-hidden="true">🍎</span>
+                <b>{wallet}</b>
+              </span>
+              <button type="button" className={`glass rc-shop-btn${shopOpen ? ' active' : ''}`} onClick={() => (shopOpen ? setShopOpen(false) : openShop())}>
+                <span aria-hidden="true">{shopOpen ? '✓' : '🛍️'}</span> {shopOpen ? t.race.done : t.race.shop}
+              </button>
             </div>
+            {shopOpen ? (
+              <div className="glass rc-shop" role="dialog" aria-label={t.race.shop}>
+                <div className="rc-tabs" role="tablist">
+                  {SLOTS.map((sl) => (
+                    <button key={sl} type="button" role="tab" aria-selected={sl === slot} className={sl === slot ? 'active' : ''} onClick={() => setSlot(sl)}>
+                      <span aria-hidden="true">{SLOT_ICON[sl]}</span> {t.race.slots[sl]}
+                    </button>
+                  ))}
+                </div>
+                <div className="rc-items">
+                  {ITEMS.filter((it) => it.slot === slot).map((it) => {
+                    const has = owned.includes(it.id)
+                    const on = outfit[it.slot] === it.id
+                    return (
+                      <button
+                        key={it.id}
+                        type="button"
+                        className={`rc-item${on ? ' on' : ''}${has ? ' owned' : ''}${!has && wallet < it.price ? ' poor' : ''}${shake === it.id ? ' shake' : ''}`}
+                        aria-pressed={on}
+                        aria-label={`${itemName(it)}${has ? '' : ` · ${it.price} 🍎`}`}
+                        onClick={() => tapItem(it)}
+                      >
+                        {it.slot === 'fur' ? <span className="rc-fur" style={{ background: it.color }} /> : <span className="rc-item-icon">{it.icon}</span>}
+                        <span className="rc-price">{on ? '✓' : has ? t.race.wear : `🍎 ${it.price}`}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="rc-cards" role="radiogroup" aria-label={t.race.pick}>
+                {RACERS.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={r.id === racer}
+                    className={`glass rc-card${r.id === racer ? ' active' : ''}`}
+                    style={{ ['--rc-color' as string]: r.color }}
+                    onClick={() => pick(r.id)}
+                  >
+                    <img src={r.thumb} alt="" draggable={false} />
+                    <span>{t.race.names[r.id]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <button type="button" className="rc-start" onClick={start}>
               <span aria-hidden="true">🏁</span> {t.race.start}
             </button>
