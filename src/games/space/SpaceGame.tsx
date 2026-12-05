@@ -1,6 +1,7 @@
 // Trò "Phi thuyền bắn thiên thạch": bé lái phi thuyền ngoài vũ trụ, chơi qua 5 màn. Không có chữ, không có
 // sao, không có mức dễ/khó. Mỗi màn: bắn vỡ đủ thiên thạch (thanh tiến độ đầy) thì trùm cuối xuất hiện; bắn hết
-// máu trùm (thanh máu đỏ) thì qua màn. Vật phẩm phát sáng đổi đạn trong một lúc (ba tia, cầu lửa, tia sét).
+// máu trùm (thanh máu đỏ) thì qua màn. Vật phẩm phát sáng đổi đạn trong một lúc (ba tia, cầu lửa, tia sét, đạn chùm).
+// Nút góc dưới bên trái đổi góc nhìn: trên cao (mặc định, thấy cả thân phi thuyền), sau đuôi, buồng lái.
 // Qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
 // Cảnh 3D (Babylon.js) phủ kín màn hình, chỉ tải khi mở trò (SpaceScene.ts).
 //
@@ -12,12 +13,12 @@ import { useLanguage } from '../../i18n/useLanguage'
 import { loadValue, saveValue } from '../../lib/storage'
 import { useSession, type GameProps } from '../shared/session'
 import { shuffle } from '../shared/util'
-import type { SpaceEvent, SpaceHandle, Weapon } from './SpaceScene'
+import type { SpaceEvent, SpaceHandle, View, Weapon } from './SpaceScene'
 import './space.css'
 
 // Trùng với SpaceScene (không import giá trị để Babylon chỉ tải khi mở trò).
 const STAGE_COUNT = 5
-const WEAPON_COLORS: Record<Weapon, string> = { laser: '#4dd0e1', triple: '#66bb6a', plasma: '#ff9800', zap: '#ba68c8' }
+const WEAPON_COLORS: Record<Weapon, string> = { laser: '#4dd0e1', triple: '#66bb6a', plasma: '#ff9800', zap: '#ba68c8', spread: '#fbc02d' }
 const STAGE_COLORS = ['#f6c17a', '#4fc3f7', '#f48fb1', '#aed581', '#b39ddb']
 
 type Bar = { kind: 'wave'; value: number } | { kind: 'warning' } | { kind: 'boss'; value: number }
@@ -35,6 +36,14 @@ function WeaponIcon({ weapon }: { weapon: Weapon }) {
         </g>
       )}
       {weapon === 'zap' && <path d="M23 4 L11 22 H19 L16 36 L29 17 H21 Z" fill="#fff" />}
+      {weapon === 'spread' && (
+        <g fill="#fff">
+          {[-3, -2, -1, 0, 1, 2, 3].map((i) => (
+            <circle key={i} cx={20 + Math.sin(i * 0.3) * 16} cy={30 - Math.cos(i * 0.3) * 22} r="2.8" />
+          ))}
+          <circle cx="20" cy="31" r="4" />
+        </g>
+      )}
     </svg>
   )
 }
@@ -60,9 +69,42 @@ function RockIcon() {
   )
 }
 
+const VIEWS: View[] = ['top', 'back', 'cockpit']
+
+/** Hình của góc nhìn đang chọn trên nút đổi góc nhìn. */
+function ViewIcon({ view }: { view: View }) {
+  const line = { fill: 'none', stroke: '#fff', strokeWidth: 3, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      {view === 'back' && (
+        // Đuôi phi thuyền nhìn từ phía sau: thân, hai cánh, hai lửa.
+        <g>
+          <path d="M6 24 L20 14 L34 24 L20 21 Z" fill="#fff" />
+          <circle cx="16" cy="27" r="2.6" fill="#4fc3f7" />
+          <circle cx="24" cy="27" r="2.6" fill="#4fc3f7" />
+        </g>
+      )}
+      {view === 'top' && (
+        // Phi thuyền nhìn từ trên xuống: thấy cả thân.
+        <path d="M20 5 L24 18 L35 27 L35 31 L23 28 L21 35 H19 L17 28 L5 31 L5 27 L16 18 Z" fill="#fff" />
+      )}
+      {view === 'cockpit' && (
+        // Khung kính buồng lái nhìn ra sao.
+        <g>
+          <path d="M5 30 Q7 12 20 9 Q33 12 35 30 Z" {...line} />
+          <path d="M20 9 V30" {...line} strokeWidth={2} />
+          <circle cx="13" cy="20" r="1.8" fill="#fff" />
+          <circle cx="27" cy="17" r="1.4" fill="#fff" />
+        </g>
+      )}
+    </svg>
+  )
+}
+
 const CONFETTI_COLORS = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#fb8c00']
 
 const stageKey = (id: string) => `space-stage-${id}`
+const viewKey = (id: string) => `space-view-${id}`
 
 export function SpaceGame({ id, onExit }: GameProps) {
   const session = useSession(id)
@@ -71,6 +113,10 @@ export function SpaceGame({ id, onExit }: GameProps) {
   const [bar, setBar] = useState<Bar>({ kind: 'wave', value: 0 })
   const [weapon, setWeapon] = useState<{ weapon: Weapon; seconds: number; key: number }>({ weapon: 'laser', seconds: 0, key: 0 })
   const [cleared, setCleared] = useState(false)
+  const [view, setView] = useState<View>(() => {
+    const v = loadValue<View>(viewKey(id), 'top')
+    return VIEWS.includes(v) ? v : 'top'
+  })
   const hostRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<SpaceHandle | null>(null)
@@ -127,6 +173,7 @@ export function SpaceGame({ id, onExit }: GameProps) {
 
   // Tạo cảnh 3D một lần (tải Babylon.js khi mở trò), huỷ khi rời trò.
   const firstStage = useRef(stage)
+  const viewRef = useRef(view)
   useEffect(() => {
     let cancelled = false
     let handle: SpaceHandle | null = null
@@ -139,6 +186,7 @@ export function SpaceGame({ id, onExit }: GameProps) {
       }
       handle = h
       sceneRef.current = h
+      h.setView(viewRef.current)
       h.startStage(firstStage.current)
       if (import.meta.env.DEV) (window as unknown as { __space?: SpaceHandle }).__space = h
     })
@@ -166,6 +214,14 @@ export function SpaceGame({ id, onExit }: GameProps) {
       window.clearInterval(iv)
     }
   }, [measure])
+
+  const nextView = () => {
+    const v = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]
+    setView(v)
+    viewRef.current = v
+    saveValue(viewKey(id), v)
+    sceneRef.current?.setView(v)
+  }
 
   const replay = () => {
     session.restart()
@@ -212,6 +268,13 @@ export function SpaceGame({ id, onExit }: GameProps) {
           )}
         </div>
       </div>
+
+      {/* Đổi góc nhìn (góc dưới bên trái). */}
+      {!session.finished && (
+        <button type="button" className="sp-view" onClick={nextView} aria-label={`${VIEWS.indexOf(view) + 1}/${VIEWS.length}`}>
+          <ViewIcon view={view} />
+        </button>
+      )}
 
       {/* Qua màn: hành tinh của màn vừa xong nảy lên ở giữa màn hình. */}
       {cleared && !session.finished && (
