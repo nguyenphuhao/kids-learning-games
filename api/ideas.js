@@ -2,11 +2,11 @@
 //
 // Biến môi trường cần đặt trên Vercel (Project → Settings → Environment Variables):
 // - GITHUB_TOKEN: fine-grained token, chỉ cấp quyền "Issues: Read and write" cho repo bên dưới.
-// - GITHUB_REPO (tuỳ chọn): "owner/repo", mặc định nguyenphuhao/kids-learning-games.
+// - GITHUB_REPO (tuỳ chọn): "owner/repo", mặc định nguyenphuhao/playnika.
 //
 // Repo công khai nên ý tưởng hiện công khai; trang /ideas có nhắc phụ huynh điều này.
 
-const REPO = process.env.GITHUB_REPO || 'nguyenphuhao/kids-learning-games'
+const REPO = process.env.GITHUB_REPO || 'nguyenphuhao/playnika'
 const LABEL = 'y-tuong'
 const AGES = ['2', '3', '4', '5', '2-5']
 const LIMITS = { title: 80, description: 2000, name: 40 }
