@@ -8,10 +8,19 @@ import { strings, type Lang } from '../i18n/strings'
 import { BOOKS } from '../stories/books'
 import { STORY_DATA } from '../stories/data'
 
-/** Tên miền chính thức (Vercel). Đổi ở đây nếu gắn tên miền riêng. */
-export const SITE_URL = 'https://kids-learning-games-ten.vercel.app'
+/** Tên miền chính thức. */
+export const SITE_URL = 'https://playnika.com'
 
-export const SITE_NAME = 'Bé học vui · Little Learners'
+/** Tên thương hiệu. */
+export const BRAND = 'Playnika'
+
+/** Tên đầy đủ: thương hiệu + phần mô tả theo ngôn ngữ (giữ từ khoá tìm kiếm). */
+export const SITE_NAMES: Record<Lang, string> = {
+  vi: 'Playnika · Bé học vui',
+  en: 'Playnika · Little Learners',
+}
+
+export const SITE_NAME = SITE_NAMES.vi
 
 export const SITE_DESCRIPTION = 'Game học tập và truyện tương tác miễn phí cho bé 2–5 tuổi, tiếng Việt và tiếng Anh.'
 
@@ -109,20 +118,33 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
 /** Mọi trò chơi (Record<GameId> bắt buộc khai báo đủ mô tả cho trò mới). */
 export const GAME_IDS = Object.keys(GAME_DESCRIPTIONS) as GameId[]
 
+const PLAY_DESCRIPTION: Record<Lang, string> = {
+  vi: 'Tất cả trò chơi của Playnika: đếm số, màu sắc, hình khối, tập viết, cờ các nước, khám phá Trái Đất và nhiều trò 3D.',
+  en: 'All Playnika games: counting, colors, shapes, writing, world flags, exploring Earth and more 3D games.',
+}
+
 const SUFFIX: Record<Lang, string> = {
   vi: 'Miễn phí cho bé 2–5 tuổi, có giọng đọc tiếng Việt và tiếng Anh.',
   en: 'Free for kids aged 2–5, with Vietnamese and English voice.',
 }
 
-export type Page = { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
+/** Mô tả ngắn một trò (dùng ở landing page). */
+export function gameDescription(id: GameId, lang: Lang): string {
+  return GAME_DESCRIPTIONS[id][lang]
+}
+
+/** null: landing page (/). { kind: 'play' }: danh sách trò (/play). */
+export type Page = { kind: 'play' } | { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
 
 export function pagePath(page: Page): string {
   if (!page) return '/'
+  if (page.kind === 'play') return '/play'
   return page.kind === 'game' ? `/games/${page.id}` : `/stories/${page.id}`
 }
 
-/** Đọc trang từ đường dẫn; đường dẫn lạ thì về trang chủ. */
+/** Đọc trang từ đường dẫn; đường dẫn lạ thì về landing page. */
 export function pageFromPath(path: string): Page {
+  if (/^\/play\/?$/.test(path)) return { kind: 'play' }
   const m = /^\/(games|stories)\/([\w-]+)\/?$/.exec(path)
   if (!m) return null
   if (m[1] === 'games') {
@@ -138,8 +160,9 @@ export function pageUrl(page: Page): string {
 }
 
 export function pageMeta(page: Page, lang: Lang): { title: string; description: string } {
-  if (!page) return { title: SITE_NAME, description: SITE_DESCRIPTION }
+  if (!page) return { title: SITE_NAMES[lang], description: SITE_DESCRIPTION }
   const app = strings[lang].appTitle
+  if (page.kind === 'play') return { title: `${strings[lang].tabs.games} · ${app}`, description: `${PLAY_DESCRIPTION[lang]} ${SUFFIX[lang]}` }
   if (page.kind === 'game') {
     return {
       title: `${strings[lang].games[page.id]} · ${app}`,
@@ -156,5 +179,5 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
 
 /** Mọi trang có link riêng (dùng để tạo HTML và sitemap lúc build). */
 export function allPages(): Page[] {
-  return [null, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
+  return [null, { kind: 'play' }, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
 }

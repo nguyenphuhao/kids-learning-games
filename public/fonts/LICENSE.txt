@@ -1,0 +1,7 @@
+Font chữ của Playnika, tải từ Google Fonts (bản woff2, chỉ bộ chữ latin và vietnamese).
+Cả hai dùng giấy phép SIL Open Font License 1.1 (OFL), nguyên văn ở các file *-OFL.txt bên cạnh.
+
+- grandstander-*.woff2: Grandstander (font biến thiên, độ đậm 700–800 dùng cho tiêu đề).
+  Tác giả: Tyler Finck, ETC. https://github.com/Etcetera-Type-Co/Grandstander
+- be-vietnam-pro-*.woff2: Be Vietnam Pro, độ đậm 400, 600, 700 (thân chữ).
+  Tác giả: Lâm Bảo, Tony Le, ViệtAnh Nguyễn. https://github.com/bettergui/BeVietnamPro
