@@ -261,6 +261,11 @@ export const strings = {
         balloon: 'Khinh khí cầu bay lên nhờ không khí nóng bên trong.',
         flock: 'Đàn chim bay thành hình chữ V.',
       },
+      loading: 'Đang chuẩn bị bầu trời…',
+      failed: 'Chưa tải được cảnh thời tiết.',
+      retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', start: 'Đang khởi động', scene: 'Đang dựng cảnh' },
     },
     adding: {
       intro: 'Bé chạm đếm hết táo nhé!',
@@ -652,6 +657,11 @@ export const strings = {
         balloon: 'The hot-air balloon rises because the air inside is hot.',
         flock: 'The birds fly together in a V shape.',
       },
+      loading: 'Getting the weather ready…',
+      failed: "Couldn't load the weather scene.",
+      retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Loading the game', start: 'Starting', scene: 'Building the scene' },
     },
     adding: {
       intro: 'Tap to count all the apples!',
