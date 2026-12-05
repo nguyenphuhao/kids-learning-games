@@ -1,7 +1,0 @@
-Ảnh trong thư mục này lấy từ Poly Haven (https://polyhaven.com), giấy phép CC0 (public domain).
-
-sky.env   Ánh sáng trời (IBL) đã lọc sẵn, tạo bằng Babylon.js (CreateEnvTextureAsync, ảnh PNG bên trong) từ
-          public/assets/demo-babylon/sky.hdr để trò Ném bóng rổ tải nhanh, không phải giải mã ảnh .hdr trên máy.
-          Nguồn gốc ảnh trời: xem public/assets/demo-babylon/LICENSE.txt.
-
-Trò Ném bóng rổ còn dùng chung: public/assets/demo-babylon/sky.jpg, grass-color.jpg và public/assets/weather/asphalt.jpg.

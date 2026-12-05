@@ -16,6 +16,7 @@ import { useLanguage } from '../../i18n/useLanguage'
 import { loadValue, saveValue } from '../../lib/storage'
 import { FinishScreen } from '../shared/Rewards'
 import { useSession, type GameProps } from '../shared/session'
+import { loadHavokWasm } from '../bowling/havokWasm'
 import type { BasketballHandle } from './BasketballScene'
 import '../shared/game.css'
 import './basketball.css'
@@ -41,6 +42,10 @@ export function BasketballGame({ id, onExit }: GameProps) {
   const [newRecord, setNewRecord] = useState(false)
   const [showResult, setShowResult] = useState(false)
   const [pop, setPop] = useState(0) // đổi để chạy lại hiệu ứng nảy số điểm
+  // Dựng cảnh lỗi: tự thử lại một lần, lỗi nữa thì hiện nút "Thử lại".
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const autoRetried = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const handleRef = useRef<BasketballHandle | null>(null)
   const endAtRef = useRef(0)
@@ -101,10 +106,25 @@ export function BasketballGame({ id, onExit }: GameProps) {
     endRef.current = endRound
   })
 
-  // Tạo cảnh 3D một lần (tải Babylon.js khi mở trò), huỷ khi rời trò.
+  // Tạo cảnh 3D (tải Babylon.js khi mở trò), huỷ khi rời trò hoặc khi thử lại.
   useEffect(() => {
     let cancelled = false
     let handle: BasketballHandle | null = null
+    const fail = (e: unknown) => {
+      if (cancelled) return
+      console.error('Basketball: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
+      handleRef.current = null
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
+        return
+      }
+      setFailed(true)
+    }
+    // Bắt đầu tải file vật lý (wasm, nặng nhất) ngay, song song với code Babylon.js.
+    loadHavokWasm().catch(() => {})
     import('./BasketballScene')
       .then(({ createBasketball }) => {
         if (cancelled || !canvasRef.current) return null
@@ -121,14 +141,22 @@ export function BasketballGame({ id, onExit }: GameProps) {
         }
         handle = h
         handleRef.current = h
+        if (phaseRef.current === 'ended') h.setEnabled(false)
         setLoading(false)
       })
+      .catch(fail)
     return () => {
       cancelled = true
       handle?.destroy()
       handleRef.current = null
     }
-  }, [])
+  }, [attempt])
+
+  const retry = () => {
+    setFailed(false)
+    setLoading(true)
+    setAttempt((a) => a + 1)
+  }
 
   // Đồng hồ đếm ngược. 10 giây cuối có tiếng báo.
   useEffect(() => {
@@ -191,6 +219,12 @@ export function BasketballGame({ id, onExit }: GameProps) {
           <b>{record}</b>
         </div>
       </div>
+      {failed && (
+        <button type="button" className="glass bk-retry" onClick={retry}>
+          <span aria-hidden="true">↻</span> {t.basketball.retry}
+          <small>{t.basketball.failed}</small>
+        </button>
+      )}
       {showResult &&
         (score > 0 ? (
           <FinishScreen onReplay={replay} onExit={onExit} text={resultText} />

@@ -1,7 +1,6 @@
 // Cảnh ném bóng rổ dựng bằng Babylon.js, vật lý Havok. Chỉ được tải khi mở trò "Ném bóng rổ".
 //   - Sân bóng rổ ngoài vườn: bầu trời và ánh sáng lấy từ ảnh 360° chụp trời thật (IBL; ảnh trời, ảnh cỏ của Poly Haven,
-//     CC0, dùng chung với demo Babylon trong public/assets/demo-babylon/, ánh sáng lọc sẵn thành
-//     public/assets/basketball/sky.env), mặt sân nhựa đường
+//     CC0, dùng chung bản thu nhỏ của trò bowling trong public/assets/bowling/, ánh sáng là sky.env lọc sẵn), mặt sân nhựa đường
 //     (asphalt của trò Thời tiết vui, public/assets/weather/) sơn màu và kẻ vạch.
 //   - Cột rổ thấp hơn rổ thật (vành cao 2,6 m thay vì 3,05 m), vành to hơn một chút cho bé dễ ném vào.
 //   - Vuốt lên để ném: vuốt dài thì bóng bay xa, vuốt lệch trái/phải thì bóng bay lệch. Đang vuốt có các chấm vẽ
@@ -10,7 +9,6 @@
 //     thì tính một quả vào rổ (onScore), lưới rung lên.
 
 import HavokPhysics from '@babylonjs/havok'
-import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { PhotoDome } from '@babylonjs/core/Helpers/photoDome'
@@ -40,12 +38,16 @@ import '@babylonjs/core/Physics/joinedPhysicsEngineComponent'
 import '@babylonjs/core/Culling/ray'
 import '@babylonjs/core/Materials/standardMaterial'
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin'
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { Scene } from '@babylonjs/core/scene'
 import { sfxBump, sfxPop } from '../../audio/sfx'
+// Dùng chung bộ tải trước file vật lý Havok (wasm) của trò bowling.
+import { havokWasmUrl, loadHavokWasm } from '../bowling/havokWasm'
 
 const BASE = import.meta.env.BASE_URL
-const DEMO = `${BASE}assets/demo-babylon`
+// Ảnh trời (sky.env lọc sẵn, sky.jpg), ảnh cỏ: dùng chung bản thu nhỏ của trò bowling.
+const SKY = `${BASE}assets/bowling`
+/** Đợi ảnh và shader tối đa chừng này rồi vẽ cảnh luôn (ảnh tải xong sau sẽ tự hiện). */
+const READY_TIMEOUT_MS = 6000
 const G = 9.81
 
 // Kích thước theo mét. Bé đứng ở gốc toạ độ, nhìn về phía +z.
@@ -84,7 +86,27 @@ function idealVelocity(from: Vector3, to: Vector3): Vector3 {
 }
 
 export async function createBasketball(canvas: HTMLCanvasElement, events: BasketballEvents): Promise<BasketballHandle> {
+  // Lỗi khi dựng cảnh thì giải phóng WebGL rồi báo ra để trò tự thử lại hoặc hiện nút "Thử lại".
   const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false }, false)
+  try {
+    return await buildScene(engine, canvas, events)
+  } catch (e) {
+    engine.dispose()
+    throw e
+  }
+}
+
+/** Khởi tạo Havok: dùng file wasm đã tải trước (BasketballGame bắt đầu tải khi mở trò); lỗi thì để Havok tự tải. */
+function initHavok() {
+  return loadHavokWasm()
+    .then((wasmBinary) => HavokPhysics({ wasmBinary }))
+    .catch((e) => {
+      console.warn('Basketball: Havok từ wasm tải trước lỗi, thử tải lại', e)
+      return HavokPhysics({ locateFile: () => havokWasmUrl })
+    })
+}
+
+async function buildScene(engine: Engine, canvas: HTMLCanvasElement, events: BasketballEvents): Promise<BasketballHandle> {
   // Nét vừa đủ, nhẹ cho máy yếu: tối đa 1,5 điểm ảnh thật cho mỗi điểm CSS.
   engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5))
 
@@ -93,13 +115,15 @@ export async function createBasketball(canvas: HTMLCanvasElement, events: Basket
 
   // Tải nhanh, không treo máy:
   //   - Vật lý Havok (file wasm) tải song song với ảnh trời, ảnh cỏ: các ảnh được tạo ngay dưới đây, trước khi chờ Havok.
-  //   - Ánh sáng trời dùng file .env đã lọc sẵn (khoảng 230 kB, tạo từ sky.hdr của demo Babylon) thay vì giải mã và
-  //     lọc ảnh .hdr 1,4 MB ngay trên máy (việc đó làm trang đứng hình vài giây trên điện thoại).
+  //   - Ánh sáng trời dùng file .env đã lọc sẵn thay vì giải mã và lọc ảnh .hdr ngay trên máy (đứng hình vài giây
+  //     trên điện thoại; iPad có khi lọc không xong, cảnh chỉ còn màu nền).
   //   - Mặt cỏ ở xa chỉ cần ảnh màu, không tải ảnh pháp tuyến và ảnh arm.
-  const havokReady = HavokPhysics({ locateFile: () => havokWasmUrl })
+  //   - Không dùng DefaultRenderingPipeline (HDR, loá sáng, FXAA): nhiều ảnh toàn màn hình, tốn bộ nhớ đồ hoạ, làm
+  //     iPad mất WebGL (xem trò bowling). Màu ACES vẫn áp trong shader; khử răng cưa dùng của canvas.
+  const havokReady = initHavok()
 
   // Ánh sáng ảnh trời thật (IBL) và màu kiểu phim (ACES).
-  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${BASE}assets/basketball/sky.env`, scene)
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${SKY}/sky.env`, scene)
   scene.environmentIntensity = 0.85
   const ip = scene.imageProcessingConfiguration
   ip.toneMappingEnabled = true
@@ -107,16 +131,16 @@ export async function createBasketball(canvas: HTMLCanvasElement, events: Basket
   ip.exposure = 1.1
   ip.contrast = 1.12
 
-  const dome = new PhotoDome('sky', `${DEMO}/sky.jpg`, { resolution: 32, size: 400 }, scene)
+  const dome = new PhotoDome('sky', `${SKY}/sky.jpg`, { resolution: 32, size: 400 }, scene)
   dome.mesh.applyFog = false
   dome.mesh.isPickable = false
   dome.mesh.rotation.y = Math.PI * 0.9
 
   // Mặt cỏ quanh sân.
   {
-    const color = new Texture(`${DEMO}/grass-color.jpg`, scene)
-    color.uScale = 70
-    color.vScale = 70
+    const color = new Texture(`${SKY}/grass-color.jpg`, scene)
+    color.uScale = 90
+    color.vScale = 90
     const grass = new PBRMaterial('grass', scene)
     grass.albedoTexture = color
     grass.metallic = 0
@@ -170,12 +194,6 @@ export async function createBasketball(canvas: HTMLCanvasElement, events: Basket
   shadows.normalBias = 0.01
   sun.shadowMinZ = 1
   sun.shadowMaxZ = 40
-
-  const pipeline = new DefaultRenderingPipeline('fx', true, scene, [camera])
-  pipeline.fxaaEnabled = true
-  pipeline.bloomEnabled = true
-  pipeline.bloomThreshold = 0.85
-  pipeline.bloomWeight = 0.2
 
   // Mặt sân: nhựa đường sơn xanh, vạch trắng (nửa sân có vùng cấm địa, vòng ném phạt, đường ba điểm).
   const COURT_W = 10
@@ -644,7 +662,8 @@ export async function createBasketball(canvas: HTMLCanvasElement, events: Basket
     d.position.set(0, -5, 0)
     d.setEnabled(true)
   })
-  await scene.whenReadyAsync()
+  // Đợi ảnh và shader sẵn sàng, nhưng không quá READY_TIMEOUT_MS (ảnh lỗi mạng thì scene không bao giờ "sẵn sàng").
+  await Promise.race([scene.whenReadyAsync().catch(() => {}), new Promise((r) => window.setTimeout(r, READY_TIMEOUT_MS))])
   scene.render()
   showDots(null)
 

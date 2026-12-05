@@ -71,6 +71,28 @@
   50% { transform: scale(1.08); }
 }
 
+/* Nút "Thử lại" khi không dựng được cảnh: giữa màn hình. */
+.bk-retry {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 28px;
+  border-radius: 24px;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.bk-retry small {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 /* Màn rộng: hàng thẻ nằm giữa thanh trên, giữa tên trò và nút chia sẻ / nhạc. */
 @media (min-width: 1100px) {
   .bk-hud {

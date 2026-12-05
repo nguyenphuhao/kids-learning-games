@@ -185,6 +185,8 @@ export const strings = {
       time: 'Thời gian còn lại',
       score: 'Số quả vào rổ',
       record: 'Kỷ lục',
+      failed: 'Chưa tải được sân bóng rổ.',
+      retry: 'Thử lại',
     },
     bowling: {
       loading: 'Đang dọn đường lăn…',
@@ -572,6 +574,8 @@ export const strings = {
       time: 'Time left',
       score: 'Baskets',
       record: 'Record',
+      failed: "Couldn't load the court.",
+      retry: 'Try again',
     },
     bowling: {
       loading: 'Getting the lane ready…',
