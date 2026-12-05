@@ -19,15 +19,17 @@ export type BlocksHandle = {
   setState: (board: Board, piece: Piece | null, ghost: Piece | null) => void
   /** Hiệu ứng đầy hàng (gọi trước khi bỏ các hàng khỏi bảng). */
   flashRows: (rows: number[]) => void
+  /** Bé đang chạm giữ viên gạch đang rơi. */
+  setHeld: (on: boolean) => void
   /** Viên gạch vừa chạm đáy: nảy nhẹ. */
-  bump: () => void
   setInsets: (insets: Insets) => void
-  /** Bề rộng một ô trên màn hình (px), để kéo ngón tay bám theo ô. */
-  cellPx: () => number
+  /** Điểm trên màn hình (clientX, clientY) ứng với toạ độ ô nào trên bảng (số lẻ; tâm ô là số nguyên). */
+  toBoard: (clientX: number, clientY: number) => { x: number; y: number } | null
   destroy: () => void
 }
 
-const BLOCK = 0.92
+/** Ô gạch to đúng một ô lưới để các ô của một viên dính sát nhau. */
+const BLOCK = 1
 const FLASH_MS = 420
 const SPARKS = 72
 
@@ -175,7 +177,7 @@ export async function createBlocksScene(host: HTMLElement, canvas: HTMLCanvasEle
   scene.add(base)
 
   // ---------- Gạch ----------
-  const blockGeo = keep(new RoundedBoxGeometry(BLOCK, BLOCK, BLOCK, 4, 0.16))
+  const blockGeo = keep(new RoundedBoxGeometry(BLOCK, BLOCK, BLOCK, 3, 0.07))
   const blockMat = keepMat(new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.0 }))
   const faceGeo = keep(new THREE.PlaneGeometry(0.62, 0.62))
   const faceMat = keepMat(
@@ -231,7 +233,7 @@ export async function createBlocksScene(host: HTMLElement, canvas: HTMLCanvasEle
   let pieceId = -1
   const target = new THREE.Vector2()
   let flash: { rows: number[]; start: number } | null = null
-  let bumpStart = -1e9
+  let held = false
 
   const dummy = new THREE.Object3D()
   const color = new THREE.Color()
@@ -281,18 +283,18 @@ export async function createBlocksScene(host: HTMLElement, canvas: HTMLCanvasEle
   let width = 1
   let height = 1
   const center = new THREE.Vector3(COLS / 2 - 0.5, ROWS / 2 - 0.6, 0)
-  const tilt = THREE.MathUtils.degToRad(9)
+  const tilt = THREE.MathUtils.degToRad(5)
   const fitCamera = () => {
     const usableH = Math.max(120, height - insets.top - insets.bottom)
     const aspect = width / height
     camera.aspect = aspect
     const halfV = THREE.MathUtils.degToRad(camera.fov / 2)
-    // Kích thước khung cần thấy (cả cột hai bên, bệ dưới) cộng chút lề.
-    const needH = (ROWS + 2.4) * (height / usableH)
-    const needW = COLS + 3.2
+    // Kích thước khung cần thấy (cả cột hai bên, bệ dưới), lề rất nhỏ để khung gần đầy màn hình.
+    const needH = (ROWS + 1.9) * (height / usableH)
+    const needW = COLS + 1.9
     const distH = needH / 2 / Math.tan(halfV)
     const distW = needW / 2 / (Math.tan(halfV) * aspect)
-    const dist = Math.max(distH, distW) + 0.6
+    const dist = Math.max(distH, distW)
     camera.position.set(center.x, center.y + Math.sin(tilt) * dist, Math.cos(tilt) * dist)
     camera.lookAt(center)
     camera.setViewOffset(width, height, 0, -(insets.top - insets.bottom) / 2, width, height)
@@ -334,10 +336,10 @@ export async function createBlocksScene(host: HTMLElement, canvas: HTMLCanvasEle
     const k = 1 - Math.exp(-dt * 22)
     active.position.x += (target.x - active.position.x) * k
     active.position.y += (target.y - active.position.y) * k
-    // Chạm đáy: dẹt xuống rồi nảy lại.
-    const bt = (now - bumpStart) / 260
-    const squash = bt < 1 ? Math.sin(bt * Math.PI) * 0.12 : 0
-    active.scale.set(1 + squash * 0.5, 1 - squash, 1)
+    // Bé đang giữ viên gạch: phóng nhẹ, sáng lên một chút.
+    const s = active.scale.x + ((held ? 1.06 : 1) - active.scale.x) * k
+    active.scale.set(s, s, s)
+    activeMat.emissiveIntensity = held ? 0.16 : 0.06
 
     if (flash) {
       writeBoard(now)
@@ -367,10 +369,11 @@ export async function createBlocksScene(host: HTMLElement, canvas: HTMLCanvasEle
   }
   raf = requestAnimationFrame(loop)
 
-  const project = (v: THREE.Vector3) => {
-    const p = v.clone().project(camera)
-    return new THREE.Vector2(((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height)
-  }
+  // Chạm vào bảng: tia từ camera cắt mặt phẳng chứa tâm các ô (z = 0).
+  const raycaster = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  const boardPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
+  const hit = new THREE.Vector3()
 
   return {
     setState(nextBoard, piece, ghostPiece) {
@@ -411,15 +414,18 @@ export async function createBlocksScene(host: HTMLElement, canvas: HTMLCanvasEle
             })
         }
     },
-    bump() {
-      bumpStart = performance.now()
+    setHeld(on) {
+      held = on
     },
     setInsets(next) {
       insets = next
       fitCamera()
     },
-    cellPx() {
-      return Math.max(12, project(new THREE.Vector3(1, ROWS / 2, 0)).distanceTo(project(new THREE.Vector3(0, ROWS / 2, 0))))
+    toBoard(clientX, clientY) {
+      const box = canvas.getBoundingClientRect()
+      ndc.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      return raycaster.ray.intersectPlane(boardPlane, hit) ? { x: hit.x, y: hit.y } : null
     },
     destroy() {
       cancelAnimationFrame(raf)

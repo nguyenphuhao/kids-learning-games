@@ -1,0 +1,3 @@
+Ảnh chất liệu cát đáy biển, lấy từ Poly Haven (https://polyhaven.com), CC0 1.0 (Public Domain):
+- coast_sand_01 (https://polyhaven.com/a/coast_sand_01), bản 1k, thu nhỏ còn 512x512 và nén JPEG:
+  sand-color.jpg (Diffuse), sand-normal.jpg (nor_gl), sand-arm.jpg (arm: che sáng, độ nhám, kim loại).

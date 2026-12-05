@@ -8,10 +8,19 @@ import { strings, type Lang } from '../i18n/strings'
 import { BOOKS } from '../stories/books'
 import { STORY_DATA } from '../stories/data'
 
-/** Tên miền chính thức (Vercel). Đổi ở đây nếu gắn tên miền riêng. */
-export const SITE_URL = 'https://kids-learning-games-ten.vercel.app'
+/** Tên miền chính thức. */
+export const SITE_URL = 'https://playnika.com'
 
-export const SITE_NAME = 'Bé học vui · Little Learners'
+/** Tên thương hiệu. */
+export const BRAND = 'Playnika'
+
+/** Tên đầy đủ: thương hiệu + phần mô tả theo ngôn ngữ (giữ từ khoá tìm kiếm). */
+export const SITE_NAMES: Record<Lang, string> = {
+  vi: 'Playnika · Bé học vui',
+  en: 'Playnika · Little Learners',
+}
+
+export const SITE_NAME = SITE_NAMES.vi
 
 export const SITE_DESCRIPTION = 'Game học tập và truyện tương tác miễn phí cho bé 2–5 tuổi, tiếng Việt và tiếng Anh.'
 
@@ -56,6 +65,14 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     vi: 'Bé chọn một bạn thú dễ thương, mỗi bạn một chiếc xe, rồi đua xe 3D với ba bạn khác: đổi làn, nhảy qua khúc gỗ, nhặt táo, chạy qua cổng có màu hoặc số đúng để tăng tốc.',
     en: 'Pick a cute animal friend, each with its own car, and race three others in 3D: switch lanes, hop over logs, grab apples and drive through the gate with the right color or number for a speed boost.',
   },
+  eggs: {
+    vi: 'Bé ngắm và bắn trứng màu trong cảnh 3D: ba quả cùng màu trở lên thì vỡ, gà con bay ra. Ghi điểm và phá kỷ lục của mình.',
+    en: 'Aim and shoot colored eggs in 3D: match three or more of the same color to crack them and free the chicks. Score points and beat your record.',
+  },
+  fish: {
+    vi: 'Bé lái cá bơi dưới biển 3D, chỉ ăn được cá mang số nhỏ hơn số của mình để lớn dần, tránh cá số lớn hơn: vừa chơi vừa tập so sánh số qua 5 màn.',
+    en: 'Steer a fish through a 3D sea and only eat fish with smaller numbers than yours to grow, dodging bigger numbers: practice comparing numbers over 5 stages.',
+  },
   basketball: {
     vi: 'Bé kéo như ná thun để ném bóng vào rổ trên sân bóng rổ 3D ngoài vườn, ném được bao nhiêu quả trong 90 giây và phá kỷ lục của mình.',
     en: 'Pull back like a slingshot to shoot hoops on a 3D garden court: score as many baskets as you can in 90 seconds and beat your record.',
@@ -65,8 +82,8 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
     en: 'Swipe to roll a bowling ball down a 3D garden lane, knock over 10 pins and hear how many fell.',
   },
   blocks: {
-    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: kéo sang trái phải, chạm để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất. Mức Dễ rơi chậm.',
-    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: drag left and right, tap to turn, swipe down to drop, and fill a row to clear it. Easy level falls slowly.',
+    vi: 'Bé xếp bảy viên gạch hình chữ I, O, T, S, Z, J, L đang rơi trên bảng 3D: chạm vào viên gạch rồi kéo sang trái phải, chạm nhanh để xoay, vuốt xuống để thả, xếp đầy hàng ngang để hàng biến mất.',
+    en: 'Stack the seven falling I, O, T, S, Z, J and L blocks on a 3D board: touch a block and drag it, tap to turn, swipe down to drop, and fill a row to clear it.',
   },
   bricks: {
     vi: 'Bé lắp gạch có núm trên bàn nền 3D như chơi gạch thật: chọn gạch, chọn màu, xếp chồng, xoay xem và lưu ảnh công trình.',
@@ -113,20 +130,33 @@ const GAME_DESCRIPTIONS: Record<GameId, Record<Lang, string>> = {
 /** Mọi trò chơi (Record<GameId> bắt buộc khai báo đủ mô tả cho trò mới). */
 export const GAME_IDS = Object.keys(GAME_DESCRIPTIONS) as GameId[]
 
+const PLAY_DESCRIPTION: Record<Lang, string> = {
+  vi: 'Tất cả trò chơi của Playnika: đếm số, màu sắc, hình khối, tập viết, cờ các nước, khám phá Trái Đất và nhiều trò 3D.',
+  en: 'All Playnika games: counting, colors, shapes, writing, world flags, exploring Earth and more 3D games.',
+}
+
 const SUFFIX: Record<Lang, string> = {
   vi: 'Miễn phí cho bé 2–5 tuổi, có giọng đọc tiếng Việt và tiếng Anh.',
   en: 'Free for kids aged 2–5, with Vietnamese and English voice.',
 }
 
-export type Page = { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
+/** Mô tả ngắn một trò (dùng ở landing page). */
+export function gameDescription(id: GameId, lang: Lang): string {
+  return GAME_DESCRIPTIONS[id][lang]
+}
+
+/** null: landing page (/). { kind: 'play' }: danh sách trò (/play). */
+export type Page = { kind: 'play' } | { kind: 'game'; id: GameId } | { kind: 'story'; id: string } | null
 
 export function pagePath(page: Page): string {
   if (!page) return '/'
+  if (page.kind === 'play') return '/play'
   return page.kind === 'game' ? `/games/${page.id}` : `/stories/${page.id}`
 }
 
-/** Đọc trang từ đường dẫn; đường dẫn lạ thì về trang chủ. */
+/** Đọc trang từ đường dẫn; đường dẫn lạ thì về landing page. */
 export function pageFromPath(path: string): Page {
+  if (/^\/play\/?$/.test(path)) return { kind: 'play' }
   const m = /^\/(games|stories)\/([\w-]+)\/?$/.exec(path)
   if (!m) return null
   if (m[1] === 'games') {
@@ -142,8 +172,9 @@ export function pageUrl(page: Page): string {
 }
 
 export function pageMeta(page: Page, lang: Lang): { title: string; description: string } {
-  if (!page) return { title: SITE_NAME, description: SITE_DESCRIPTION }
+  if (!page) return { title: SITE_NAMES[lang], description: SITE_DESCRIPTION }
   const app = strings[lang].appTitle
+  if (page.kind === 'play') return { title: `${strings[lang].tabs.games} · ${app}`, description: `${PLAY_DESCRIPTION[lang]} ${SUFFIX[lang]}` }
   if (page.kind === 'game') {
     return {
       title: `${strings[lang].games[page.id]} · ${app}`,
@@ -160,5 +191,5 @@ export function pageMeta(page: Page, lang: Lang): { title: string; description: 
 
 /** Mọi trang có link riêng (dùng để tạo HTML và sitemap lúc build). */
 export function allPages(): Page[] {
-  return [null, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
+  return [null, { kind: 'play' }, ...GAME_IDS.map((id) => ({ kind: 'game' as const, id })), ...[...STORY_DATA, ...BOOKS].map((s) => ({ kind: 'story' as const, id: s.id }))]
 }

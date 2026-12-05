@@ -1,11 +1,11 @@
 {
-  "name": "Bé học vui · Little Learners",
-  "short_name": "Bé học vui",
+  "name": "Playnika · Bé học vui",
+  "short_name": "Playnika",
   "description": "Game học tập và truyện tương tác miễn phí cho bé 2–5 tuổi, tiếng Việt và tiếng Anh.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fff8e1",
-  "theme_color": "#fb8c00",
+  "background_color": "#f2f8ff",
+  "theme_color": "#1f5fd6",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },

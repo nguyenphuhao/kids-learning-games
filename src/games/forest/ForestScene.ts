@@ -40,6 +40,19 @@ export type ForestConfig = {
   onEvent: (e: ForestEvent) => void
 }
 
+/** Báo tiến độ lần dựng cảnh đầu tiên cho màn hình tải (các lần chơi lại màn không báo). */
+export type ForestLoadHooks = {
+  /** Tiến độ tải hình, 0–1. */
+  progress: (p: number) => void
+  /** Tải hình xong, bắt đầu dựng cảnh. */
+  loaded: () => void
+  /** Cảnh đã dựng xong, chơi được. */
+  ready: () => void
+  error: (message: string) => void
+}
+
+const LOAD_HOOKS = 'loadHooks'
+
 const H = 900
 const RES = 2 // ảnh vẽ gấp đôi kích thước trong thế giới cho nét sắc
 const GROUND_Y = 560
@@ -113,6 +126,12 @@ export class ForestScene extends Phaser.Scene {
   }
 
   preload() {
+    const hooks = this.registry.get(LOAD_HOOKS) as ForestLoadHooks | undefined
+    if (hooks) {
+      this.load.on('progress', hooks.progress)
+      this.load.once('complete', hooks.loaded)
+      this.load.once('loaderror', (file: Phaser.Loader.File) => hooks.error(`load ${file.key} (${file.src})`))
+    }
     for (const key of IMAGE_KEYS) if (!this.textures.exists(key)) this.load.image(key, imageUrl(key))
     const arts: Art[] = [...SVG_ART]
     this.frame = runFrame(this.cfg.items)
@@ -181,6 +200,13 @@ export class ForestScene extends Phaser.Scene {
     this.camX = this.car.x + this.viewW() * 0.2
     this.cameras.main.centerOn(this.camX, H / 2)
     this.cameras.main.fadeIn(500)
+
+    const hooks = this.registry.get(LOAD_HOOKS) as ForestLoadHooks | undefined
+    if (hooks) {
+      this.registry.remove(LOAD_HOOKS)
+      this.load.off('progress', hooks.progress)
+      hooks.ready()
+    }
   }
 
   // ---------- Khung nhìn ----------
@@ -923,7 +949,7 @@ export type ForestGameHandle = {
  * Tạo game Phaser trong `host`. Canvas vẽ theo độ phân giải thật của màn hình (tối đa 2x) cho nét sắc,
  * và đổi cỡ theo khung chứa.
  */
-export function createForestGame(host: HTMLElement, cfg: ForestConfig): ForestGameHandle {
+export function createForestGame(host: HTMLElement, cfg: ForestConfig, hooks?: ForestLoadHooks): ForestGameHandle {
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const size = () => [Math.max(1, host.clientWidth) * dpr, Math.max(1, host.clientHeight) * dpr] as const
   const [w, h] = size()
@@ -937,6 +963,7 @@ export function createForestGame(host: HTMLElement, cfg: ForestConfig): ForestGa
     input: { activePointers: 3, windowEvents: false },
     scale: { mode: Phaser.Scale.NONE, width: w, height: h, zoom: 1 / dpr },
   })
+  if (hooks) game.registry.set(LOAD_HOOKS, hooks)
   game.scene.add('forest', ForestScene, true, cfg)
   const ro = new ResizeObserver(() => {
     const [nw, nh] = size()

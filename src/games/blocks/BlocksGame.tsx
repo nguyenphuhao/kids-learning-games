@@ -1,47 +1,43 @@
-// Trò "Xếp gạch rơi 3D" cho bé khoảng 5 tuổi: gạch rơi từ trên xuống bảng 8 × 14 ô, bé đưa gạch sang trái / phải,
-// xoay, thả xuống để xếp đầy hàng ngang; đầy hàng thì hàng biến mất (luật trong blocks.ts).
-// Cảnh 3D (three.js, BlocksScene.ts) phủ kín màn hình; câu nhắc, mức chơi, thanh sao và nút điều khiển là thẻ kính mờ
-// nổi trên cảnh (AGENTS.md).
+// Trò "Xếp gạch rơi 3D" cho bé khoảng 5 tuổi: bảy viên gạch 4 ô (I, O, T, S, Z, J, L) rơi từ trên xuống bảng 8 × 14 ô;
+// bé xếp cho đầy hàng ngang, đầy hàng thì hàng biến mất (luật trong blocks.ts).
+// Cảnh 3D (three.js, BlocksScene.ts) phủ kín màn hình, khung bảng gần đầy màn hình. Không có nút điều khiển, không có
+// thẻ chữ hướng dẫn, không chia mức, không có sao hay cúp: chơi mãi, chỉ có bảng gạch.
 //
-// Điều khiển: kéo ngón tay sang ngang trên cảnh (gạch bám theo từng ô), chạm nhanh để xoay, vuốt xuống để thả.
-// Bốn nút lớn ở dưới: ◀ ▶ (giữ để đi tiếp), xoay, thả. Bàn phím: ← → di chuyển, ↑ xoay, ↓ rơi một ô, Space thả.
-// Gạch là bảy viên 4 ô hình chữ I, O, T, S, Z, J, L (ra theo túi 7 viên). Mức chơi chỉ khác tốc độ rơi:
-// Dễ 1,1 giây một ô, Vừa 0,85 giây, Khó 0,65 giây. Tốc độ không tăng dần.
-// Mỗi lần xếp đầy hàng (một hay nhiều hàng cùng lúc) được một sao; đủ 5 sao thì hiện màn hình hoàn thành, cộng một cúp.
-// Đầy bảng không thua: gạch được dọn đi, bé chơi tiếp, sao vẫn giữ.
+// Điều khiển: bé chạm vào viên gạch đang rơi rồi kéo, viên gạch đi theo ngón tay sang trái / phải và xuống dưới
+// (không kéo lên được). Đang giữ thì gạch tạm ngừng rơi. Chạm nhanh vào viên gạch để xoay; vuốt nhanh xuống thì
+// gạch rơi thẳng xuống đáy. Chạm chỗ khác trên bảng không làm gì. Bàn phím: ← → di chuyển, ↑ xoay, ↓ rơi một ô,
+// Space thả.
+// Đầy bảng không thua: gạch được dọn đi, bé chơi tiếp.
 //
 // Lúc tải: thẻ kính giữa màn hình có thanh tiến độ và tên bước (tải trò, dựng bảng gạch). Bước nào quá STALL_MS,
-// hoặc dựng cảnh lỗi, thì tự thử lại một lần; vẫn lỗi thì hiện câu báo lỗi (kèm chi tiết, chữ nhỏ) và nút "Thử lại".
+// hoặc dựng cảnh lỗi, thì tự thử lại một lần; vẫn lỗi thì hiện thẻ báo lỗi (kèm chi tiết, chữ nhỏ) và nút "Thử lại".
 //
-// Âm thanh: blocks-intro (chưa có file giọng đọc; thiếu file thì chỉ hiện chữ), common-great khi đầy hàng.
-// Tiếng "bụp" khi gạch chạm đáy, chuông khi đầy hàng, "boing" khi đầy bảng (tổng hợp, sfx.ts).
+// Âm thanh: common-great khi đầy hàng. Tiếng "bụp" khi gạch chạm đáy, chuông khi đầy hàng, "boing" khi đầy bảng
+// (tổng hợp, sfx.ts).
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { playLine } from '../../audio/audio'
 import { sfxBoing, sfxChime, sfxPop } from '../../audio/sfx'
 import { useLanguage } from '../../i18n/useLanguage'
-import { FinishScreen, StarBar } from '../shared/Rewards'
-import { useSession, type GameProps } from '../shared/session'
-import { LEVELS, useLevel } from '../shared/useLevel'
+import type { GameProps } from '../shared/session'
 import type { BlocksHandle } from './BlocksScene'
-import { FALL_MS, ROWS, clearRows, dropped, emptyBoard, fullRows, lock, move, rotate, spawn, type Board, type Piece } from './blocks'
-import '../shared/game.css'
+import { FALL_MS, ROWS, absCells, clearRows, dropped, emptyBoard, fullRows, lock, move, rotate, spawn, type Board, type Piece } from './blocks'
 import './blocks.css'
-
-type Message = { kind: 'intro' } | { kind: 'great'; n: number } | { kind: 'full' }
 
 /** Một bước tải đứng quá chừng này thì coi là kẹt. */
 const STALL_MS = 20000
 /** Thời gian hiệu ứng đầy hàng (khớp FLASH_MS trong BlocksScene.ts). */
 const FLASH_MS = 420
+/** Chạm cách tâm một ô của viên gạch không quá chừng này (tính bằng ô) thì coi là chạm trúng viên gạch. */
+const GRAB_CELLS = 1.1
+/** Thả tay khi đang kéo xuống nhanh hơn chừng này (ô mỗi giây) thì gạch rơi thẳng xuống đáy. */
+const FLICK_SPEED = 12
 
 type LoadStep = 'download' | 'scene'
+type Action = 'left' | 'right' | 'rotate' | 'down' | 'drop'
 
-export function BlocksGame({ id, onExit }: GameProps) {
-  const session = useSession(id)
+export function BlocksGame(_props: GameProps) {
   const { lang, t } = useLanguage()
-  const [level, setLevel] = useLevel('blocks')
-  const [message, setMessage] = useState<Message>({ kind: 'intro' })
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [errorText, setErrorText] = useState('')
@@ -51,23 +47,20 @@ export function BlocksGame({ id, onExit }: GameProps) {
 
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const topRef = useRef<HTMLDivElement>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<BlocksHandle | null>(null)
 
   // Trạng thái chơi giữ trong ref: vòng rơi và cử chỉ đọc / ghi trực tiếp, không cần vẽ lại React.
-  const game = useRef<{ board: Board; piece: Piece | null; busy: boolean; over: boolean }>({
+  // held: bé đang giữ viên gạch (gạch tạm ngừng rơi).
+  const game = useRef<{ board: Board; piece: Piece | null; busy: boolean; held: boolean }>({
     board: emptyBoard(),
     piece: null,
     busy: false,
-    over: false,
+    held: false,
   })
   const langRef = useRef(lang)
-  const sessionRef = useRef(session)
   const textRef = useRef(t)
   useLayoutEffect(() => {
     langRef.current = lang
-    sessionRef.current = session
     textRef.current = t
   })
 
@@ -93,7 +86,6 @@ export function BlocksGame({ id, onExit }: GameProps) {
     draw()
     sceneRef.current?.flashRows(rows)
     sfxBoing()
-    setMessage({ kind: 'full' })
     window.setTimeout(() => {
       g.board = emptyBoard()
       g.busy = false
@@ -110,6 +102,8 @@ export function BlocksGame({ id, onExit }: GameProps) {
     if (!g.piece) return
     g.board = lock(g.board, g.piece)
     g.piece = null
+    g.held = false
+    sceneRef.current?.setHeld(false)
     sfxPop()
     const rows = fullRows(g.board)
     if (!rows.length) {
@@ -120,30 +114,19 @@ export function BlocksGame({ id, onExit }: GameProps) {
     draw()
     sceneRef.current?.flashRows(rows)
     sfxChime()
-    setMessage({ kind: 'great', n: rows.length })
     playLine(langRef.current, 'common-great')
     window.setTimeout(() => {
       g.board = clearRows(g.board, rows)
       g.busy = false
-      if (sessionRef.current.win()) {
-        g.over = true
-        draw()
-        sessionRef.current.finish()
-        return
-      }
       newPiece()
     }, FLASH_MS)
   }, [draw, newPiece])
 
-  const canAct = () => {
-    const g = game.current
-    return !!sceneRef.current && !!g.piece && !g.busy && !g.over
-  }
-
+  /** Một thao tác với viên gạch đang rơi. Trả về true nếu viên gạch đổi chỗ / xoay được. */
   const act = useCallback(
-    (kind: 'left' | 'right' | 'rotate' | 'down' | 'drop') => {
+    (kind: Action): boolean => {
       const g = game.current
-      if (!canAct() || !g.piece) return
+      if (!sceneRef.current || !g.piece || g.busy) return false
       if (kind === 'drop') {
         g.piece = dropped(g.board, g.piece)
         g.busy = true
@@ -153,16 +136,16 @@ export function BlocksGame({ id, onExit }: GameProps) {
           g.busy = false
           land()
         }, 110)
-        return
+        return true
       }
       const next =
         kind === 'rotate'
           ? rotate(g.board, g.piece)
           : move(g.board, g.piece, kind === 'left' ? -1 : kind === 'right' ? 1 : 0, kind === 'down' ? -1 : 0)
-      if (next) {
-        g.piece = next
-        draw()
-      } else if (kind === 'down') land()
+      if (!next) return false
+      g.piece = next
+      draw()
+      return true
     },
     [draw, land],
   )
@@ -218,7 +201,8 @@ export function BlocksGame({ id, onExit }: GameProps) {
         setLoading(false)
         const g = game.current
         g.busy = false
-        if (!g.piece && !g.over) newPiece()
+        g.held = false
+        if (!g.piece) newPiece()
         else draw()
       })
       .catch(fail)
@@ -230,144 +214,129 @@ export function BlocksGame({ id, onExit }: GameProps) {
     }
   }, [attempt, draw, newPiece])
 
-  // ---------- Vòng rơi ----------
+  // ---------- Vòng rơi (tạm ngừng khi bé đang giữ viên gạch) ----------
   useEffect(() => {
     if (loading || failed) return
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return
-      act('down')
-    }, FALL_MS[level])
+      if (document.visibilityState === 'hidden' || game.current.held) return
+      if (!act('down') && game.current.piece && !game.current.busy) land()
+    }, FALL_MS)
     return () => window.clearInterval(timer)
-  }, [level, loading, failed, act])
+  }, [loading, failed, act, land])
 
-  // ---------- Chừa chỗ cho các thẻ kính trên và dưới ----------
+  // ---------- Chừa chỗ cho thanh trên (← tên trò, chia sẻ, nhạc) ----------
   useEffect(() => {
     if (loading) return
     const host = hostRef.current
+    const bar = host?.closest('.game-screen')?.querySelector('.game-header')
     if (!host) return
     const update = () => {
       const box = host.getBoundingClientRect()
-      const top = topRef.current ? topRef.current.getBoundingClientRect().bottom - box.top : 0
-      // Màn thấp (điện thoại xoay ngang): nút và thanh sao nằm ở hai góc dưới, bảng gạch dùng hết chiều cao ở giữa.
-      const short = window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches
-      const bottom = !short && bottomRef.current ? box.bottom - bottomRef.current.getBoundingClientRect().top : 0
-      sceneRef.current?.setInsets({ top: top + 6, bottom: bottom + 6 })
+      // Màn ngang: các nút của thanh trên nằm sát hai mép, bảng gạch ở giữa nên cao được tới mép trên.
+      const wide = box.width > box.height * 1.4
+      const top = bar && !wide ? bar.getBoundingClientRect().bottom - box.top : 0
+      sceneRef.current?.setInsets({ top: Math.max(0, top) + 6, bottom: 4 })
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(host)
-    if (topRef.current) ro.observe(topRef.current)
-    if (bottomRef.current) ro.observe(bottomRef.current)
+    if (bar) ro.observe(bar)
     return () => ro.disconnect()
   }, [loading])
 
   // ---------- Bàn phím ----------
   useEffect(() => {
+    const map: Record<string, Action> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'rotate', ArrowDown: 'down', ' ': 'drop' }
     const onKey = (e: KeyboardEvent) => {
-      const map: Record<string, 'left' | 'right' | 'rotate' | 'down' | 'drop'> = {
-        ArrowLeft: 'left',
-        ArrowRight: 'right',
-        ArrowUp: 'rotate',
-        ArrowDown: 'down',
-        ' ': 'drop',
-      }
       const k = map[e.key]
       if (!k) return
       e.preventDefault()
-      act(k)
+      if (!act(k) && k === 'down' && game.current.piece && !game.current.busy) land()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [act])
+  }, [act, land])
 
-  useEffect(() => {
-    playLine(lang, 'blocks-intro')
-  }, [lang])
+  // ---------- Chạm giữ và kéo viên gạch ----------
+  // offX, offY: chỗ ngón tay so với tâm xoay của viên gạch (tính bằng ô), để viên gạch không nhảy khi bắt đầu kéo.
+  // samples: vài vị trí gần nhất để tính tốc độ vuốt xuống lúc thả tay.
+  const drag = useRef<{
+    id: number
+    pieceId: number
+    offX: number
+    offY: number
+    startX: number
+    startY: number
+    t: number
+    moved: boolean
+    samples: { t: number; y: number }[]
+  } | null>(null)
 
-  // ---------- Cử chỉ trên cảnh: kéo ngang, chạm để xoay, vuốt xuống để thả ----------
-  const drag = useRef<{ id: number; x: number; y: number; t: number; cols: number; moved: boolean; cell: number } | null>(null)
+  const endDrag = () => {
+    drag.current = null
+    game.current.held = false
+    sceneRef.current?.setHeld(false)
+  }
+
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (drag.current) return
+    const g = game.current
+    const scene = sceneRef.current
+    if (drag.current || !scene || !g.piece || g.busy) return
+    const p = scene.toBoard(e.clientX, e.clientY)
+    if (!p) return
+    const grabbed = absCells(g.piece).some(([x, y]) => Math.abs(p.x - x) <= GRAB_CELLS && Math.abs(p.y - y) <= GRAB_CELLS)
+    if (!grabbed) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    const now = performance.now()
     drag.current = {
       id: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      t: performance.now(),
-      cols: 0,
+      pieceId: g.piece.id,
+      offX: p.x - g.piece.x,
+      offY: p.y - g.piece.y,
+      startX: p.x,
+      startY: p.y,
+      t: now,
       moved: false,
-      cell: sceneRef.current?.cellPx() ?? 30,
+      samples: [{ t: now, y: p.y }],
     }
+    g.held = true
+    scene.setHeld(true)
   }
+
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const d = drag.current
+    const g = game.current
     if (!d || d.id !== e.pointerId) return
-    const dx = e.clientX - d.x
-    const dy = e.clientY - d.y
-    if (Math.hypot(dx, dy) > 12) d.moved = true
-    // Đang vuốt xuống thì không kéo ngang nữa.
-    if (dy > Math.abs(dx) * 1.5 && dy > d.cell) return
-    const cols = Math.round(dx / d.cell)
-    while (d.cols < cols) {
-      act('right')
-      d.cols++
-    }
-    while (d.cols > cols) {
-      act('left')
-      d.cols--
-    }
+    if (!g.piece || g.piece.id !== d.pieceId) return endDrag()
+    const p = sceneRef.current?.toBoard(e.clientX, e.clientY)
+    if (!p) return
+    const now = performance.now()
+    d.samples.push({ t: now, y: p.y })
+    while (d.samples.length > 2 && now - d.samples[0].t > 120) d.samples.shift()
+    if (Math.hypot(p.x - d.startX, p.y - d.startY) > 0.4) d.moved = true
+    // Sang ngang: đi từng ô tới cột dưới ngón tay, gặp tường hay gạch thì dừng.
+    const tx = Math.round(p.x - d.offX)
+    while (g.piece && g.piece.x < tx && act('right'));
+    while (g.piece && g.piece.x > tx && act('left'));
+    // Xuống dưới: đi từng ô, chạm đáy thì dừng (thả tay hoặc tới lượt rơi thì gắn vào bảng).
+    const ty = Math.round(p.y - d.offY)
+    while (g.piece && g.piece.y > ty && act('down'));
   }
+
   const onPointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
-    drag.current = null
-    const dx = e.clientX - d.x
-    const dy = e.clientY - d.y
-    const dt = performance.now() - d.t
-    if (dy > Math.max(50, d.cell * 1.6) && dy > Math.abs(dx) * 1.2) act('drop')
-    else if (!d.moved && dt < 400) act('rotate')
-  }
-
-  // Nút ◀ ▶: giữ để đi tiếp.
-  const repeat = useRef(0)
-  const stopRepeat = () => {
-    window.clearTimeout(repeat.current)
-    window.clearInterval(repeat.current)
-  }
-  useEffect(() => stopRepeat, [])
-  const holdButton = (kind: 'left' | 'right') => ({
-    onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
-      e.preventDefault()
-      act(kind)
-      stopRepeat()
-      repeat.current = window.setTimeout(() => {
-        repeat.current = window.setInterval(() => act(kind), 120)
-      }, 320)
-    },
-    onPointerUp: stopRepeat,
-    onPointerLeave: stopRepeat,
-    onPointerCancel: stopRepeat,
-    // Bàn phím, trình đọc màn hình: Enter / Space trên nút.
-    onClick: (e: ReactMouseEvent) => {
-      if (e.detail === 0) act(kind)
-    },
-  })
-
-  const speak = () => {
-    if (failed) return
-    if (message.kind === 'great') playLine(lang, 'common-great')
-    else playLine(lang, 'blocks-intro')
-  }
-
-  const replay = () => {
-    session.restart()
+    endDrag()
     const g = game.current
-    g.board = emptyBoard()
-    g.piece = null
-    g.busy = false
-    g.over = false
-    setMessage({ kind: 'intro' })
-    newPiece()
+    if (!g.piece || g.piece.id !== d.pieceId) return
+    const first = d.samples[0]
+    const last = d.samples[d.samples.length - 1]
+    // Tốc độ vuốt xuống ở đoạn cuối (ô mỗi giây); cả cú vuốt ngắn mà nhanh cũng tính là thả.
+    const now = performance.now()
+    const speed = ((first.y - last.y) / Math.max(16, last.t - first.t)) * 1000
+    const quickSwipe = d.startY - last.y > 1.5 && now - d.t < 250
+    if (speed > FLICK_SPEED || quickSwipe) act('drop')
+    else if (!d.moved && now - d.t < 350) act('rotate')
   }
 
   const retry = () => {
@@ -379,26 +348,7 @@ export function BlocksGame({ id, onExit }: GameProps) {
     setAttempt((a) => a + 1)
   }
 
-  const text = failed
-    ? t.blocks.failed
-    : message.kind === 'great'
-      ? message.n > 1
-        ? t.blocks.greatMany.replace('{n}', String(message.n))
-        : t.blocks.great
-      : t.blocks[message.kind]
-
   const pct = Math.round(load.progress * 100)
-
-  // Nút chọn mức: ở dưới câu nhắc; điện thoại xoay ngang thì ở góc phải, trên nút xoay và thả (CSS chọn hiện một chỗ).
-  const levelPicker = (place: 'top' | 'side') => (
-    <div className={`glass bl-levels ${place}`} role="group" aria-label={t.common.level}>
-      {LEVELS.map((l) => (
-        <button key={l} type="button" className={l === level ? 'active' : ''} aria-pressed={l === level} onClick={() => setLevel(l)}>
-          {t.common[l]}
-        </button>
-      ))}
-    </div>
-  )
 
   return (
     <div ref={hostRef} className="bl-game">
@@ -409,7 +359,7 @@ export function BlocksGame({ id, onExit }: GameProps) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerCancel={endDrag}
         aria-label={t.blocks.board.replace('{rows}', String(ROWS))}
       />
 
@@ -430,52 +380,16 @@ export function BlocksGame({ id, onExit }: GameProps) {
         </div>
       )}
 
-      {(!loading || failed) && (
-        <div ref={topRef} className="bl-top">
-          <button
-            type="button"
-            className="glass bl-prompt"
-            onClick={() => (failed ? retry() : speak())}
-            aria-label={failed ? t.blocks.retry : t.common.replay}
-            aria-live="polite"
-          >
-            <span aria-hidden="true">{failed ? '↻' : message.kind === 'great' ? '🎉' : '🔊'}</span>
-            <span>{text}</span>
-            {failed && <span className="bl-retry">{t.blocks.retry}</span>}
-            {failed && errorText && <small className="bl-error">{errorText}</small>}
+      {failed && (
+        <div className="glass bl-loading" role="alert">
+          <span className="bl-loading-title">{t.blocks.failed}</span>
+          {errorText && <small className="bl-error">{errorText}</small>}
+          <button type="button" className="bl-retry" onClick={retry}>
+            ↻ {t.blocks.retry}
           </button>
-          {!failed && levelPicker('top')}
         </div>
       )}
 
-      {!loading && (
-        <div ref={bottomRef} className="bl-bottom">
-          {levelPicker('side')}
-          <div className="glass bl-stars">
-            <StarBar stars={session.stars} />
-          </div>
-          <div className="bl-pad">
-            <div className="bl-pad-group">
-              <button type="button" className="glass bl-btn" aria-label={t.blocks.left} {...holdButton('left')}>
-                ◀
-              </button>
-              <button type="button" className="glass bl-btn" aria-label={t.blocks.right} {...holdButton('right')}>
-                ▶
-              </button>
-            </div>
-            <div className="bl-pad-group">
-              <button type="button" className="glass bl-btn" aria-label={t.blocks.rotate} onClick={() => act('rotate')}>
-                ⟳
-              </button>
-              <button type="button" className="glass bl-btn drop" aria-label={t.blocks.drop} onClick={() => act('drop')}>
-                ⬇
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {session.finished && <FinishScreen onReplay={replay} onExit={onExit} />}
     </div>
   )
 }

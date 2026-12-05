@@ -1,0 +1,328 @@
+/* Landing page (src/landing/Landing.tsx). Màu, chữ, khoảng cách lấy từ src/styles/tokens.css. */
+
+html:has(.ld) {
+  scroll-behavior: smooth;
+}
+
+.ld {
+  min-height: 100dvh;
+  background: var(--pn-cloud);
+  color: var(--pn-night);
+  font-family: var(--pn-font-body);
+  font-size: var(--pn-text-body);
+  line-height: 1.6;
+  user-select: auto;
+}
+
+.ld h1,
+.ld h2,
+.ld h3 {
+  margin: 0;
+  font-family: var(--pn-font-display);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.ld p {
+  margin: 0;
+}
+
+/* Thanh trên cùng */
+.ld-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-5);
+  padding: max(var(--pn-space-3), env(safe-area-inset-top)) max(var(--pn-space-5), env(safe-area-inset-right)) var(--pn-space-3)
+    max(var(--pn-space-5), env(safe-area-inset-left));
+  background: rgb(242 248 255 / 88%);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  border-bottom: 1px solid var(--pn-line);
+}
+
+.ld-brand {
+  font-size: 1.75rem;
+  text-decoration: none;
+}
+
+.ld-links {
+  display: flex;
+  gap: var(--pn-space-5);
+  margin-left: auto;
+}
+
+.ld-links a {
+  color: var(--pn-night);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ld-links a:hover {
+  color: var(--pn-sky);
+}
+
+.ld-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-3);
+}
+
+/* Điện thoại: ẩn link mục, giữ nút ngôn ngữ và nút chơi. */
+@media (max-width: 760px) {
+  .ld-links {
+    display: none;
+  }
+
+  .ld-nav-actions {
+    margin-left: auto;
+  }
+
+  .ld-brand {
+    font-size: 1.4rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .ld-nav-play {
+    display: none;
+  }
+}
+
+/* Đầu trang */
+.ld-hero {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: var(--pn-space-7);
+  padding: var(--pn-space-8) var(--pn-space-5);
+}
+
+.ld-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-5);
+}
+
+.ld-hero h1 {
+  font-size: var(--pn-text-display);
+  white-space: pre-line;
+  line-height: 1.02;
+}
+
+.ld-hero p {
+  max-width: 34em;
+  color: var(--pn-slate);
+  font-size: 1.1875rem;
+}
+
+.ld-chips,
+.ld-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pn-space-3);
+}
+
+.ld-hero-art {
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 860px) {
+  .ld-hero {
+    grid-template-columns: 1fr;
+    gap: var(--pn-space-6);
+    padding-top: var(--pn-space-6);
+  }
+
+  .ld-hero-art {
+    order: -1;
+    max-width: 360px;
+    margin: 0 auto;
+  }
+}
+
+/* Các mục */
+.ld-section {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--pn-space-7) var(--pn-space-5);
+  scroll-margin-top: 80px;
+}
+
+.ld-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-2);
+  margin-bottom: var(--pn-space-6);
+}
+
+.ld-section-head h2 {
+  font-size: var(--pn-text-h1);
+}
+
+.ld-section-head p {
+  color: var(--pn-slate);
+}
+
+/* Danh sách trò */
+.ld-games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--pn-space-4);
+}
+
+.ld-game {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pn-space-4);
+  padding: var(--pn-space-4);
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-radius-lg);
+  background: var(--pn-white);
+  color: var(--pn-night);
+  text-decoration: none;
+  box-shadow: var(--pn-shadow-press);
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.ld-game:active {
+  transform: translateY(4px);
+  box-shadow: var(--pn-shadow-pressed);
+}
+
+.ld-game:focus-visible {
+  outline: 3px solid var(--pn-sun);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ld-game:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 0 rgb(15 35 66 / 14%);
+  }
+}
+
+.ld-game-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: var(--pn-radius-md);
+}
+
+.ld-game-icon svg {
+  width: 72px;
+  height: 72px;
+}
+
+.ld-game-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-1);
+  min-width: 0;
+}
+
+.ld-game-name {
+  font-family: var(--pn-font-display);
+  font-size: var(--pn-text-h3);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.ld-game-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--pn-slate);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* Phụ huynh */
+.ld-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--pn-space-4);
+}
+
+.ld-fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-2);
+  padding: var(--pn-space-5);
+}
+
+.ld-fact h3 {
+  font-size: var(--pn-text-h3);
+}
+
+.ld-fact p {
+  color: var(--pn-slate);
+  font-size: 1rem;
+}
+
+.ld-fact-dot {
+  width: 28px;
+  height: 28px;
+  margin-bottom: var(--pn-space-1);
+  border-radius: 10px;
+  background: var(--pn-sky);
+}
+
+.ld-fact-dot[data-tone='1'] {
+  background: var(--pn-sun);
+}
+
+.ld-fact-dot[data-tone='2'] {
+  background: var(--pn-leaf);
+}
+
+/* Lời mời cuối trang */
+.ld-cta {
+  max-width: 1152px;
+  margin: var(--pn-space-7) auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-5);
+  padding: var(--pn-space-7) var(--pn-space-6);
+  border-radius: var(--pn-radius-lg);
+  background: var(--pn-sky);
+  color: var(--pn-white);
+}
+
+.ld-cta h2 {
+  font-size: var(--pn-text-h1);
+}
+
+@media (max-width: 1200px) {
+  .ld-cta {
+    margin-inline: var(--pn-space-5);
+  }
+}
+
+/* Chân trang */
+.ld-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-4);
+  padding: var(--pn-space-7) var(--pn-space-5) max(var(--pn-space-7), env(safe-area-inset-bottom));
+  color: var(--pn-slate);
+  font-size: var(--pn-text-small);
+}
+
+.ld-footer .pn-wordmark {
+  font-size: 1.25rem;
+}
