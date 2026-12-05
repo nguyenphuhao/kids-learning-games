@@ -3,7 +3,10 @@
 // máu trùm (thanh máu đỏ) thì qua màn. Vật phẩm phát sáng đổi đạn trong một lúc (ba tia, cầu lửa, tia sét, đạn chùm).
 // Nút góc dưới bên trái đổi góc nhìn: trên cao (mặc định, thấy cả thân phi thuyền), sau đuôi, buồng lái.
 // Qua màn 5 thì được cúp. Màn đang chơi lưu trên máy, mở lại trò thì chơi tiếp màn đó.
-// Cảnh 3D (Babylon.js) phủ kín màn hình, chỉ tải khi mở trò (SpaceScene.ts).
+// Cảnh 3D (Babylon.js) phủ kín màn hình, chỉ tải khi mở trò (SpaceScene.ts). Mô hình, ảnh tải song song với code
+// (spaceAssets.ts). Lúc tải: thẻ kính giữa màn hình có thanh tiến độ, tên bước (tải trò kèm số MB, khởi động, dựng
+// vũ trụ) và phần trăm (theo AGENTS.md, nên có chữ). Tiến độ đứng yên quá STALL_MS, hoặc dựng cảnh lỗi, thì tự thử
+// lại một lần, vẫn lỗi thì báo kèm tên bước kẹt, chi tiết lỗi (chữ nhỏ) và nút "Thử lại".
 //
 // Âm thanh: common-finish khi qua hết 5 màn; còn lại là tiếng hiệu ứng tổng hợp (sfx.ts): laser, nổ, còi báo trùm,
 // nhặt vật phẩm, tia sét, cầu lửa.
@@ -14,12 +17,19 @@ import { loadValue, saveValue } from '../../lib/storage'
 import { useSession, type GameProps } from '../shared/session'
 import { shuffle } from '../shared/util'
 import type { SpaceEvent, SpaceHandle, View, Weapon } from './SpaceScene'
+import { abortSpacePreload, preloadSpace, releaseSpacePreload, spaceProgress, type SpacePreload } from './spaceAssets'
 import './space.css'
 
 // Trùng với SpaceScene (không import giá trị để Babylon chỉ tải khi mở trò).
 const STAGE_COUNT = 5
 const WEAPON_COLORS: Record<Weapon, string> = { laser: '#4dd0e1', triple: '#66bb6a', plasma: '#ff9800', zap: '#ba68c8', spread: '#fbc02d' }
 const STAGE_COLORS = ['#f6c17a', '#4fc3f7', '#f48fb1', '#aed581', '#b39ddb']
+
+/** Tiến độ tải không nhích chút nào trong chừng này thì coi là kẹt. */
+const STALL_MS = 20000
+
+/** Bước tải: code Babylon.js và file (mô hình, ảnh), khởi động engine, dựng cảnh (mô hình, shader). */
+type LoadStep = 'download' | 'start' | 'scene'
 
 type Bar = { kind: 'wave'; value: number } | { kind: 'warning' } | { kind: 'boss'; value: number }
 
@@ -108,7 +118,7 @@ const viewKey = (id: string) => `space-view-${id}`
 
 export function SpaceGame({ id, onExit }: GameProps) {
   const session = useSession(id)
-  const { t } = useLanguage()
+  const { lang, t } = useLanguage()
   const [stage, setStage] = useState(() => Math.min(loadValue<number>(stageKey(id), 0), STAGE_COUNT - 1))
   const [bar, setBar] = useState<Bar>({ kind: 'wave', value: 0 })
   const [weapon, setWeapon] = useState<{ weapon: Weapon; seconds: number; key: number }>({ weapon: 'laser', seconds: 0, key: 0 })
@@ -117,6 +127,15 @@ export function SpaceGame({ id, onExit }: GameProps) {
     const v = loadValue<View>(viewKey(id), 'top')
     return VIEWS.includes(v) ? v : 'top'
   })
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
+  const [errorText, setErrorText] = useState('')
+  const [load, setLoad] = useState<{ step: LoadStep; progress: number; mb: string }>({ step: 'download', progress: 0, mb: '' })
+  // Đổi số này để dựng lại cảnh 3D (tự thử lại, hoặc bấm "Thử lại").
+  const [attempt, setAttempt] = useState(0)
+  // Lỗi lần đầu thì tự dựng lại một lần trước khi hiện nút "Thử lại".
+  const autoRetried = useRef(false)
   const hostRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<SpaceHandle | null>(null)
@@ -167,43 +186,126 @@ export function SpaceGame({ id, onExit }: GameProps) {
       }
     }
   }
+  const textRef = useRef(t)
   useLayoutEffect(() => {
     onEvent.current = handleEvent
+    textRef.current = t
   })
 
-  // Tạo cảnh 3D một lần (tải Babylon.js khi mở trò), huỷ khi rời trò.
-  const firstStage = useRef(stage)
+  // Tạo cảnh 3D (tải Babylon.js và file khi mở trò), huỷ khi rời trò hoặc khi thử lại.
+  const stageRef = useRef(stage)
   const viewRef = useRef(view)
+  useLayoutEffect(() => {
+    stageRef.current = stage
+  })
   useEffect(() => {
     let cancelled = false
     let handle: SpaceHandle | null = null
-    import('./SpaceScene').then(async ({ createSpaceScene }) => {
-      if (cancelled || !hostRef.current) return
-      const h = await createSpaceScene(hostRef.current, (e) => onEvent.current(e))
-      if (cancelled) {
-        h.destroy()
+    let pre: SpacePreload | null = null
+    let codeDone = false
+    let filesDone = false
+    let step: LoadStep = 'download'
+    let stepStart = performance.now()
+    let watch = 0
+    const fail = (e: unknown) => {
+      if (cancelled) return
+      cancelled = true
+      window.clearInterval(watch)
+      abortSpacePreload()
+      console.error('Space: không dựng được cảnh', e)
+      handle?.destroy()
+      handle = null
+      sceneRef.current = null
+      releaseSpacePreload(pre)
+      pre = null
+      if (!autoRetried.current) {
+        autoRetried.current = true
+        window.setTimeout(() => setAttempt((a) => a + 1), 800)
         return
       }
-      handle = h
-      sceneRef.current = h
-      h.setView(viewRef.current)
-      h.startStage(firstStage.current)
-      if (import.meta.env.DEV) (window as unknown as { __space?: SpaceHandle }).__space = h
+      setErrorText(e instanceof Error ? e.message : String(e))
+      setFailed(true)
+    }
+    // Thanh tiến độ: tải code 25%, tải file 50% (theo số byte), khởi động 3%, dựng cảnh 20% (nhích dần theo thời
+    // gian). Không có gì nhích (byte tải, bước) quá STALL_MS thì báo kẹt ở bước đang làm.
+    let lastSig = ''
+    let lastChange = performance.now()
+    watch = window.setInterval(() => {
+      const { loaded, total } = spaceProgress()
+      const f = filesDone ? 1 : loaded / total
+      const now = performance.now()
+      let progress = (codeDone ? 0.25 : 0) + 0.5 * f
+      if (step === 'start') progress = 0.77
+      else if (step === 'scene') progress = 0.8 + 0.18 * (1 - Math.exp(-(now - stepStart) / 2500))
+      const mb = `${(loaded / 1e6).toFixed(1)}/${(total / 1e6).toFixed(1)} MB`
+      setLoad({ step, progress, mb })
+      const sig = `${codeDone}|${Math.round(f * 200)}|${step}`
+      if (sig !== lastSig) {
+        lastSig = sig
+        lastChange = now
+      } else if (now - lastChange > STALL_MS) {
+        const ts = textRef.current.space
+        fail(new Error(`${ts.stuck}: ${ts.steps[step]} (${Math.round(progress * 100)}%)`))
+      }
+    }, 250)
+    const files = preloadSpace(stageRef.current).then((p) => {
+      if (cancelled) {
+        releaseSpacePreload(p)
+        return null
+      }
+      pre = p
+      filesDone = true
+      return p
     })
+    const code = import('./SpaceScene').then((m) => {
+      codeDone = true
+      return m
+    })
+    Promise.all([code, files])
+      .then(([{ createSpaceScene }, p]) => {
+        const host = hostRef.current
+        if (cancelled || !host || !p) return null
+        host.replaceChildren()
+        return createSpaceScene(host, (e) => onEvent.current(e), {
+          urls: p.urls,
+          onStage: (s) => {
+            step = s
+            stepStart = performance.now()
+          },
+        })
+      })
+      .then((h) => {
+        if (!h) return
+        if (cancelled) {
+          h.destroy()
+          return
+        }
+        window.clearInterval(watch)
+        handle = h
+        sceneRef.current = h
+        h.setView(viewRef.current)
+        h.startStage(stageRef.current)
+        if (import.meta.env.DEV) (window as unknown as { __space?: SpaceHandle }).__space = h
+        setLoading(false)
+      })
+      .catch(fail)
     return () => {
       cancelled = true
+      window.clearInterval(watch)
       handle?.destroy()
       sceneRef.current = null
+      releaseSpacePreload(pre)
       window.clearTimeout(timer.current)
     }
-  }, [])
+  }, [attempt])
 
-  // Báo cho cảnh biết phần màn hình bị thẻ che, để thiên thạch bay ở chỗ trống.
+  // Báo cho cảnh biết phần trên màn hình bị thanh nút (←, chia sẻ, nhạc) che, để thiên thạch bay ở chỗ trống.
+  // Thẻ màn, máu, đạn ở góc dưới bên phải, chỗ phi thuyền bay, nên không cần chừa.
   const measure = useCallback(() => {
     const host = hostRef.current
-    const hud = gameRef.current?.querySelector('.sp-hud')
-    if (!host || !hud) return
-    sceneRef.current?.setInsets(0, hud.getBoundingClientRect().bottom - host.getBoundingClientRect().top)
+    const bar = document.querySelector('.game-screen .game-header')
+    if (!host || !bar) return
+    sceneRef.current?.setInsets(0, bar.getBoundingClientRect().bottom - host.getBoundingClientRect().top)
   }, [])
   useEffect(() => {
     const ro = new ResizeObserver(measure)
@@ -223,6 +325,12 @@ export function SpaceGame({ id, onExit }: GameProps) {
     sceneRef.current?.setView(v)
   }
 
+  const retry = () => {
+    setFailed(false)
+    setLoading(true)
+    setAttempt((a) => a + 1)
+  }
+
   const replay = () => {
     session.restart()
     goStage(0)
@@ -236,7 +344,34 @@ export function SpaceGame({ id, onExit }: GameProps) {
         <div ref={hostRef} className="sp-canvas" />
       </div>
 
-      {/* Thẻ kính trên cùng: 5 màn (hành tinh nhỏ), thanh tiến độ hoặc máu trùm, loại đạn đang dùng. */}
+      {/* Thẻ kính nhỏ góc dưới bên phải: 5 màn (hành tinh nhỏ), thanh tiến độ hoặc máu trùm, loại đạn đang dùng. */}
+      {(loading || failed) && (
+        <div className="glass sp-loading" role={failed ? 'alert' : 'progressbar'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(load.progress * 100)} aria-label={failed ? t.space.failed : t.space.loading}>
+          <span className={`sp-loading-icon${failed ? ' still' : ''}`} aria-hidden="true">
+            <ViewIcon view="top" />
+          </span>
+          <span className="sp-loading-title">{failed ? t.space.failed : t.space.loading}</span>
+          {!failed && (
+            <>
+              <span className="sp-loading-bar">
+                <span style={{ width: `${Math.round(load.progress * 100)}%` }} />
+              </span>
+              <span className="sp-loading-step">
+                {t.space.steps[load.step]}
+                {load.step === 'download' && load.mb ? ` · ${lang === 'vi' ? load.mb.replace(/\./g, ',') : load.mb}` : ''} · {Math.round(load.progress * 100)}%
+              </span>
+            </>
+          )}
+          {failed && errorText && <small className="sp-loading-error">{errorText}</small>}
+          {failed && (
+            <button type="button" className="sp-loading-retry" onClick={retry}>
+              <span aria-hidden="true">↻</span> {t.space.retry}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!loading && (
       <div className="sp-hud">
         <div className="sp-card">
           <div className="sp-stages" aria-label={`${stage + 1}/${STAGE_COUNT}`}>
@@ -268,9 +403,10 @@ export function SpaceGame({ id, onExit }: GameProps) {
           )}
         </div>
       </div>
+      )}
 
       {/* Đổi góc nhìn (góc dưới bên trái). */}
-      {!session.finished && (
+      {!loading && !session.finished && (
         <button type="button" className="sp-view" onClick={nextView} aria-label={`${VIEWS.indexOf(view) + 1}/${VIEWS.length}`}>
           <ViewIcon view={view} />
         </button>

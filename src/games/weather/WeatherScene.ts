@@ -37,7 +37,7 @@
 //   - Hơi nước, tuyết, sao, tia nước cá voi: tấm vuông luôn quay về máy quay, vẽ bằng shader riêng (dots).
 //     Mưa: một LinesMesh nhiều đoạn thẳng, cập nhật vị trí mỗi khung hình.
 //   - Cho cảnh trông thật hơn mà vẫn nhẹ (khoảng 0,75 MB ảnh trong public/assets/weather/, Poly Haven, CC0):
-//     ánh sáng từ ảnh trời HDR thu nhỏ (IBL, độ sáng theo giờ trong ngày; nền trời vẫn tự vẽ để đổi thời tiết),
+//     ánh sáng từ ảnh trời HDR thu nhỏ, lọc sẵn thành sky-light.env (IBL, độ sáng theo giờ trong ngày; nền trời vẫn tự vẽ để đổi thời tiết),
 //     ảnh chất liệu chụp thật phủ lên mặt đất (cỏ, cát, đá theo vùng) và mặt đường (terrainDetail.ts),
 //     mặt nước có gợn sóng nhỏ (ảnh pháp tuyến vẽ bằng code) và phản chiếu bầu trời, loá sáng (bloom) cho chỗ
 //     rất sáng như mặt trời, đèn. Các vật vẫn dựng từ hình khối.
@@ -58,9 +58,10 @@ import { Effect } from '@babylonjs/core/Materials/effect'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
-import { HDRCubeTexture } from '@babylonjs/core/Materials/Textures/hdrCubeTexture'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { TerrainDetailPlugin } from './terrainDetail'
+import { WEATHER_ASSETS } from './weatherAssets'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
 import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
@@ -142,7 +143,8 @@ export type WeatherEvent =
   | 'balloon'
   | 'flock'
 
-export type WeatherHandle = { destroy: () => void }
+/** ready: xong khi mọi ảnh, shader của cảnh đã sẵn sàng (để ẩn màn hình chờ). */
+export type WeatherHandle = { destroy: () => void; ready: Promise<void> }
 
 // ---------- Bố cục ----------
 
@@ -545,8 +547,10 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
   scene.fogEnd = 115
   scene.fogColor = lin(0xcfeaff)
   // Ánh sáng và phản chiếu từ ảnh trời thật (HDR), chỉ dùng làm nguồn sáng, không vẽ làm nền.
-  const ASSETS = `${import.meta.env.BASE_URL}assets/weather`
-  scene.environmentTexture = new HDRCubeTexture(`${ASSETS}/sky-light.hdr`, scene, 64, false, true, false, true)
+  // Dùng file .env đã lọc sẵn (tạo từ sky-light.hdr), không lọc ảnh HDR lúc tải: trên iPad lọc có thể không xong
+  // và vật liệu PBR không bao giờ sẵn sàng (xem AGENTS.md).
+  const ASSETS = WEATHER_ASSETS
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(`${ASSETS}/sky-light.env`, scene)
   scene.environmentIntensity = 0.5
 
   const camera = new FreeCamera('cam', new Vector3(0, 5, 20), scene)
@@ -3676,8 +3680,11 @@ export function createWeatherScene(host: HTMLElement, onEvent: (e: WeatherEvent)
     scene.render()
   }
   engine.runRenderLoop(tick)
+  // Máy tạm mất WebGL (iPad hay lấy lại khi thiếu bộ nhớ) không phải lỗi hỏng: Babylon tự dựng lại khi trình duyệt
+  // trả WebGL, nên không bắt sự kiện onContextLostObservable để báo lỗi.
 
   return {
+    ready: scene.whenReadyAsync(),
     destroy() {
       engine.stopRenderLoop()
       ro.disconnect()

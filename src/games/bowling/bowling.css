@@ -66,6 +66,49 @@
   white-space: nowrap;
 }
 
+/* Thanh lực (bước chọn lực): thẻ kính dọc ở mép phải, giữa màn hình; vạch màu chạy lên xuống theo lực.
+   Không nhận ngón tay: bé chạm bất kỳ đâu trên cảnh để chốt lực. */
+.bw-power {
+  position: absolute;
+  z-index: 4;
+  right: max(12px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.bw-power-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.bw-power-track {
+  position: relative;
+  width: 22px;
+  height: min(36vh, 260px);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 25%);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+
+/* Cao theo lực (đặt bằng JS); màu xanh → vàng → đỏ từ dưới lên, cố định theo chiều cao thanh. */
+.bw-power-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  border-radius: inherit;
+  background: linear-gradient(to top, #43a047, #fdd835 55%, #e53935) bottom / 100% min(36vh, 260px) no-repeat;
+}
+
 /* Màn hình chờ: thẻ kính giữa màn hình, thanh tiến độ và tên bước đang tải. */
 .bw-loading {
   position: absolute;

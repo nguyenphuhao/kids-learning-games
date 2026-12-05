@@ -1,6 +1,7 @@
 // Trò "Lăn bóng bowling": chơi một ván 10 frame theo luật thật (strike, spare, frame 10 được lăn thêm; xem
 // scoring.ts). Cảnh 3D (Babylon.js, vật lý Havok) phủ kín màn hình: đường lăn gỗ ngoài vườn, 10 ki, thanh chắn hai
-// bên để bóng không rơi xuống rãnh (xem BowlingScene.ts). Bé vuốt lên để lăn bóng (chạm thì bóng lăn thẳng).
+// bên để bóng không rơi xuống rãnh (xem BowlingScene.ts). Ném hai bước, tự chạy: mũi tên tự lắc, bé chạm để chốt
+// hướng; rồi thanh lực (bên phải màn hình) tự chạy lên xuống, bé chạm để chốt lực và bóng lăn.
 // Mỗi frame: lần lăn đầu với đủ 10 ki; chưa đổ hết thì lần lăn thứ hai với các ki còn đứng (ăn spare).
 // Bảng điểm 10 frame nổi ở dưới màn hình. Cứ xong 2 frame được một sao; hết frame 10 thì hiện màn hình hoàn thành
 // kèm tổng điểm và cộng một cúp.
@@ -45,6 +46,9 @@ export function BowlingGame({ id, onExit }: GameProps) {
   const session = useSession(id)
   const { lang, t } = useLanguage()
   const [message, setMessage] = useState<Message>({ kind: 'intro' })
+  // Bước ném đang chờ bé chạm: chọn hướng (mũi tên lắc) hay chọn lực (thanh lực chạy).
+  const [aimStep, setAimStep] = useState<'aim' | 'power'>('aim')
+  const powerRef = useRef<HTMLSpanElement>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   // Chi tiết lỗi (chữ nhỏ) để người lớn báo lại khi trò không tải được.
@@ -158,6 +162,7 @@ export function BowlingGame({ id, onExit }: GameProps) {
         if (cancelled || !canvasRef.current) return null
         return createBowling(canvasRef.current, {
           onRoll: () => setMessage({ kind: 'rolling' }),
+          onAimStep: setAimStep,
           onResult: (n) => resultRef.current(n),
           onStage: (s) => {
             step = s
@@ -209,14 +214,33 @@ export function BowlingGame({ id, onExit }: GameProps) {
   const turnText = t.bowling.turn
     .replace('{frame}', String(next.frame + 1))
     .replace('{ball}', String(next.ball + 1))
+  const stepText = aimStep === 'aim' ? t.bowling.aim : t.bowling.power
+  // Đang chờ bé ném (chưa lăn, chưa có kết quả).
+  const waiting = !loading && !failed && !session.finished && (message.kind === 'intro' || message.kind === 'turn')
+  const showPower = waiting && aimStep === 'power'
+
+  // Thanh lực: đọc lực đang chạy từ cảnh 3D mỗi khung hình.
+  useEffect(() => {
+    if (!showPower) return
+    let raf = 0
+    const tick = () => {
+      const p = handleRef.current?.power() ?? 0
+      if (powerRef.current) powerRef.current.style.height = `${Math.round(p * 100)}%`
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [showPower])
 
   const text = failed
     ? t.bowling.failed
     : message.kind === 'down'
         ? t.bowling.down.replace('{n}', String(message.n))
         : message.kind === 'turn'
-          ? turnText
-          : t.bowling[message.kind]
+          ? `${turnText} · ${stepText}`
+          : message.kind === 'intro'
+            ? stepText
+            : t.bowling[message.kind]
 
   return (
     <div className="bw-game">
@@ -268,6 +292,14 @@ export function BowlingGame({ id, onExit }: GameProps) {
       </div>
       )}
       {!loading && <StarBar stars={session.stars} />}
+      {showPower && (
+        <div className="glass bw-power" aria-hidden="true">
+          <span className="bw-power-label">{t.bowling.powerLabel}</span>
+          <span className="bw-power-track">
+            <span ref={powerRef} className="bw-power-fill" />
+          </span>
+        </div>
+      )}
       {session.finished && (
         <FinishScreen onReplay={replay} onExit={onExit} text={t.bowling.finish.replace('{n}', String(total))} />
       )}
