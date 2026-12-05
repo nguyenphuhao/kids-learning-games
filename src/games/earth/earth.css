@@ -14,17 +14,24 @@
   pointer-events: auto;
 }
 
-/* Thẻ chữ: dưới thanh trên (← tên trò, chia sẻ, nhạc). */
-.ea-card {
+/* Thẻ chữ: dưới thanh trên (← tên trò, chia sẻ, nhạc). Nút ▴/▾ ở góc thu thẻ lại chỉ còn tên thời kỳ. */
+.ea-cardwrap {
   position: absolute;
   z-index: 4;
   top: calc(max(14px, env(safe-area-inset-top)) + 64px + 10px);
   left: max(14px, env(safe-area-inset-left));
   right: max(14px, env(safe-area-inset-right));
+  pointer-events: none;
+}
+
+.ea-card {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px 18px;
+  padding: 12px 58px 12px 18px;
   border-radius: 24px;
   text-align: left;
   font: inherit;
@@ -190,10 +197,13 @@
 
 /* Màn rộng (iPad ngang, máy tính): thẻ chữ ở góc trên bên trái, thanh dưới ở giữa. */
 @media (min-width: 900px) {
-  .ea-card {
+  .ea-cardwrap {
     right: auto;
-    max-width: 460px;
-    padding: 16px 22px;
+    width: 460px;
+  }
+
+  .ea-card {
+    padding: 16px 58px 16px 22px;
   }
 
   .ea-line {
@@ -213,16 +223,146 @@
   }
 }
 
-@media (max-width: 499px) {
+/* Nút thu gọn / hiện chữ, ở góc trên bên phải thẻ chữ. */
+.ea-fold {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s;
+}
+
+.ea-fold:active {
+  transform: scale(0.9);
+}
+
+.ea-cardwrap.collapsed .ea-line,
+.ea-cardwrap.collapsed .ea-dots {
+  display: none;
+}
+
+.ea-cardwrap.collapsed .ea-card {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.ea-cardwrap.collapsed .ea-head {
+  min-height: 40px;
+}
+
+/* Màn nhỏ (điện thoại): chữ, khoảng đệm và nút nhỏ lại để cảnh có nhiều chỗ hơn. */
+@media (max-width: 499px), (max-height: 700px) {
+  .ea-cardwrap {
+    top: calc(max(14px, env(safe-area-inset-top)) + 64px + 6px);
+  }
+
+  .ea-card {
+    gap: 4px;
+    padding: 8px 52px 8px 14px;
+    border-radius: 20px;
+  }
+
+  .ea-fold {
+    top: 6px;
+    right: 6px;
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+  }
+
+  .ea-icon {
+    font-size: 1.2rem;
+  }
+
+  .ea-title {
+    font-size: 1.02rem;
+  }
+
+  .ea-when {
+    padding: 2px 8px;
+    font-size: 0.72rem;
+  }
+
+  .ea-line {
+    font-size: 0.92rem;
+    line-height: 1.3;
+  }
+
+  .ea-dots span {
+    width: 6px;
+    height: 6px;
+  }
+
+  .ea-cardwrap.collapsed .ea-card {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .ea-cardwrap.collapsed .ea-head {
+    min-height: 34px;
+  }
+
+  .ea-bar {
+    gap: 8px;
+  }
+
   .ea-nav {
-    width: 50px;
-    height: 50px;
-    font-size: 1.25rem;
+    width: 46px;
+    height: 46px;
+    font-size: 1.15rem;
   }
 
   .ea-next {
-    width: 60px;
-    height: 60px;
+    width: 54px;
+    height: 54px;
+    font-size: 1.4rem;
+  }
+
+  .ea-timeline {
+    padding: 4px;
+  }
+
+  .ea-chip {
+    width: 38px;
+    height: 38px;
+    font-size: 1.2rem;
+  }
+}
+
+/* Màn ngang thấp (điện thoại nằm ngang): thẻ chữ thành cột bên trái, thanh thời kỳ ở dưới bên phải,
+   Trái Đất ở giữa phần bên phải. Khớp với SIDE_MQ trong EarthGame.tsx. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ea-cardwrap {
+    right: auto;
+    width: min(46vw, 400px);
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .ea-cardwrap.collapsed {
+    bottom: auto;
+  }
+
+  .ea-head {
+    row-gap: 2px;
+  }
+
+  .ea-line {
+    font-size: 0.86rem;
+    line-height: 1.28;
+  }
+
+  .ea-bar {
+    left: calc(max(14px, env(safe-area-inset-left)) + min(46vw, 400px) + 10px);
+  }
+
+  .ea-cardwrap.collapsed ~ .ea-bar {
+    left: max(14px, env(safe-area-inset-left));
   }
 }
 

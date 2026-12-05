@@ -37,7 +37,7 @@ export type CosmosHandle = {
   replay: () => void
   render: (dt: number) => void
   resize: (width: number, height: number) => void
-  setInsets: (top: number, bottom: number) => void
+  setInsets: (top: number, bottom: number, left?: number) => void
   look: (dx: number, dy: number) => void
   zoom: (factor: number) => void
   dispose: () => void
@@ -408,21 +408,24 @@ export function createCosmos(renderer: THREE.WebGLRenderer): CosmosHandle {
   let height = 1
   let insetTop = 0
   let insetBottom = 0
+  let insetLeft = 0
 
   const fit = (radius: number) => {
     const free = Math.max(0.3, (height - insetTop - insetBottom) / height)
     const halfV = Math.atan(Math.tan((camera.fov * DEG) / 2) * free)
-    const halfH = Math.atan(Math.tan((camera.fov * DEG) / 2) * camera.aspect)
+    const freeW = Math.max(0.3, (width - insetLeft) / width)
+    const halfH = Math.atan(Math.tan((camera.fov * DEG) / 2) * camera.aspect * freeW)
     return radius / Math.sin(Math.min(halfV, halfH))
   }
 
   /** Khoảng cách để một đoạn ngang dài 2·half vừa bề ngang màn hình. */
-  const fitW = (half: number) => half / Math.tan(Math.atan(Math.tan((camera.fov * DEG) / 2) * camera.aspect))
+  const fitW = (half: number) =>
+    half / (Math.tan((camera.fov * DEG) / 2) * camera.aspect * Math.max(0.3, (width - insetLeft) / width))
   /** Khoảng cách để một khung nửa rộng hx, nửa cao hy (ngay trước máy quay) vừa phần màn hình còn trống. */
   const fitBox = (hx: number, hy: number) => {
     const free = Math.max(0.3, (height - insetTop - insetBottom) / height)
     const tanV = Math.tan((camera.fov * DEG) / 2) * free
-    const tanH = Math.tan((camera.fov * DEG) / 2) * camera.aspect
+    const tanH = Math.tan((camera.fov * DEG) / 2) * camera.aspect * Math.max(0.3, (width - insetLeft) / width)
     return Math.max(hy / tanV, hx / tanH)
   }
   /** Khoảng cách tới Mặt Trời (thu gọn) ở bước planets. */
@@ -613,14 +616,15 @@ export function createCosmos(renderer: THREE.WebGLRenderer): CosmosHandle {
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       const shift = (insetTop - insetBottom) / 2
-      camera.setViewOffset(w, h, 0, -shift, w, h)
+      camera.setViewOffset(w, h, -insetLeft / 2, -shift, w, h)
       layout()
     },
-    setInsets(top, bottom) {
+    setInsets(top, bottom, left = 0) {
       insetTop = top
       insetBottom = bottom
+      insetLeft = left
       const shift = (top - bottom) / 2
-      camera.setViewOffset(width, height, 0, -shift, width, height)
+      camera.setViewOffset(width, height, -left / 2, -shift, width, height)
       layout()
     },
     look(dx, dy) {
