@@ -43,7 +43,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
-import { HDRCubeTexture } from '@babylonjs/core/Materials/Textures/hdrCubeTexture'
+import { CubeTexture } from '@babylonjs/core/Materials/Textures/cubeTexture'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color'
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
@@ -119,7 +119,6 @@ const WEAPON_SECONDS = 12
 const FIRE_EVERY: Record<Weapon, number> = { laser: 0.13, triple: 0.2, plasma: 0.3, zap: 0.26, spread: 0.24 }
 const DAMAGE: Record<Weapon, number> = { laser: 1, triple: 1, plasma: 3, zap: 2, spread: 1 }
 
-const ASSETS = `${import.meta.env.BASE_URL}assets/space`
 /** Khoảng cách xa nhất / gần nhất của thiên thạch tới máy quay. */
 const FAR = 50
 const NEAR = 7
@@ -270,7 +269,16 @@ function rockVertexData(seed: number): VertexData {
   return vd
 }
 
-export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceEvent) => void): Promise<SpaceHandle> {
+export type SpaceSceneOptions = {
+  /** File đã tải trước (đường dẫn trong public/ → blob URL, xem spaceAssets.ts); thiếu thì tải theo đường dẫn. */
+  urls?: Map<string, string>
+  /** Báo bước đang làm cho màn hình tải: khởi động engine, dựng cảnh (mô hình, shader). */
+  onStage?: (stage: 'start' | 'scene') => void
+}
+
+export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceEvent) => void, opts: SpaceSceneOptions = {}): Promise<SpaceHandle> {
+  opts.onStage?.('start')
+  const fileUrl = (path: string) => opts.urls?.get(path) ?? `${import.meta.env.BASE_URL}${path}`
   const canvas = document.createElement('canvas')
   canvas.style.width = '100%'
   canvas.style.height = '100%'
@@ -291,7 +299,9 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   ip.contrast = 1.15
 
   // Ánh sáng phụ từ ảnh trời HDR (dùng lại của trò Thời tiết vui) cho phi thuyền có phản chiếu nhẹ.
-  scene.environmentTexture = new HDRCubeTexture(`${import.meta.env.BASE_URL}assets/weather/sky-light.hdr`, scene, 64, false, true, false, true)
+  // File .env lọc sẵn (tạo từ sky-light.hdr), không lọc ảnh HDR lúc tải: iPad lọc không xong thì vật liệu PBR không bao
+  // giờ sẵn sàng (xem AGENTS.md).
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(fileUrl('assets/weather/sky-light.env'), scene, '.env')
   scene.environmentIntensity = 0.35
 
   const camera = new FreeCamera('cam', Vector3.Zero(), scene)
@@ -474,9 +484,9 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
 
   // ---------- Vật liệu ----------
 
-  const rockColorTex = new Texture(`${ASSETS}/rock-color.jpg`, scene)
-  const rockNormalTex = new Texture(`${ASSETS}/rock-normal.jpg`, scene)
-  const rockArmTex = new Texture(`${ASSETS}/rock-arm.jpg`, scene)
+  const rockColorTex = new Texture(fileUrl('assets/space/rock-color.jpg'), scene)
+  const rockNormalTex = new Texture(fileUrl('assets/space/rock-normal.jpg'), scene)
+  const rockArmTex = new Texture(fileUrl('assets/space/rock-arm.jpg'), scene)
   // Đá có vài màu tự nhiên: xám, nâu, đỏ gạch, xám xanh, vàng đất.
   const rockMats = ['#8a8790', '#9a7a5c', '#a0584a', '#6f8296', '#b49a74'].map((c, i) => {
     const m = new PBRMaterial(`rock-${i}`, scene)
@@ -550,7 +560,8 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   // ---------- Phi thuyền của bé ----------
 
   registerBuiltInLoaders()
-  const loadModel = (file: string) => LoadAssetContainerAsync(`${ASSETS}/${file}`, scene)
+  opts.onStage?.('scene')
+  const loadModel = (file: string) => LoadAssetContainerAsync(fileUrl(`assets/space/${file}`), scene, { pluginExtension: '.glb' })
 
   const shipNode = new TransformNode('ship', scene)
   const shipBank = new TransformNode('shipBank', scene)
@@ -1337,6 +1348,11 @@ export async function createSpaceScene(host: HTMLDivElement, onEvent: (e: SpaceE
   }
 
   engine.runRenderLoop(() => scene.render())
+  // Đợi shader, ảnh sẵn sàng rồi mới báo xong (màn hình tải còn hiện tới lúc đó).
+  // Vẽ sẵn trời, hành tinh (ảnh vẽ bằng code chỉ sẵn sàng sau lần vẽ đầu; startStage vẽ lại theo màn).
+  paintSky(0)
+  paintPlanet(0)
+  await scene.whenReadyAsync()
 
   return {
     startStage,

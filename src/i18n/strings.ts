@@ -188,6 +188,13 @@ export const strings = {
       failed: 'Chưa tải được sân bóng rổ.',
       retry: 'Thử lại',
     },
+    space: {
+      loading: 'Đang chuẩn bị phi thuyền…',
+      failed: 'Chưa tải được trò phi thuyền.',
+      retry: 'Thử lại',
+      stuck: 'Tải quá lâu ở bước',
+      steps: { download: 'Đang tải trò', start: 'Đang khởi động', scene: 'Đang dựng vũ trụ' },
+    },
     bowling: {
       loading: 'Đang dọn đường lăn…',
       intro: 'Vuốt lên để lăn bóng!',
@@ -578,6 +585,13 @@ export const strings = {
       record: 'Record',
       failed: "Couldn't load the court.",
       retry: 'Try again',
+    },
+    space: {
+      loading: 'Getting the spaceship ready…',
+      failed: "Couldn't load the spaceship game.",
+      retry: 'Try again',
+      stuck: 'Loading took too long at',
+      steps: { download: 'Downloading', start: 'Starting up', scene: 'Building space' },
     },
     bowling: {
       loading: 'Getting the lane ready…',
