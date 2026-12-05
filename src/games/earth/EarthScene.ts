@@ -384,6 +384,23 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     ),
   )
   pivot.add(clouds)
+  // Bóng mây in trên mặt đất (cùng hình mây, vẽ sát mặt đất, lệch về phía Mặt Trời).
+  const cloudShadowUniforms = { ...cloudUniforms, uSunLocal: { value: new THREE.Vector3(1, 0, 0) } }
+  const cloudShadow = new THREE.Mesh(
+    track(new THREE.SphereGeometry(1.002, 128, 96)),
+    track(
+      new THREE.ShaderMaterial({
+        vertexShader: CLOUD_VERT,
+        fragmentShader: CLOUD_FRAG,
+        uniforms: cloudShadowUniforms,
+        defines: { SHADOW: '' },
+        transparent: true,
+        depthWrite: false,
+      }),
+    ),
+  )
+  cloudShadow.renderOrder = -1
+  pivot.add(cloudShadow)
 
   const atmoUniforms = {
     uSun: planetUniforms.uSun,
@@ -391,6 +408,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     uColor: { value: new THREE.Color() },
     uStrength: { value: 0 },
     uOuter: { value: ATMO_OUTER },
+    uWarm: { value: 0 },
   }
   const atmo = new THREE.Mesh(
     track(new THREE.SphereGeometry(ATMO_OUTER, 96, 64)),
@@ -923,7 +941,7 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     const sideScene = side()
     if (sideScene) {
       if (groundOn) post.setBloom(0.42, 1.15)
-      else post.setBloom(0.55, 1.0)
+      else post.setBloom(0.3, 1.05)
       post.render(() => sideScene.render(dt), dt)
       return
     }
@@ -998,6 +1016,12 @@ export function createEarthScene(host: HTMLElement): EarthHandle {
     cloudUniforms.uGray.value = look.cloudGray
     clouds.visible = look.cloud > 0.01 || look.dust > 0.01
     clouds.rotation.y = time * 0.006
+    cloudShadow.visible = look.cloud > 0.04 && clouds.visible
+    cloudShadow.rotation.y = clouds.rotation.y
+    // Hướng Mặt Trời trong toạ độ riêng của lớp mây.
+    critterTmp.inv.copy(pivot.quaternion).multiply(clouds.quaternion).invert()
+    cloudShadowUniforms.uSunLocal.value.copy(cloudUniforms.uSun.value).normalize().applyQuaternion(critterTmp.inv)
+    atmoUniforms.uWarm.value = look.oxygen
 
     // Bên trong.
     interiorUniforms.uTime.value = time
